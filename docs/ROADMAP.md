@@ -1,0 +1,125 @@
+# Lộ trình DupDit
+
+Mỗi mục `[ ]` là một việc nhỏ làm được trong một phần session. **Xong khi** là tiêu chí kiểm được. Làm theo thứ tự; milestone sau dựa trên milestone trước. Tick `[x]` ngay khi xong và cập nhật `STATUS.md`.
+
+Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 cần người dùng thử trên Windows (hoặc CI Windows).
+
+## M0. Khởi tạo 🐧
+
+- [ ] Cargo workspace: `crates/core`, `crates/testkit`, `crates/cli`, `crates/app` (app tạm chỉ mở cửa sổ trống), `rust-toolchain.toml` (stable), `rustfmt.toml`, `clippy` sạch
+- [ ] `.gitignore`, README ngắn (mục đích, cách build, link docs)
+- [ ] CI `ci.yml`: ubuntu (fmt, clippy, test) và windows (build, test, upload artifact `dupdit-app.exe`)
+- [ ] Khung `core`: `config` (`ScanConfig`, `HASH_VERSION`), `platform` (trait + stub), kiểu dữ liệu mục 3 kiến trúc
+
+**Xong khi**: `cargo test --workspace` xanh trên CI cả hai hệ điều hành; artifact `.exe` tải về mở ra cửa sổ trống (người dùng xác nhận 🪟).
+
+## M1. Core + CLI 🐧 (phần lớn công việc nằm ở đây)
+
+### M1a. `testkit`: bộ ảnh mẫu
+- [ ] Hàm sinh ảnh tổng hợp (có cấu trúc, không phải nhiễu thuần): ảnh "chụp", bản vẽ nền trắng nét thưa, khung tên chung
+- [ ] Sinh đủ các trường hợp bảng nghiệm thu SPEC mục 8 vào thư mục tạm (trừ khi cần định dạng chưa có bộ giải mã), kèm "đáp án" mong đợi (danh sách nhóm đúng)
+- [ ] Tiện ích chụp "dấu vân tay" thư mục (sha256 + ngày sửa) cho bất biến "quét không ghi"
+
+**Xong khi**: test của `testkit` tự kiểm các ảnh sinh ra đúng kích thước/định dạng; tên file có dấu, nháy, `&` tạo được.
+
+### M1b. Duyệt và giống hệt từng byte
+- [ ] `walk`: lọc đuôi, dung lượng tối thiểu, thư mục bỏ qua, không theo symlink/junction, chống thư mục gốc lồng nhau, round-robin giữa các gốc
+- [ ] `exact`: gom theo dung lượng, blake3 toàn file, ra nhóm `Exact`
+- [ ] `rank::cmp_quality` + test
+
+**Xong khi**: test các cặp giống hệt (kể cả tên đặc biệt) ra đúng nhóm; thư mục lồng nhau không đếm hai lần.
+
+### M1c. Giải mã theo luồng và hash
+- [ ] `decode` JPEG (thu nhỏ DCT), PNG (theo dòng), TIFF (strip/tile, 16-bit, BigTIFF), WebP, BMP; EXIF Orientation, `has_exif`
+- [ ] Thu nhỏ trung bình theo vùng về 256×256, chuyển xám, ghép nền trắng, 16-bit → 8-bit
+- [ ] `hash`: dHash64 và dHash256 từ `gray256`
+- [ ] Ngân sách bộ nhớ toàn cục (semaphore theo byte)
+- [ ] **Đo** kích thước `gray256` nén thật và thời gian giải mã trên bộ mẫu; ghi vào STATUS/DECISIONS
+- [ ] Quyết định AVIF (ADR-011): thử build `image` + AVIF trên CI Windows; nếu khó thì để tùy chọn
+
+**Xong khi**: ảnh 139 triệu pixel giả lập quét được với bộ nhớ đỉnh không tăng theo kích thước (đo bằng test); các ca EXIF Orientation, TIFF 16-bit, PNG alpha ra hash đúng kỳ vọng.
+
+### M1d. Cache và tiếp tục
+- [ ] `cache` SQLite theo lược đồ kiến trúc mục 6, ghi theo lô, WAL, kiểm `hash_version`
+- [ ] `skipped.txt` và bảng `skipped`
+- [ ] Test dừng giữa chừng (kill) rồi chạy lại cho kết quả như chạy một mạch
+
+**Xong khi**: chạy lần hai trên thư mục không đổi không giải mã lại file nào (đếm được); đổi một file thì chỉ file đó được xử lý lại.
+
+### M1e. So khớp và gom nhóm
+- [ ] `matcher`: chỉ mục dHash64, tìm ứng viên vét cạn popcount
+- [ ] `verify` 3 bước, hàm thuần, test từng bước riêng (tỉ lệ, dHash256, khối 64×64)
+- [ ] `group_batch` (bản chuẩn đối chiếu) rồi `GroupStore` gia tăng (đổi ảnh chuẩn, tách thành viên)
+- [ ] Test thuộc tính: các bất biến 2 đến 5 của kiến trúc mục 9; gia tăng == batch trên dữ liệu ngẫu nhiên; quyết định có cần bước "settle" hay không (ADR mới)
+- [ ] Cờ `SamePixels` cho nhóm khác định dạng (xác nhận pixel bằng nhau)
+
+**Xong khi**: toàn bộ bảng nghiệm thu SPEC mục 8 đạt trên bộ mẫu; chuỗi A, B, C không ghép bắc cầu; hai bản vẽ chung khung tên không cùng nhóm.
+
+### M1f. `Scanner`, CLI, benchmark
+- [ ] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
+- [ ] `dupdit scan <thư_mục...>`: in nhóm, xuất CSV (SPEC mục 6), `--min-bytes`, `--max-dist`, `--cache`
+- [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp
+- [ ] Test bất biến "quét không ghi" trên bộ mẫu, cả khi dừng giữa chừng
+- [ ] `docs/BENCH.md`: số đo đầu tiên
+
+**Xong khi**: CLI chạy trọn trên bộ mẫu lớn (tự sinh vài nghìn ảnh), kết quả đúng, số đo ghi lại; so khớp 200.000 hash giả nhanh hơn mốc 18 giây của thử nghiệm sơ bộ.
+
+## M2. Khung giao diện 🐧 (biên dịch) + 🪟 (thử)
+
+- [ ] `app`: cửa sổ egui, danh sách dòng **ảo hóa** với dữ liệu giả hàng chục nghìn nhóm, mỗi dòng nhiều cột ảnh, ô tick
+- [ ] Thử gõ tiếng Việt Telex trong một ô nhập và hiển thị tên file có dấu (ADR-002 có thể đảo ở đây)
+- [ ] Nạp font hệ thống (Segoe UI) làm dự phòng
+- [ ] Hộp thoại chọn thư mục (`rfd`) và kéo thả thư mục
+
+**Xong khi**: người dùng xác nhận trên Windows: cuộn mượt 50.000 dòng giả, gõ Telex và tên file có dấu hiển thị đúng. Nếu egui không đạt, ghi ADR và chuyển sang Slint hoặc Tauri **trước khi** làm M3.
+
+## M3. Quét ngầm trong giao diện 🐧 + 🪟
+
+- [ ] Luồng chuyển tiếp `ScanEvent` → hàng đợi UI, gom lô, `request_repaint`
+- [ ] Nhóm mới nối cuối không làm nhảy vị trí cuộn; bộ đếm "+N mới"; cập nhật nhóm có cột mới bên trái (bù `offset_x`, nhãn "mới")
+- [ ] Thanh công cụ: bắt đầu/tạm dừng/dừng, tiến độ, dung lượng tiết kiệm được, ETA
+- [ ] Sắp xếp dòng (dung lượng, ngày, vị trí) và công tắc "chèn trực tiếp"
+- [ ] Cài đặt: dung lượng tối thiểu, `max_dist`, thư mục bỏ qua, đường dẫn cache
+
+**Xong khi**: quét một thư mục thật trên Windows, giao diện không đứng, nhóm hiện dần, cuộn không nhảy.
+
+## M4. Hành động 🐧 (logic) + 🪟 (Windows)
+
+- [ ] `actions::execute` đủ Delete/Move/Copy, kiểm tra trước, không ghi đè, ghi qua file tạm, nhật ký (test trên thư mục tạm, có chặn cứng đường dẫn ngoài thư mục tạm)
+- [ ] `platform::windows`: Thùng rác, `SHOpenFolderAndSelectItems`, `ShellExecuteW`, đường dẫn dài `\\?\`
+- [ ] Nút Open in folder / Open in app; Delete selected / Move selected / Copy selected; hộp xác nhận (số file, dung lượng, xác nhận khi chọn trọn nhóm)
+- [ ] Cập nhật nhóm sau thao tác (Delete/Move rời nhóm; nhóm ≤ 1 ảnh biến mất; Copy không đổi nhóm); phát hiện file biến mất ngoài app
+- [ ] "Chọn tất cả trừ cột trái"
+- [ ] Xuất CSV từ giao diện
+
+**Xong khi**: test tự động của `actions` xanh; người dùng thử trên Windows với thư mục thử: xóa vào Thùng rác, move, copy, trùng tên không ghi đè, file bị đổi giữa chừng thì bị bỏ qua và báo.
+
+## M5. Phóng và cuộn 🪟
+
+- [ ] `ThumbService` + LRU texture (hạn mức byte), ảnh tạm từ `gray256`
+- [ ] `Ctrl`+cuộn phóng liên tục, `Alt`/`Shift`+cuộn ngang theo dòng, nút ◀ ▶, nút Detail/Large, `Ctrl+0`
+- [ ] Giải mã lại nét khi phóng to (chờ ~150ms, hủy khi cuộn đi)
+- [ ] Ghim cột trái (tùy chọn)
+
+**Xong khi**: người dùng xác nhận phóng/cuộn mượt, ảnh phóng to nét, bộ nhớ không phình.
+
+## M6. Phát hành 🪟
+
+- [ ] `release.yml`: tag `v*` → build release, zip, `SHA256SUMS`, GitHub Release
+- [ ] README: cách tải, cảnh báo SmartScreen, cách dùng ngắn
+- [ ] Quyết định repo public/private và giấy phép (hỏi người dùng)
+
+**Xong khi**: gắn tag thử tạo ra release có `.exe` và checksum khớp.
+
+## M7. Thử dữ liệu thật và hiệu chỉnh 🪟
+
+- [ ] Chạy trên ổ thật (người dùng chạy, gửi lại số liệu/ảnh chụp): đường dẫn dài, file bị khóa, ổ ngoài, tên có dấu, Telex
+- [ ] Hiệu chỉnh `max_dist`, ngưỡng khối, dung lượng tối thiểu; thêm thanh độ nhạy nếu cần
+- [ ] Nhãn "có thể là bản sửa đổi" cho nhóm nghi ngờ
+- [ ] Xử lý các câu hỏi mở còn lại trong SPEC mục 9
+
+**Xong khi**: người dùng quét trọn ổ `E:\` và hài lòng với độ chính xác và tốc độ.
+
+## Ý tưởng [SAU] (chưa duyệt, không làm nếu chưa được yêu cầu)
+
+Xem SPEC mục 9.

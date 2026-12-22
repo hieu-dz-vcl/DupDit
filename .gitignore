@@ -1,0 +1,20 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Dữ liệu chạy của app (cache, nhật ký, kết quả quét): không commit
+*.db
+*.db-wal
+*.db-shm
+dupdit-cache.db*
+skipped.txt
+action_log.csv
+
+# Ảnh và dữ liệu thật của người dùng: không bao giờ commit
+/local-data/
+/samples-real/
+
+# Editor
+.idea/
+.vscode/
+*.swp

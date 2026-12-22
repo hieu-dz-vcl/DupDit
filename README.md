@@ -1,1 +1,16 @@
 # DupDit
+
+Phần mềm Windows (viết bằng Rust) tìm **ảnh trùng** trên ổ cứng lớn. Chọn thư mục để quét, DupDit gom các ảnh cùng nội dung thành nhóm, mỗi nhóm hiện thành một dòng ảnh nằm ngang để so sánh. Bạn tick ảnh thừa rồi bấm **Delete selected**, **Move selected** hoặc **Copy selected**.
+
+Mục tiêu: nhanh, một file `.exe` không cần cài, quét ngầm (nhóm nào tìm thấy hiện ngay), xử lý được ảnh rất lớn (bản vẽ scan hàng trăm triệu pixel), và an toàn: quét chỉ đọc, chỉ xóa/dời/copy khi bạn bấm nút trên ảnh đã tick.
+
+**Trạng thái: đang lập kế hoạch, chưa có bản chạy được.** Xem [docs/STATUS.md](docs/STATUS.md).
+
+## Tài liệu
+
+- [docs/STATUS.md](docs/STATUS.md): đang ở đâu, việc tiếp theo
+- [docs/ROADMAP.md](docs/ROADMAP.md): các milestone và tiêu chí hoàn thành
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): kiến trúc, dữ liệu, luồng chạy
+- [docs/SPEC.md](docs/SPEC.md): đặc tả sản phẩm
+- [docs/DECISIONS.md](docs/DECISIONS.md): nhật ký quyết định
+- [CLAUDE.md](CLAUDE.md): hướng dẫn cho Claude khi làm việc trong repo này

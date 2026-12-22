@@ -1,0 +1,48 @@
+# Nhật ký quyết định (ADR)
+
+Mỗi quyết định có trạng thái: **Chốt** (người dùng đã nói rõ hoặc là ràng buộc cứng), **Tạm** (mặc định hợp lý, có thể đổi khi có bằng chứng; đổi thì thêm mục mới, đừng sửa lặng lẽ). Thêm quyết định mới ở cuối, đánh số tiếp.
+
+## ADR-001. Viết bằng Rust, Windows 10/11 64-bit, một file .exe portable
+Trạng thái: **Chốt** (người dùng, SPEC mục 3). Lý do: tốc độ là ưu tiên số 1, không cần cài đặt. Cài đặt lưu cạnh file `.exe`.
+
+## ADR-002. Giao diện egui/eframe
+Trạng thái: **Tạm** (SPEC ghi "đề xuất"). Lý do: thuần Rust, không cần WebView2, vẽ trực tiếp nên ảo hóa danh sách và thay đổi cuộn tinh vi dễ kiểm soát. Rủi ro: gõ tiếng Việt Telex qua IME trên Windows và font dự phòng cho tên file. **Điểm đảo quyết định**: cuối M2, nếu người dùng thử mà gõ tiếng Việt hoặc hiệu năng không đạt thì chuyển sang Slint hoặc Tauri trước khi làm M3. Vì vậy `core` tuyệt đối không phụ thuộc GUI.
+
+## ADR-003. Cargo workspace 4 crate: core, testkit, cli, app
+Trạng thái: **Tạm**. `core` chứa toàn bộ logic và chạy test được trên Linux (môi trường cloud không cài được target Windows). `cli` để test tự động và đo tốc độ. `testkit` dùng chung cho test/bench. `app` chỉ là giao diện.
+
+## ADR-004. Mọi hash suy ra từ một ảnh xám 256×256
+Trạng thái: **Tạm**. Giải mã một lần ra `gray256` (thu nhỏ trung bình theo vùng, không giữ tỉ lệ), từ đó tính dHash64, dHash256 và dùng luôn cho bước xác minh khối 64×64. Ưu điểm: một lần đọc đĩa, ba kết quả nhất quán, cache gọn. Chi phí: lưu `gray256` nén (xem rủi ro dung lượng ở ARCHITECTURE mục 6). Đổi cách tính ⇒ tăng `HASH_VERSION`.
+
+## ADR-005. Tìm ứng viên bằng vét cạn popcount
+Trạng thái: **Tạm**. 40.000 đến 200.000 ảnh quét vét cạn chỉ tốn micro giây đến vài trăm micro giây mỗi ảnh và **không bỏ sót** (SPEC 4.5). Multi-index hashing chỉ làm khi benchmark ở M1f chứng minh vét cạn quá chậm trên quy mô thật. Cấm cách chia băng và chỉ so cùng băng (đã thử, bỏ sót 67%).
+
+## ADR-006. Gom nhóm theo ảnh chuẩn, không bắc cầu
+Trạng thái: **Chốt** (SPEC 4.6). Mọi thành viên xác minh trực tiếp với ảnh chuẩn. Quét ngầm gặp ảnh tốt hơn thì đổi ảnh chuẩn và xác minh lại cả nhóm. Có `group_batch` làm bản chuẩn đối chiếu cho gom nhóm gia tăng.
+
+## ADR-007. Cache SQLite khóa theo (đường dẫn, dung lượng, ngày sửa)
+Trạng thái: **Chốt** về hướng (SPEC 4.3), chi tiết lược đồ **Tạm**. Ghi theo lô vài chục file để tắt đột ngột vẫn tiếp tục được. Đường dẫn lưu BLOB (`OsStr::as_encoded_bytes`) để không mất ký tự lạ trên Windows.
+
+## ADR-008. Một luồng sở hữu GroupStore, giao tiếp bằng kênh sự kiện
+Trạng thái: **Tạm**. Không dùng khóa chia sẻ giữa tầng quét và giao diện. Tầng quét phát `ScanEvent` qua kênh có giới hạn; UI rút kênh mỗi khung hình. Bảo đảm "giao diện không bao giờ đứng" (SPEC 5.2).
+
+## ADR-009. Tài liệu trong repo là bản chuẩn để code theo
+Trạng thái: **Chốt**. Bản HTML trong claude.ai Project "dupdit" là bản gốc đọc cho người; `docs/SPEC.md` là bản cô đọng cho Agent. Người dùng nói khác trong chat thì sửa `docs/SPEC.md`. Lý do: mỗi session mới là chat mới, phải đọc được mọi thứ chỉ từ repo.
+
+## ADR-010. Chữ trên giao diện tiếng Việt, riêng 5 nhãn nút theo đặc tả giữ tiếng Anh
+Trạng thái: **Chốt** (SPEC mục 5.1 và hình minh họa). `Delete selected`, `Move selected`, `Copy selected`, `Open in folder`, `Open in app`. Tên mã và comment: tiếng Anh.
+
+## ADR-011. AVIF là tùy chọn cho tới khi build được sạch
+Trạng thái: **Tạm**. SPEC liệt kê `.avif` nhưng giải mã AV1 thường kéo theo phụ thuộc C (như dav1d), có thể làm hỏng build trên Windows CI. Làm ở M1c: thử bật qua feature của crate `image`; nếu build ổn thì bật mặc định, nếu không thì tách thành cargo feature `avif` và ghi rõ trong README. Không chặn các việc khác.
+
+## ADR-012. Delete mặc định vào Thùng rác, xóa vĩnh viễn là lựa chọn riêng
+Trạng thái: **Đề xuất trong SPEC, coi như Chốt** vì an toàn. Ổ mạng không có Thùng rác thì báo rõ trước khi xóa.
+
+## ADR-013. EXIF Orientation áp dụng lên ma trận 256×256 sau khi thu nhỏ
+Trạng thái: **Tạm**. Trung bình theo vùng giao hoán với lật/chuyển vị, nên kết quả giống hệt xoay ảnh nguồn trước rồi thu nhỏ nhưng rẻ hơn nhiều, và giải mã theo luồng không cần biết chiều xoay trước. `width`/`height` lưu lại đã hoán đổi cho Orientation 5 đến 8.
+
+## ADR-014. Làm trực tiếp trên nhánh `main`, commit nhỏ, CI bắt buộc xanh
+Trạng thái: **Tạm**. Dự án một người dùng. Mỗi commit nhỏ, rõ nghĩa. Nếu một việc lớn dễ làm hỏng `main` thì dùng nhánh riêng rồi gộp. CI Windows là nơi duy nhất biên dịch được code `cfg(windows)` (môi trường cloud không có target Windows).
+
+## ADR-015. Repo public tạm thời
+Trạng thái: **Tạm / câu hỏi mở**. Người dùng đã tạo repo public. SPEC mục 9 hỏi dùng cá nhân hay phát cho người khác, ảnh hưởng tới public/private, giấy phép, ký số. Hỏi lại người dùng trước M6 (phát hành). Trong lúc này không commit dữ liệu thật hay đường dẫn riêng tư.
