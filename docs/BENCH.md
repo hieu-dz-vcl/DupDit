@@ -4,7 +4,7 @@
 
 Chưa có số đo được xác nhận trong log CI. Không ghi số liệu ước đoán thay cho peak RSS hoặc thời gian thực tế.
 
-CI Linux hiện chạy test benchmark tổng hợp PNG 11.800×11.800 (139.24 MP), in thời gian tạo fixture, decode, hash và `VmHWM` (peak RSS của tiến trình test) với giới hạn MemoryBudget 256 MiB. Khi có workflow run, lấy đúng dòng `M1C_BENCH` từ log làm kết quả. Các test hồi quy định dạng khác kiểm tra decode/hash lặp lại nhưng không tự tạo số đo RSS.
+CI Linux hiện chạy test benchmark tổng hợp PNG 11.800×11.800 (139.24 MP), in thời gian tạo fixture, decode, hash và `VmHWM` với giới hạn MemoryBudget 256 MiB. Fixture được tạo ở tiến trình test cha; decode/hash chạy trong tiến trình con riêng để peak RSS không bị ảnh hưởng bởi các test song song hoặc lúc tạo fixture. Khi có workflow run xanh, lấy đúng dòng `M1C_BENCH` từ log làm kết quả. Các test hồi quy định dạng khác kiểm tra decode/hash lặp lại nhưng không tự tạo số đo RSS.
 
 ## Bộ ca bắt buộc
 

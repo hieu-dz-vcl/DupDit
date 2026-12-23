@@ -242,6 +242,9 @@ mod format_hash_acceptance_tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn m1c_sparse_png_139mp_benchmark() {
+        const BENCH_PATH_ENV: &str = "DUPDIT_M1C_BENCH_PATH";
+        const BENCH_GENERATION_MS_ENV: &str = "DUPDIT_M1C_BENCH_GENERATION_MS";
+
         use std::time::Instant;
 
         use dupdit_testkit::synth::save_huge_sparse_png;
@@ -254,34 +257,61 @@ mod format_hash_acceptance_tests {
             })
         }
 
+        if let Some(path) = std::env::var_os(BENCH_PATH_ENV) {
+            let path = std::path::PathBuf::from(path);
+            let generation_ms = std::env::var(BENCH_GENERATION_MS_ENV)
+                .unwrap()
+                .parse::<u128>()
+                .unwrap();
+            let budget = MemoryBudget::new(256 * 1024 * 1024);
+            let decode_started = Instant::now();
+            let decoded = decode_file(&path, &budget).unwrap();
+            let decode_time = decode_started.elapsed();
+            let hash_started = Instant::now();
+            let hash64 = dhash64(&decoded.gray256);
+            let hash256 = dhash256(&decoded.gray256);
+            let hash_time = hash_started.elapsed();
+
+            assert_eq!((decoded.width, decoded.height), (11_800, 11_800));
+            assert_eq!(budget.used_bytes(), 0);
+            eprintln!(
+                "M1C_BENCH width=11800 height=11800 pixels=139240000 generation_ms={generation_ms} decode_ms={} hash_ms={} peak_rss_kib={:?} budget_limit_bytes={} dhash64={hash64:016x} dhash256={}",
+                decode_time.as_millis(),
+                hash_time.as_millis(),
+                peak_rss_kib(),
+                budget.limit_bytes(),
+                hash256
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect::<String>(),
+            );
+            return;
+        }
+
         let dir = tempdir().unwrap();
         let path = dir.path().join("synthetic-139mp.png");
         let started = Instant::now();
         save_huge_sparse_png(&path, 11_800, 11_800).unwrap();
         let generation = started.elapsed();
-
-        let budget = MemoryBudget::new(256 * 1024 * 1024);
-        let decode_started = Instant::now();
-        let decoded = decode_file(&path, &budget).unwrap();
-        let decode_time = decode_started.elapsed();
-        let hash_started = Instant::now();
-        let hash64 = dhash64(&decoded.gray256);
-        let hash256 = dhash256(&decoded.gray256);
-        let hash_time = hash_started.elapsed();
-
-        assert_eq!((decoded.width, decoded.height), (11_800, 11_800));
-        assert_eq!(budget.used_bytes(), 0);
-        eprintln!(
-            "M1C_BENCH width=11800 height=11800 pixels=139240000 generation_ms={} decode_ms={} hash_ms={} peak_rss_kib={:?} budget_limit_bytes={} dhash64={hash64:016x} dhash256={}",
-            generation.as_millis(),
-            decode_time.as_millis(),
-            hash_time.as_millis(),
-            peak_rss_kib(),
-            budget.limit_bytes(),
-            hash256
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>(),
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "decode::format_hash_acceptance_tests::m1c_sparse_png_139mp_benchmark",
+                "--nocapture",
+            ])
+            .env(BENCH_PATH_ENV, &path)
+            .env(BENCH_GENERATION_MS_ENV, generation.as_millis().to_string())
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success(),
+            "benchmark subprocess failed:\n{stderr}"
         );
+        assert!(
+            stderr.contains("M1C_BENCH"),
+            "benchmark result missing:\n{stderr}"
+        );
+        eprintln!("{stderr}");
     }
 }
