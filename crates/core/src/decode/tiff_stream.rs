@@ -174,7 +174,9 @@ impl ChunkFormat {
                 (DecodingResult::U8(buf), 1 | 2 | 4) => {
                     let bits = usize::from(self.bits);
                     let row_bytes = (cw * bits).div_ceil(8);
-                    let row = buf.get(r * row_bytes..(r + 1) * row_bytes).ok_or_else(bad)?;
+                    let row = buf
+                        .get(r * row_bytes..(r + 1) * row_bytes)
+                        .ok_or_else(bad)?;
                     unpack_gray(row, bits, gray_row);
                 }
                 _ => return Err(bad()),
