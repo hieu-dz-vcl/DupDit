@@ -56,17 +56,23 @@ pub fn row_to_gray(layout: Layout, src: &[u8], dst: &mut [u8]) {
     match layout {
         Layout::Gray => dst.copy_from_slice(src),
         Layout::GrayAlpha => {
-            for (out, px) in dst.iter_mut().zip(src.chunks_exact(2)) {
+            let (pixels, remainder) = src.as_chunks::<2>();
+            debug_assert!(remainder.is_empty());
+            for (out, px) in dst.iter_mut().zip(pixels) {
                 *out = over_white(px[0], px[1]);
             }
         }
         Layout::Rgb => {
-            for (out, px) in dst.iter_mut().zip(src.chunks_exact(3)) {
+            let (pixels, remainder) = src.as_chunks::<3>();
+            debug_assert!(remainder.is_empty());
+            for (out, px) in dst.iter_mut().zip(pixels) {
                 *out = luma601(px[0], px[1], px[2]);
             }
         }
         Layout::Rgba => {
-            for (out, px) in dst.iter_mut().zip(src.chunks_exact(4)) {
+            let (pixels, remainder) = src.as_chunks::<4>();
+            debug_assert!(remainder.is_empty());
+            for (out, px) in dst.iter_mut().zip(pixels) {
                 *out = over_white(luma601(px[0], px[1], px[2]), px[3]);
             }
         }
