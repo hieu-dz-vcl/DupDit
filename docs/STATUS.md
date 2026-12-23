@@ -1,6 +1,6 @@
 # Trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-23, sau khi merge PR #9.
+Cập nhật lần cuối: 2026-12-23, sau khi merge PR #10.
 
 ## Đang ở đâu
 
@@ -28,9 +28,13 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #9.
 - PR #9 đã merge: Segoe UI trên Windows với fallback egui, `rfd` folder picker, kéo-thả và danh sách thư mục có thể bỏ mục; `Cargo.lock` đã cập nhật.
 - CI Linux/Windows xanh. Chưa thử Telex, font và thao tác folder picker trực tiếp trên Windows; checklist: `docs/WINDOWS-UI-CHECKLIST.md`.
 
-## M1e và các nhánh sau
+## M1e. So khớp và gom nhóm
 
-- PR #10 đang mở ở trạng thái draft: matcher BK-tree không bỏ sót trong bán kính, gom nhóm theo ảnh tham chiếu và xác nhận `SamePixels`; còn thiếu nghiệm thu thuộc tính/incremental store và CI sau head mới nhất.
+- PR #10 đã merge matcher BK-tree recall-safe, gom nhóm theo ảnh tham chiếu không bắc cầu và xác nhận `SamePixels`; CI Linux/Windows và test workspace xanh trên head đã merge.
+- M1e chưa hoàn tất: còn `GroupStore` gia tăng, property tests, test riêng từng cổng verify và nghiệm thu toàn bộ bảng SPEC.
+
+## Các nhánh sau
+
 - Các nhánh M1f, M3, M4, M5, M6 và M7 hiện chỉ có placeholder `.gitkeep`, chưa có thay đổi triển khai để merge.
 
 ## Việc tiếp theo
@@ -77,4 +81,4 @@ cargo build --release -p dupdit-app
 | 1–4 | 2026-12-22/23 | Tạo repo, tài liệu, workspace, testkit, walk/exact/rank, hash và primitives đầu tiên của M1c. |
 | 5 | 2026-12-23 | Gộp prototype giao diện ảo hóa 50.000 dòng vào `main`; CI sau merge xanh Linux/Windows. |
 | 6 | 2026-12-23 | Review decoder, sửa CI, thêm JPEG reduced-IDCT, cải thiện cấp phát/budget PNG-TIFF, merge PR #3; CI Linux/Windows xanh. |
-| 7 | 2026-12-23 | Merge PR #8 (SQLite cache), PR #7 (decode/hash benchmark) và PR #9 (M2 Windows UI); xác nhận CI Linux/Windows. |
+| 7 | 2026-12-23 | Merge PR #8 (SQLite cache), PR #7 (decode/hash benchmark), PR #9 (M2 Windows UI) và PR #10 (M1e matcher/group batch); xác nhận CI Linux/Windows. |

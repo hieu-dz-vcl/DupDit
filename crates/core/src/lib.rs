@@ -3,11 +3,15 @@
 //! Contains all scanning, ranking, matching, caching, and file action logic
 //! without any GUI dependencies.
 
+pub mod bk_tree;
 pub mod cache;
 pub mod config;
 pub mod decode;
 pub mod exact;
+pub mod group;
 pub mod hash;
+pub mod matcher;
+pub mod pixel;
 pub mod platform;
 pub mod rank;
 pub mod types;

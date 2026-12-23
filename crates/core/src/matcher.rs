@@ -1,0 +1,312 @@
+//! Candidate generation and strict verification for near-duplicate images.
+//!
+//! Candidate generation uses BK-tree Hamming search over unique 64-bit dHashes.
+//! File indices are bucketed by hash so repeated hashes are never collapsed.
+//! Candidate pairs are always verified against all three SPEC gates.
+
+use std::collections::{BTreeMap, btree_map::Entry};
+
+use crate::bk_tree::{BKTree, Metric};
+use crate::cache::CachedFile;
+use crate::config::ScanConfig;
+
+/// Returns the Hamming distance between two 256-bit hashes.
+pub fn hamming256(a: &[u8; 32], b: &[u8; 32]) -> u32 {
+    a.iter()
+        .zip(b)
+        .map(|(left, right)| (left ^ right).count_ones())
+        .sum()
+}
+
+/// Returns true when the aspect-ratio difference is within the configured tolerance.
+/// The reference image (first argument) supplies the denominator, as in SPEC §5.5.
+pub fn aspect_ratio_matches(a: &CachedFile, b: &CachedFile, tolerance: f64) -> bool {
+    let lhs = u64::from(a.info.width) * u64::from(b.info.height);
+    let rhs = u64::from(b.info.width) * u64::from(a.info.height);
+    let scale = lhs;
+    if scale == 0 {
+        return false;
+    }
+    lhs.abs_diff(rhs) as f64 <= tolerance.max(0.0) * scale as f64
+}
+
+/// Computes the largest mean absolute grayscale difference across the 64×64
+/// grid of 4×4 blocks in the normalized 256×256 images.
+pub fn max_block_mean_difference(a: &[u8; 256 * 256], b: &[u8; 256 * 256]) -> f64 {
+    let mut largest = 0.0f64;
+    for block_y in 0..64 {
+        for block_x in 0..64 {
+            let mut total = 0u32;
+            for dy in 0..4 {
+                let row = (block_y * 4 + dy) * 256 + block_x * 4;
+                for dx in 0..4 {
+                    total += u32::from(a[row + dx].abs_diff(b[row + dx]));
+                }
+            }
+            largest = largest.max(total as f64 / 16.0);
+        }
+    }
+    largest
+}
+
+/// Verifies all three near-duplicate conditions from SPEC §5.5.
+pub fn verify_near(a: &CachedFile, b: &CachedFile, cfg: &ScanConfig) -> bool {
+    if !aspect_ratio_matches(a, b, cfg.ratio_tol) {
+        return false;
+    }
+    if hamming256(&a.dhash256, &b.dhash256) > cfg.max_dist256() {
+        return false;
+    }
+    max_block_mean_difference(&a.gray256, &b.gray256) <= cfg.block_max
+}
+
+struct Hamming64;
+
+impl Metric<u64> for Hamming64 {
+    fn distance(&self, a: &u64, b: &u64) -> u32 {
+        (a ^ b).count_ones()
+    }
+
+    fn threshold_distance(&self, a: &u64, b: &u64, threshold: u32) -> Option<u32> {
+        let distance = self.distance(a, b);
+        (distance <= threshold).then_some(distance)
+    }
+}
+
+/// Indexes unique dHash64 values while retaining every file sharing each hash.
+pub(crate) struct CandidateIndex {
+    tree: BKTree<u64, Hamming64>,
+    indices_by_hash: BTreeMap<u64, Vec<usize>>,
+    all_indices: Vec<usize>,
+}
+
+impl CandidateIndex {
+    pub(crate) fn new(files: &[CachedFile]) -> Self {
+        let mut indices_by_hash: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
+        let mut insertion_order = Vec::new();
+        for (index, file) in files.iter().enumerate() {
+            match indices_by_hash.entry(file.dhash64) {
+                Entry::Vacant(entry) => {
+                    insertion_order.push(file.dhash64);
+                    entry.insert(vec![index]);
+                }
+                Entry::Occupied(mut entry) => entry.get_mut().push(index),
+            }
+        }
+
+        // Preserve first-seen file order instead of sorted hash order; this avoids
+        // building a needlessly skewed tree when neighbouring hashes are sorted.
+        let mut tree = BKTree::new(Hamming64);
+        tree.extend(insertion_order);
+
+        Self {
+            tree,
+            indices_by_hash,
+            all_indices: (0..files.len()).collect(),
+        }
+    }
+
+    /// Returns all file indices whose dHash64 lies within the Hamming radius.
+    pub(crate) fn matching_indices(&self, hash: u64, max_dist: u32) -> Vec<usize> {
+        if max_dist >= 64 {
+            return self.all_indices.clone();
+        }
+
+        let mut matches = Vec::new();
+        for (_, matched_hash) in self.tree.find(&hash, max_dist) {
+            if let Some(indices) = self.indices_by_hash.get(matched_hash) {
+                matches.extend(indices.iter().copied());
+            }
+        }
+        matches
+    }
+}
+
+/// Returns every pair whose 64-bit dHash distance is at most max_dist.
+///
+/// Unique hashes are indexed in a BK-tree (adapted from Czkawka's MIT-licensed
+/// implementation). File indices sharing a hash stay in a separate bucket so
+/// identical hashes are not collapsed into a single file.
+pub fn candidate_pairs(files: &[CachedFile], max_dist: u32) -> Vec<(usize, usize)> {
+    if files.len() < 2 {
+        return Vec::new();
+    }
+    if max_dist >= 64 {
+        return (0..files.len())
+            .flat_map(|left| ((left + 1)..files.len()).map(move |right| (left, right)))
+            .collect();
+    }
+
+    let index = CandidateIndex::new(files);
+    let mut pairs = Vec::new();
+    for (hash, indices) in &index.indices_by_hash {
+        for (_, matched_hash) in index.tree.find(hash, max_dist) {
+            // Every distinct hash pair is emitted only from its lower key.
+            if matched_hash < hash {
+                continue;
+            }
+            let Some(matched_indices) = index.indices_by_hash.get(matched_hash) else {
+                continue;
+            };
+
+            if matched_hash == hash {
+                for (left_pos, &left) in indices.iter().enumerate() {
+                    for &right in &indices[(left_pos + 1)..] {
+                        pairs.push((left, right));
+                    }
+                }
+            } else {
+                for &left in indices {
+                    for &right in matched_indices {
+                        pairs.push(if left < right {
+                            (left, right)
+                        } else {
+                            (right, left)
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    pairs.sort_unstable();
+    pairs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bk_tree_finds_pairs_with_distributed_bit_differences() {
+        // The differing bits are deliberately distributed over the hash.
+        let hashes = [
+            0u64,
+            1 | (1 << 9) | (1 << 18) | (1 << 27) | (1 << 36) | (1 << 45) | (1 << 54) | (1 << 63),
+            u64::MAX,
+        ];
+        let files = hashes
+            .into_iter()
+            .enumerate()
+            .map(|(index, hash)| {
+                let mut file = test_file(index as u64);
+                file.dhash64 = hash;
+                file
+            })
+            .collect::<Vec<_>>();
+        let pairs = candidate_pairs(&files, 10);
+        assert!(pairs.contains(&(0, 1)));
+        assert!(!pairs.contains(&(0, 2)));
+    }
+
+    #[test]
+    fn radius_zero_finds_identical_hashes() {
+        let mut a = test_file(1);
+        let mut b = test_file(2);
+        a.dhash64 = 42;
+        b.dhash64 = 42;
+        assert_eq!(candidate_pairs(&[a, b], 0), vec![(0, 1)]);
+    }
+
+    #[test]
+    fn identical_hash_bucket_keeps_all_files_and_emits_each_pair_once() {
+        let files = (0..4)
+            .map(|id| {
+                let mut file = test_file(id);
+                file.dhash64 = 77;
+                file
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            candidate_pairs(&files, 0),
+            vec![(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+        );
+    }
+
+    #[test]
+    fn ratio_comparison_uses_reference_as_denominator() {
+        let a = test_file(1);
+        let mut b = test_file(2);
+        b.info.width = 200;
+        b.info.height = 100;
+        assert!(aspect_ratio_matches(&a, &b, 0.02));
+        b.info.width = 205;
+        assert!(!aspect_ratio_matches(&a, &b, 0.02));
+    }
+
+    #[test]
+    fn bk_tree_has_no_false_negatives_against_brute_force() {
+        // Deterministic pseudo-random data keeps this regression test reproducible.
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let hashes = (0..160)
+            .map(|_| {
+                state ^= state << 7;
+                state ^= state >> 9;
+                state ^= state << 8;
+                state
+            })
+            .collect::<Vec<_>>();
+        let files = hashes
+            .iter()
+            .enumerate()
+            .map(|(index, hash)| {
+                let mut file = test_file(index as u64);
+                file.dhash64 = *hash;
+                file
+            })
+            .collect::<Vec<_>>();
+
+        for radius in [0, 1, 2, 5, 10, 20] {
+            let actual = candidate_pairs(&files, radius)
+                .into_iter()
+                .collect::<std::collections::HashSet<_>>();
+            for left in 0..files.len() {
+                for right in (left + 1)..files.len() {
+                    let distance = (files[left].dhash64 ^ files[right].dhash64).count_ones();
+                    if distance <= radius {
+                        assert!(
+                            actual.contains(&(left, right)),
+                            "missed pair ({left}, {right}) at radius {radius}"
+                        );
+                    } else {
+                        assert!(
+                            !actual.contains(&(left, right)),
+                            "returned out-of-radius pair ({left}, {right}) at radius {radius}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn radius_at_least_hash_width_returns_every_pair() {
+        let files = (0..4).map(test_file).collect::<Vec<_>>();
+        assert_eq!(
+            candidate_pairs(&files, 64),
+            vec![(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+        );
+    }
+
+    fn test_file(id: u64) -> CachedFile {
+        use crate::types::{FileId, FileInfo};
+        use std::path::PathBuf;
+        use std::time::{Duration, UNIX_EPOCH};
+        CachedFile {
+            info: FileInfo {
+                id: FileId(id),
+                path: PathBuf::from(format!("{id}.png")),
+                size: 100,
+                mtime: UNIX_EPOCH + Duration::from_secs(id),
+                width: 200,
+                height: 100,
+                has_exif: false,
+                ext: "png".into(),
+            },
+            dhash64: 0,
+            dhash256: [0; 32],
+            gray256: Box::new([127; 256 * 256]),
+            full_hash: None,
+        }
+    }
+}
