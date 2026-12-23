@@ -40,6 +40,25 @@ impl GroupStore {
         &self.groups
     }
 
+    /// Inserts or replaces several files, rebuilding groups only once.
+    ///
+    /// This is the preferred ingestion path when a scanner produces a batch
+    /// of decoded files. An empty iterator leaves the current groups untouched.
+    pub fn upsert_many<I>(&mut self, files: I) -> &[Group]
+    where
+        I: IntoIterator<Item = CachedFile>,
+    {
+        let mut changed = false;
+        for file in files {
+            self.files.insert(file.info.id, file);
+            changed = true;
+        }
+        if changed {
+            self.rebuild();
+        }
+        &self.groups
+    }
+
     /// Removes a file from the scan snapshot.
     ///
     /// Returns true if the ID existed. Groups are recomputed only when a file
@@ -50,6 +69,23 @@ impl GroupStore {
         }
         self.rebuild();
         true
+    }
+
+    /// Removes several files and rebuilds groups once if anything changed.
+    ///
+    /// Returns the number of IDs that were present in the store.
+    pub fn remove_many<I>(&mut self, ids: I) -> usize
+    where
+        I: IntoIterator<Item = FileId>,
+    {
+        let mut removed = 0;
+        for id in ids {
+            removed += usize::from(self.files.remove(&id).is_some());
+        }
+        if removed > 0 {
+            self.rebuild();
+        }
+        removed
     }
 
     /// Returns the currently derived groups in deterministic quality order.
@@ -147,6 +183,33 @@ mod tests {
         assert_matches_batch(&store);
         assert!(!store.remove(FileId(2)));
         assert_eq!(store.len(), 2);
+    }
+
+    #[test]
+    fn batch_mutations_match_sequential_batch_grouping() {
+        let input = vec![
+            file(1, 0, 900),
+            file(2, 1, 800),
+            file(3, u64::MAX, 700),
+            file(4, u64::MAX, 600),
+        ];
+        let mut batch = GroupStore::new(ScanConfig::new(vec![]));
+        batch.upsert_many(input.clone());
+        assert_matches_batch(&batch);
+
+        let mut sequential = GroupStore::new(ScanConfig::new(vec![]));
+        for item in input {
+            sequential.upsert(item);
+        }
+        assert_eq!(batch.groups(), sequential.groups());
+
+        assert_eq!(
+            batch.remove_many([FileId(2), FileId(3), FileId(99)]),
+            2
+        );
+        assert_matches_batch(&batch);
+        assert_eq!(batch.remove_many([FileId(99)]), 0);
+        assert_matches_batch(&batch);
     }
 
     #[test]
