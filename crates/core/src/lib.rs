@@ -1,0 +1,11 @@
+//! Core library for DupDit duplicate image detection.
+//!
+//! Contains all scanning, ranking, matching, caching, and file action logic
+//! without any GUI dependencies.
+
+pub mod config;
+pub mod exact;
+pub mod platform;
+pub mod rank;
+pub mod types;
+pub mod walk;

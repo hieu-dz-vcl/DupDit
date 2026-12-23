@@ -46,3 +46,9 @@ Trạng thái: **Tạm**. Dự án một người dùng. Mỗi commit nhỏ, rõ
 
 ## ADR-015. Repo public tạm thời
 Trạng thái: **Tạm / câu hỏi mở**. Người dùng đã tạo repo public. SPEC mục 9 hỏi dùng cá nhân hay phát cho người khác, ảnh hưởng tới public/private, giấy phép, ký số. Hỏi lại người dùng trước M6 (phát hành). Trong lúc này không commit dữ liệu thật hay đường dẫn riêng tư.
+
+## ADR-016. Dùng backend `glow` cho `eframe 0.38`
+Trạng thái: **Tạm**. Dùng `default-features = false` với `glow`, `clipboard`, `default_fonts`, `links`, `system_fonts`, `wayland`, `x11` thay cho `wgpu` mặc định. Lý do: biên dịch nhanh hơn nhiều, kích thước file `.exe` nhỏ hơn, và tránh sự cố driver Vulkan/DX12 trên máy Windows cũ. Lưu ý `eframe 0.38` đổi `App::update` thành `App::ui(&mut self, ui: &mut egui::Ui, frame: &mut Frame)`.
+
+## ADR-017. Dùng `walkdir` thay cho `jwalk` và `ignore`
+Trạng thái: **Tạm**. Trên crates.io, `jwalk 0.9.0` thông báo chuyển sang `dua-core`; còn `ignore` hướng tới lọc `.gitignore` vốn không dùng ở DupDit. `walkdir 3.1` đơn giản, ổn định, kiểm soát trực tiếp `follow_links(false)`, `filter_entry` theo danh sách `excluded_dirs` không phân biệt hoa thường và bỏ qua reparse point (symlink/junction). Nếu sau này benchmark cho thấy liệt kê thư mục là nút thắt trên SSD thì sẽ cân nhắc duyệt song song.
