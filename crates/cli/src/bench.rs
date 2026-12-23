@@ -17,10 +17,7 @@ const READ_BUFFER_SIZE: usize = 64 * 1024;
 ///
 /// Decode and dHash timings are accumulated separately per file so the
 /// benchmark's memory use remains bounded by one decoder result plus hashes.
-pub fn run_benchmark(
-    config: &ScanConfig,
-    platform: &dyn Platform,
-) -> ExitCode {
+pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
     let total_started = Instant::now();
 
     let walk_started = Instant::now();
@@ -114,7 +111,10 @@ pub fn run_benchmark(
     println!("Tìm ứng viên:               {}", format_duration(match_elapsed));
     println!(
         "Peak RSS:                   {}",
-        peak_rss().map(format_bytes).unwrap_or_else(|| "không khả dụng trên nền tảng này".to_owned())
+        peak_rss().map_or_else(
+            || "không khả dụng trên nền tảng này".to_owned(),
+            format_bytes,
+        )
     );
     println!(
         "Tổng thời gian:             {}",
