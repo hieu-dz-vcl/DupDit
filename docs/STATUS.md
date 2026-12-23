@@ -53,7 +53,7 @@ Cập nhật lần cuối: 2026-12-23, đang triển khai giới hạn ảnh 200
 3. Hoàn tất M1e: property tests, kiểm tra `GroupStore` gia tăng so với batch, rồi nghiệm thu trên toàn bộ bảng SPEC.
 4. Rà các đường còn cần buffer lớn: PNG Adam7, TIFF một strip lớn, WebP/BMP; đánh giá chốt an toàn 2 GiB trong phạm vi file ≤200 MiB.
 5. Tiếp tục M1f: Scanner pipeline, `dupdit scan`, CSV và benchmark đủ giai đoạn.
-5. Giữ backlog rõ ràng: TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless chưa hỗ trợ.
+6. Giữ backlog rõ ràng: TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless chưa hỗ trợ.
 
 ## Việc cần người dùng
 
