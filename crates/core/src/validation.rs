@@ -146,6 +146,48 @@ mod tests {
     }
 
     #[test]
+    fn accepts_inclusive_validation_boundaries() {
+        let mut config = ScanConfig::new(vec!["photos".into()]);
+        config.min_short_side = 1;
+        config.max_dist = 64;
+        config.ratio_tol = 0.0;
+        config.block_max = 0.0;
+        config.mem_budget_bytes = 1;
+        config.io_threads = Some(1);
+        config.cpu_threads = Some(1);
+
+        assert_eq!(validate_config(&config), Ok(()));
+
+        config.ratio_tol = 1.0;
+        assert_eq!(validate_config(&config), Ok(()));
+    }
+
+    #[test]
+    fn rejects_thresholds_outside_their_documented_ranges() {
+        for ratio_tol in [-0.001, 1.001] {
+            let mut config = ScanConfig::new(vec!["photos".into()]);
+            config.ratio_tol = ratio_tol;
+
+            let issues = validate_config(&config).unwrap_err();
+            assert_eq!(
+                issues.iter().map(|issue| issue.field).collect::<Vec<_>>(),
+                ["ratio_tol"]
+            );
+        }
+
+        for block_max in [-0.001, f64::NEG_INFINITY] {
+            let mut config = ScanConfig::new(vec!["photos".into()]);
+            config.block_max = block_max;
+
+            let issues = validate_config(&config).unwrap_err();
+            assert_eq!(
+                issues.iter().map(|issue| issue.field).collect::<Vec<_>>(),
+                ["block_max"]
+            );
+        }
+    }
+
+    #[test]
     fn accepts_zero_minimum_file_size_and_unbounded_hash256_multiplier() {
         let mut config = ScanConfig::new(vec!["photos".into()]);
         config.min_bytes = 0;
