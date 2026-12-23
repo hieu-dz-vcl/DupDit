@@ -106,8 +106,18 @@ impl GroupStore {
     }
 
     fn rebuild(&mut self) {
-        let snapshot: Vec<CachedFile> = self.files.values().cloned().collect();
+        // CachedFile contains a 256×256 grayscale buffer (~64 KiB). Cloning
+        // every value here would temporarily duplicate that entire image cache,
+        // which can exceed the application's memory budget on large scans.
+        // Move the records out, build from the owned snapshot, then restore the
+        // map without cloning any CachedFile or its pixel buffer.
+        let files = std::mem::take(&mut self.files);
+        let snapshot: Vec<CachedFile> = files.into_values().collect();
         self.groups = build_groups(&snapshot, &self.config);
+        self.files = snapshot
+            .into_iter()
+            .map(|file| (file.info.id, file))
+            .collect();
     }
 }
 
