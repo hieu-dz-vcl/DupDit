@@ -1,12 +1,16 @@
 //! EXIF metadata needed by DupDit: Orientation and the `has_exif` flag.
 
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufReader, Read};
 use std::path::Path;
 
 use exif::{In, Reader, Tag};
 
+use super::format::ImageFormat;
 use super::orient;
+
+/// Largest `eXIf` PNG chunk accepted; anything bigger is treated as absent.
+const MAX_PNG_EXIF_BYTES: usize = 1024 * 1024;
 
 /// Metadata extracted from EXIF.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,12 +30,58 @@ impl Default for ExifMeta {
     }
 }
 
-/// Reads EXIF from a JPEG, PNG or WebP container.
+/// Reads EXIF for formats whose metadata lives outside the pixel decoder.
+///
+/// TIFF is handled by the TIFF decoder itself (the EXIF reader would load the
+/// whole file into memory), and BMP/AVIF carry no EXIF we use.
+pub fn read_for(format: ImageFormat, path: &Path) -> ExifMeta {
+    match format {
+        ImageFormat::Png => read_png(path),
+        ImageFormat::Jpeg | ImageFormat::Webp => read_container(path),
+        ImageFormat::Tiff | ImageFormat::Bmp | ImageFormat::Avif => ExifMeta::default(),
+    }
+}
+
+/// Reads the `eXIf` chunk of a PNG by hopping over chunks with `seek`.
+///
+/// Only chunks before the first `IDAT` are inspected, so a large PNG is never
+/// read through just to look for metadata. An `eXIf` chunk placed after the
+/// image data is therefore ignored.
+fn read_png(path: &Path) -> ExifMeta {
+    scan_png_exif(path).unwrap_or_default()
+}
+
+fn scan_png_exif(path: &Path) -> Option<ExifMeta> {
+    let mut reader = BufReader::new(File::open(path).ok()?);
+    let mut signature = [0u8; 8];
+    reader.read_exact(&mut signature).ok()?;
+
+    loop {
+        let mut header = [0u8; 8];
+        reader.read_exact(&mut header).ok()?;
+        let len = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as usize;
+        match &header[4..8] {
+            b"IDAT" | b"IEND" => return None,
+            b"eXIf" => {
+                if len > MAX_PNG_EXIF_BYTES {
+                    return None;
+                }
+                let mut data = vec![0u8; len];
+                reader.read_exact(&mut data).ok()?;
+                return Reader::new().read_raw(data).ok().map(|e| from_exif(&e));
+            }
+            _ => {
+                // Chunk data plus the 4-byte CRC.
+                reader.seek_relative(i64::try_from(len).ok()? + 4).ok()?;
+            }
+        }
+    }
+}
+
+/// Reads EXIF from a JPEG or WebP container.
 ///
 /// Missing or malformed EXIF is not an error: the result is simply the default
-/// (no EXIF, normal orientation). Do not call this for TIFF files, because the
-/// EXIF reader loads a whole TIFF into memory; use the TIFF decoder's own tag
-/// access instead.
+/// (no EXIF, normal orientation).
 pub fn read_container(path: &Path) -> ExifMeta {
     let Ok(file) = File::open(path) else {
         return ExifMeta::default();

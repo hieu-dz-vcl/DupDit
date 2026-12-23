@@ -73,6 +73,17 @@ pub fn row_to_gray(layout: Layout, src: &[u8], dst: &mut [u8]) {
     }
 }
 
+/// Keeps the high byte of each 16-bit sample (equivalent to `>> 8`).
+///
+/// # Panics
+/// Panics if `src.len() != dst.len()`.
+pub fn narrow_row16(src: &[u16], dst: &mut [u8]) {
+    assert_eq!(src.len(), dst.len(), "row lengths differ");
+    for (out, value) in dst.iter_mut().zip(src) {
+        *out = (*value >> 8) as u8;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,6 +116,13 @@ mod tests {
         assert_eq!(over_white(100, 0), 255);
         assert_eq!(over_white(0, 128), 127);
         assert_eq!(over_white(255, 17), 255);
+    }
+
+    #[test]
+    fn sixteen_bit_samples_keep_the_high_byte() {
+        let mut out = [0u8; 4];
+        narrow_row16(&[0x0000, 0x00FF, 0x8000, 0xFFFF], &mut out);
+        assert_eq!(out, [0, 0, 0x80, 0xFF]);
     }
 
     #[test]

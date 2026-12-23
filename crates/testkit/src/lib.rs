@@ -3,6 +3,7 @@
 
 pub mod exif;
 pub mod fingerprint;
+pub mod rawfile;
 pub mod suite;
 pub mod synth;
 
