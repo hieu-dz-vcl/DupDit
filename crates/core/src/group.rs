@@ -267,6 +267,16 @@ mod tests {
             }
         }
 
+        for offset in 0..files.len() {
+            let mut permuted = files.clone();
+            permuted.rotate_left(offset);
+            assert_eq!(
+                build_groups(&permuted, &cfg),
+                groups,
+                "grouping changed after rotating input by {offset}"
+            );
+        }
+
         let mut reversed = files.clone();
         reversed.reverse();
         assert_eq!(build_groups(&reversed, &cfg), groups);
