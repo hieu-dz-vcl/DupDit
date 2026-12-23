@@ -32,7 +32,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 ### M1c. Giải mã theo luồng và hash
 - [ ] `decode` JPEG (thu nhỏ DCT), PNG (theo dòng), TIFF (strip/tile, 16-bit, BigTIFF), WebP, BMP; EXIF Orientation, `has_exif`
 - [ ] Thu nhỏ trung bình theo vùng về 256×256, chuyển xám, ghép nền trắng, 16-bit → 8-bit
-- [ ] `hash`: dHash64 và dHash256 từ `gray256`
+- [x] `hash`: dHash64 và dHash256 từ `gray256`
 - [ ] Ngân sách bộ nhớ toàn cục (semaphore theo byte)
 - [ ] **Đo** kích thước `gray256` nén thật và thời gian giải mã trên bộ mẫu; ghi vào STATUS/DECISIONS
 - [ ] Quyết định AVIF (ADR-011): thử build `image` + AVIF trên CI Windows; nếu khó thì để tùy chọn
