@@ -315,7 +315,11 @@ mod tests {
         store.upsert(file(3, 1, 1100));
         assert_eq!(store.groups().len(), 1);
         assert_eq!(
-            store.groups()[0].members.iter().map(|m| m.file).collect::<Vec<_>>(),
+            store.groups()[0]
+                .members
+                .iter()
+                .map(|m| m.file)
+                .collect::<Vec<_>>(),
             vec![FileId(3), FileId(1)]
         );
         assert_matches_batch(&store);
