@@ -1,1 +1,10 @@
-// Sample image generation is implemented in M1a.
+//! Synthetic test image generators, acceptance suite builder, and folder
+//! fingerprinting utilities for DupDit tests and benchmarks.
+
+pub mod exif;
+pub mod fingerprint;
+pub mod suite;
+pub mod synth;
+
+pub use fingerprint::{FileFingerprint, FolderFingerprint};
+pub use suite::{AcceptanceSuite, ExpectedGroup, SuiteMatchKind, build_acceptance_suite};

@@ -1,13 +1,12 @@
 [package]
 name = "dupdit-app"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 
 [dependencies]
-dupdit-core.workspace = true
-eframe = "0.38.1"
+eframe.workspace = true
 
-[[bin]]
-name = "dupdit-app"
-path = "src/main.rs"
+[lints]
+workspace = true

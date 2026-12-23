@@ -4,14 +4,15 @@ Phần mềm Windows (viết bằng Rust) tìm **ảnh trùng** trên ổ cứng
 
 Mục tiêu: nhanh, một file `.exe` không cần cài, quét ngầm (nhóm nào tìm thấy hiện ngay), xử lý được ảnh rất lớn (bản vẽ scan hàng trăm triệu pixel), và an toàn: quét chỉ đọc, chỉ xóa/dời/copy khi bạn bấm nút trên ảnh đã tick.
 
-**Trạng thái: M0 đang khởi tạo workspace Rust.** Xem [docs/STATUS.md](docs/STATUS.md).
+**Trạng thái: đang phát triển (đã hoàn thành khung M0, `testkit` M1a, và `walk`/`exact`/`rank` M1b; chưa có giải mã ảnh và giao diện hoàn chỉnh).** Xem [docs/STATUS.md](docs/STATUS.md).
 
-## Build
+## Build và kiểm thử
 
-```powershell
-cargo build --workspace
-cargo run -p dupdit-cli
-cargo run -p dupdit-app
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p dupdit-cli -- exact <thư_mục...>
 ```
 
 ## Tài liệu

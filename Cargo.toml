@@ -8,8 +8,42 @@ members = [
 ]
 
 [workspace.package]
-edition = "2021"
-rust-version = "1.85"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 dupdit-core = { path = "crates/core" }
+dupdit-testkit = { path = "crates/testkit" }
+
+blake3 = "1.8"
+eframe = { version = "0.38", default-features = false, features = [
+    "clipboard",
+    "default_fonts",
+    "glow",
+    "links",
+    "system_fonts",
+    "wayland",
+    "x11",
+] }
+image = { version = "0.25", default-features = false, features = [
+    "bmp",
+    "jpeg",
+    "png",
+    "tiff",
+    "webp",
+] }
+png = "0.18"
+rand = "0.10"
+sha2 = "0.11"
+tempfile = "3.27"
+thiserror = "2.0"
+tiff = "0.11"
+walkdir = "3.1"
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+
+[workspace.lints.clippy]
+all = "warn"

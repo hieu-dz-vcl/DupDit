@@ -1,29 +1,26 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use dupdit_core::config::HASH_VERSION;
 use eframe::egui;
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([960.0, 600.0])
-            .with_title("DupDit"),
+            .with_title("DupDit")
+            .with_inner_size([1024.0, 640.0]),
         ..Default::default()
     };
-    eframe::run_native(
-        "DupDit",
-        options,
-        Box::new(|_cc| Ok(Box::<DupDitApp>::default())),
-    )
+
+    eframe::run_native("DupDit", options, Box::new(|_cc| Ok(Box::new(DupDitApp))))
 }
 
 #[derive(Default)]
-struct DupDitApp {}
+struct DupDitApp;
 
 impl eframe::App for DupDitApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        ui.centered_and_justified(|ui| {
-            ui.label(format!("DupDit (HASH_VERSION={HASH_VERSION})"));
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.heading("DupDit");
+            ui.label("Bản khởi tạo (M0) — giao diện sẽ được xây dựng ở M2.");
         });
     }
 }

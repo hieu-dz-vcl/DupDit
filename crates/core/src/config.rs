@@ -1,3 +1,7 @@
+use std::path::PathBuf;
+
+/// Bump whenever perceptual hash computation or gray256 normalization changes.
+/// Any SQLite cache whose stored `hash_version` differs is invalidated and rescanned.
 pub const HASH_VERSION: u32 = 1;
 
 pub const DEFAULT_MIN_SHORT_SIDE: u32 = 200;
@@ -6,50 +10,121 @@ pub const DEFAULT_MAX_DIST: u32 = 10;
 pub const DEFAULT_RATIO_TOL: f64 = 0.02;
 pub const DEFAULT_DIST256_MULT: u32 = 4;
 pub const DEFAULT_BLOCK_MAX: f64 = 8.5;
+pub const DEFAULT_MEM_BUDGET_BYTES: u64 = 512 * 1024 * 1024;
 
-#[derive(Debug, Clone, PartialEq)]
+pub const DEFAULT_EXTENSIONS: &[&str] =
+    &["jpg", "jpeg", "png", "webp", "avif", "bmp", "tif", "tiff"];
+
+pub const DEFAULT_EXCLUDED_DIRS: &[&str] = &[
+    "$recycle.bin",
+    "system volume information",
+    "node_modules",
+    ".git",
+    "cache",
+    "caches",
+    "gpucache",
+    "shadercache",
+    "thumbnails",
+    "temp",
+    "tmp",
+];
+
+/// Determines which modification timestamp wins when resolution, size, and EXIF tie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MtimeTieBreak {
+    #[default]
+    OlderFirst,
+    NewerFirst,
+}
+
+/// Configuration for a duplicate scan.
+///
+/// All matching thresholds and filtering defaults live here so magic numbers
+/// are never scattered across the codebase.
+#[derive(Debug, Clone)]
 pub struct ScanConfig {
-    pub roots: Vec<std::path::PathBuf>,
+    pub roots: Vec<PathBuf>,
     pub min_short_side: u32,
     pub min_bytes: u64,
     pub excluded_dirs: Vec<String>,
+    pub extensions: Vec<String>,
     pub max_dist: u32,
     pub ratio_tol: f64,
     pub dist256_mult: u32,
     pub block_max: f64,
-    pub cache_path: std::path::PathBuf,
-    pub io_threads: usize,
-    pub cpu_threads: usize,
-    pub mem_budget_bytes: usize,
+    pub cache_path: Option<PathBuf>,
+    pub io_threads: Option<usize>,
+    pub cpu_threads: Option<usize>,
+    pub mem_budget_bytes: u64,
+    pub mtime_tie_break: MtimeTieBreak,
 }
 
-impl Default for ScanConfig {
-    fn default() -> Self {
+impl ScanConfig {
+    /// Creates a `ScanConfig` with default thresholds and filter lists.
+    pub fn new(roots: Vec<PathBuf>) -> Self {
         Self {
-            roots: Vec::new(),
+            roots,
             min_short_side: DEFAULT_MIN_SHORT_SIDE,
             min_bytes: DEFAULT_MIN_BYTES,
-            excluded_dirs: vec![
-                "$recycle.bin".to_string(),
-                "system volume information".to_string(),
-                "node_modules".to_string(),
-                ".git".to_string(),
-                "cache".to_string(),
-                "caches".to_string(),
-                "gpucache".to_string(),
-                "shadercache".to_string(),
-                "thumbnails".to_string(),
-                "temp".to_string(),
-                "tmp".to_string(),
-            ],
+            excluded_dirs: DEFAULT_EXCLUDED_DIRS
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect(),
+            extensions: DEFAULT_EXTENSIONS
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect(),
             max_dist: DEFAULT_MAX_DIST,
             ratio_tol: DEFAULT_RATIO_TOL,
             dist256_mult: DEFAULT_DIST256_MULT,
             block_max: DEFAULT_BLOCK_MAX,
-            cache_path: std::path::PathBuf::from("dupdit-cache.db"),
-            io_threads: 1,
-            cpu_threads: 1,
-            mem_budget_bytes: 512 * 1024 * 1024,
+            cache_path: None,
+            io_threads: None,
+            cpu_threads: None,
+            mem_budget_bytes: DEFAULT_MEM_BUDGET_BYTES,
+            mtime_tie_break: MtimeTieBreak::default(),
         }
+    }
+
+    /// Maximum allowed Hamming distance on 256-bit dHash.
+    pub fn max_dist256(&self) -> u32 {
+        self.dist256_mult.saturating_mul(self.max_dist)
+    }
+
+    /// Returns true if the given extension (with or without leading dot) is scanned.
+    pub fn allows_extension(&self, ext: &str) -> bool {
+        let normalized = ext.trim_start_matches('.').to_ascii_lowercase();
+        self.extensions
+            .iter()
+            .any(|allowed| allowed.eq_ignore_ascii_case(&normalized))
+    }
+
+    /// Returns true if the given directory name should be skipped (case-insensitive).
+    pub fn is_excluded_dir(&self, dir_name: &str) -> bool {
+        self.excluded_dirs
+            .iter()
+            .any(|ex| ex.eq_ignore_ascii_case(dir_name))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_config_matches_spec_thresholds() {
+        let cfg = ScanConfig::new(vec![]);
+        assert_eq!(cfg.min_short_side, 200);
+        assert_eq!(cfg.min_bytes, 10 * 1024);
+        assert_eq!(cfg.max_dist, 10);
+        assert_eq!(cfg.max_dist256(), 40);
+        assert!((cfg.ratio_tol - 0.02).abs() < f64::EPSILON);
+        assert!((cfg.block_max - 8.5).abs() < f64::EPSILON);
+        assert!(cfg.allows_extension("JPG"));
+        assert!(cfg.allows_extension(".tiff"));
+        assert!(!cfg.allows_extension("gif"));
+        assert!(cfg.is_excluded_dir("$Recycle.Bin"));
+        assert!(cfg.is_excluded_dir("NODE_MODULES"));
+        assert!(!cfg.is_excluded_dir("Photos"));
     }
 }

@@ -8,31 +8,31 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 - [x] Cargo workspace: `crates/core`, `crates/testkit`, `crates/cli`, `crates/app` (app tạm chỉ mở cửa sổ trống), `rust-toolchain.toml` (stable), `rustfmt.toml`, `clippy` sạch
 - [x] `.gitignore`, README ngắn (mục đích, cách build, link docs)
-- [x] CI `ci.yml`: ubuntu (fmt, clippy, test) và windows (build, test, upload artifact `dupdit-app.exe`)
-- [x] Khung `core`: `config` (`ScanConfig`, `HASH_VERSION`), `platform` (trait + stub), kiểu dữ liệu mục 3 kiến trúc
+- [x] CI `ci.yml`: ubuntu (fmt, clippy, test) và windows (build, test, upload artifact `dupdit-app.exe`) — chờ push và xác nhận trên GitHub Actions
+- [x] Khung `core`: `config` (`ScanConfig`, `HASH_VERSION`), `platform` (trait + stub + khung `windows`), kiểu dữ liệu mục 3 kiến trúc
 
 **Xong khi**: `cargo test --workspace` xanh trên CI cả hai hệ điều hành; artifact `.exe` tải về mở ra cửa sổ trống (người dùng xác nhận 🪟).
 
 ## M1. Core + CLI 🐧 (phần lớn công việc nằm ở đây)
 
 ### M1a. `testkit`: bộ ảnh mẫu
-- [ ] Hàm sinh ảnh tổng hợp (có cấu trúc, không phải nhiễu thuần): ảnh "chụp", bản vẽ nền trắng nét thưa, khung tên chung
-- [ ] Sinh đủ các trường hợp bảng nghiệm thu SPEC mục 8 vào thư mục tạm (trừ khi cần định dạng chưa có bộ giải mã), kèm "đáp án" mong đợi (danh sách nhóm đúng)
-- [ ] Tiện ích chụp "dấu vân tay" thư mục (sha256 + ngày sửa) cho bất biến "quét không ghi"
+- [x] Hàm sinh ảnh tổng hợp (có cấu trúc, không phải nhiễu thuần): ảnh "chụp", bản vẽ nền trắng nét thưa, khung tên chung
+- [x] Sinh đủ các trường hợp bảng nghiệm thu SPEC mục 8 vào thư mục tạm (trừ khi cần định dạng chưa có bộ giải mã), kèm "đáp án" mong đợi (danh sách nhóm đúng)
+- [x] Tiện ích chụp "dấu vân tay" thư mục (sha256 + ngày sửa) cho bất biến "quét không ghi"
 
 **Xong khi**: test của `testkit` tự kiểm các ảnh sinh ra đúng kích thước/định dạng; tên file có dấu, nháy, `&` tạo được.
 
 ### M1b. Duyệt và giống hệt từng byte
-- [ ] `walk`: lọc đuôi, dung lượng tối thiểu, thư mục bỏ qua, không theo symlink/junction, chống thư mục gốc lồng nhau, round-robin giữa các gốc
-- [ ] `exact`: gom theo dung lượng, blake3 toàn file, ra nhóm `Exact`
-- [ ] `rank::cmp_quality` + test
+- [x] `walk`: lọc đuôi, dung lượng tối thiểu, thư mục bỏ qua, không theo symlink/junction, chống thư mục gốc lồng nhau, round-robin giữa các gốc
+- [x] `exact`: gom theo dung lượng, blake3 toàn file, ra nhóm `Exact`
+- [x] `rank::cmp_quality` + test
 
 **Xong khi**: test các cặp giống hệt (kể cả tên đặc biệt) ra đúng nhóm; thư mục lồng nhau không đếm hai lần.
 
 ### M1c. Giải mã theo luồng và hash
 - [ ] `decode` JPEG (thu nhỏ DCT), PNG (theo dòng), TIFF (strip/tile, 16-bit, BigTIFF), WebP, BMP; EXIF Orientation, `has_exif`
 - [ ] Thu nhỏ trung bình theo vùng về 256×256, chuyển xám, ghép nền trắng, 16-bit → 8-bit
-- [ ] `hash`: dHash64 và dHash256 từ `gray256`
+- [x] `hash`: dHash64 và dHash256 từ `gray256`
 - [ ] Ngân sách bộ nhớ toàn cục (semaphore theo byte)
 - [ ] **Đo** kích thước `gray256` nén thật và thời gian giải mã trên bộ mẫu; ghi vào STATUS/DECISIONS
 - [ ] Quyết định AVIF (ADR-011): thử build `image` + AVIF trên CI Windows; nếu khó thì để tùy chọn
