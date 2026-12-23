@@ -107,7 +107,11 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
 }
 
 fn requested_axis(width: u16, height: u16) -> (u16, u16) {
-    if width <= height { (256, 1) } else { (1, 256) }
+    if width <= height {
+        (256, height)
+    } else {
+        (width, 256)
+    }
 }
 
 fn jpeg_error(error: jpeg_decoder::Error) -> DecodeError {
@@ -120,8 +124,30 @@ mod tests {
 
     #[test]
     fn short_edge_controls_idct_scale_for_both_orientations() {
-        assert_eq!(requested_axis(1200, 800), (1, 256));
-        assert_eq!(requested_axis(800, 1200), (256, 1));
-        assert_eq!(requested_axis(320, 240), (1, 256));
+        assert_eq!(requested_axis(1200, 800), (1200, 256));
+        assert_eq!(requested_axis(800, 1200), (256, 1200));
+        // The original long edge forces full resolution when the short edge
+        // is already below 256, instead of accidentally selecting 1/8.
+        assert_eq!(requested_axis(320, 240), (320, 256));
+    }
+
+    #[test]
+    fn idct_scale_keeps_small_images_full_and_reduces_large_images() {
+        use std::io::Cursor;
+
+        use dupdit_testkit::synth::{encode_jpeg_bytes, generate_photo};
+
+        let scaled = |width, height| {
+            let jpeg = encode_jpeg_bytes(&generate_photo(width, height, 19), 90);
+            let mut decoder = Decoder::new(Cursor::new(jpeg));
+            decoder.read_info().unwrap();
+            let info = decoder.info().unwrap();
+            let requested = requested_axis(info.width, info.height);
+            decoder.scale(requested.0, requested.1).unwrap()
+        };
+
+        assert_eq!(scaled(320, 240), (320, 240));
+        assert_eq!(scaled(1200, 800), (600, 400));
+        assert_eq!(scaled(2048, 1536), (512, 384));
     }
 }
