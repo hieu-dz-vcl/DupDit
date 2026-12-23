@@ -41,8 +41,8 @@ Trạng thái: **Đề xuất trong SPEC, coi như Chốt** vì an toàn. Ổ m�
 ## ADR-013. EXIF Orientation áp dụng lên ma trận 256×256 sau khi thu nhỏ
 Trạng thái: **Tạm**. Trung bình theo vùng giao hoán với lật/chuyển vị, nên kết quả giống hệt xoay ảnh nguồn trước rồi thu nhỏ nhưng rẻ hơn nhiều, và giải mã theo luồng không cần biết chiều xoay trước. `width`/`height` lưu lại đã hoán đổi cho Orientation 5 đến 8.
 
-## ADR-014. Làm trực tiếp trên nhánh `main`, commit nhỏ, CI bắt buộc xanh
-Trạng thái: **Tạm**. Dự án một người dùng. Mỗi commit nhỏ, rõ nghĩa. Nếu một việc lớn dễ làm hỏng `main` thì dùng nhánh riêng rồi gộp. CI Windows là nơi duy nhất biên dịch được code `cfg(windows)` (môi trường cloud không có target Windows).
+## ADR-014. Phát triển trên nhánh riêng, chỉ gộp sau khi kiểm tra
+Trạng thái: **Chốt theo yêu cầu người dùng ngày 2026-12-23**. Mỗi đợt phát triển bắt đầu từ `main` mới nhất trên một nhánh riêng; commit nhỏ, rõ nghĩa; không sửa trực tiếp `main`. Chỉ gộp sau khi review và CI xanh. CI Windows là nơi duy nhất biên dịch được code `cfg(windows)` (môi trường cloud không có target Windows).
 
 ## ADR-015. Repo public tạm thời
 Trạng thái: **Tạm / câu hỏi mở**. Người dùng đã tạo repo public. SPEC mục 9 hỏi dùng cá nhân hay phát cho người khác, ảnh hưởng tới public/private, giấy phép, ký số. Hỏi lại người dùng trước M6 (phát hành). Trong lúc này không commit dữ liệu thật hay đường dẫn riêng tư.
