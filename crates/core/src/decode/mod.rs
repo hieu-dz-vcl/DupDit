@@ -12,8 +12,8 @@
 //! | WebP, BMP | full decode through the image crate, reserved from the budget |
 
 pub mod format;
-mod jpeg;
 pub mod gray;
+mod jpeg;
 pub mod memory;
 pub mod meta;
 pub mod orient;
