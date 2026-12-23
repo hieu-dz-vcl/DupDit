@@ -135,12 +135,12 @@ mod tests {
         let mut resizer = AreaResizer::new(512, 512).unwrap();
         for y in 0..512 {
             let row: Vec<u8> = (0..512)
-                .map(|x| if (x / 2 + y / 2) % 2 == 0 { 0 } else { 255 })
+                .map(|x| if (x + y) % 2 == 0 { 0 } else { 255 })
                 .collect();
             resizer.push_row(&row).unwrap();
         }
         let output = resizer.finish().unwrap();
-        assert!(output.iter().all(|pixel| *pixel == 0 || *pixel == 255));
+        assert!(output.iter().all(|pixel| *pixel == 128));
     }
 
     #[test]
