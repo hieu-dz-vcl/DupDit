@@ -1,16 +1,15 @@
 //! Stateful storage for scan results and deterministic duplicate groups.
 //!
 //! The public API accepts files as they arrive and supports replacing/removing
-//! cached records. Group membership is rebuilt from the current snapshot after
-//! each mutation so reference ranking, direct-reference verification and group
-//! identifiers always follow the same rules as the batch implementation.
-//! This deliberately favors correctness; a later optimization can update only
-//! affected groups without changing this API.
-use std::collections::BTreeMap;
+//! cached records. A persistent candidate index detects mutations that cannot
+//! affect existing groups; potentially relevant mutations still use the
+//! canonical batch builder so reference ranking and split rules stay identical.
+use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::cache::CachedFile;
 use crate::config::ScanConfig;
 use crate::group::build_groups;
+use crate::matcher::MutableCandidateIndex;
 use crate::types::{FileId, Group};
 
 /// Owns the current scan snapshot and its derived duplicate groups.
@@ -18,15 +17,20 @@ pub struct GroupStore {
     config: ScanConfig,
     files: BTreeMap<FileId, CachedFile>,
     groups: Vec<Group>,
+    candidate_index: MutableCandidateIndex,
+    exact_counts: BTreeMap<(u64, [u8; 32]), usize>,
 }
 
 impl GroupStore {
     /// Creates an empty store using the scan's matching and ranking settings.
     pub fn new(config: ScanConfig) -> Self {
+        let max_dist = config.max_dist;
         Self {
             config,
             files: BTreeMap::new(),
             groups: Vec::new(),
+            candidate_index: MutableCandidateIndex::new(max_dist),
+            exact_counts: BTreeMap::new(),
         }
     }
 
@@ -35,25 +39,33 @@ impl GroupStore {
     /// Returns the current groups. The returned slice is valid until the next
     /// mutation of this store.
     pub fn upsert(&mut self, file: CachedFile) -> &[Group] {
-        self.files.insert(file.info.id, file);
-        self.rebuild();
+        self.upsert_many(std::iter::once(file));
         &self.groups
     }
 
-    /// Inserts or replaces several files, rebuilding groups only once.
+    /// Inserts or replaces several files, rebuilding at most once when needed.
     ///
-    /// This is the preferred ingestion path when a scanner produces a batch
-    /// of decoded files. An empty iterator leaves the current groups untouched.
+    /// Unrelated files update the candidate indexes without rebuilding groups.
+    /// This is the preferred ingestion path for batches of decoded files.
     pub fn upsert_many<I>(&mut self, files: I) -> &[Group]
     where
         I: IntoIterator<Item = CachedFile>,
     {
         let mut changed = false;
+        let mut affects_groups = false;
         for file in files {
-            self.files.insert(file.info.id, file);
+            let id = file.info.id;
+            if let Some(previous) = self.files.remove(&id) {
+                affects_groups |= self.group_contains(id);
+                self.remove_from_indexes(&previous);
+            }
+
+            affects_groups |= self.may_match_existing(&file);
+            self.add_to_indexes(&file);
+            self.files.insert(id, file);
             changed = true;
         }
-        if changed {
+        if changed && affects_groups {
             self.rebuild();
         }
         &self.groups
@@ -61,13 +73,17 @@ impl GroupStore {
 
     /// Removes a file from the scan snapshot.
     ///
-    /// Returns true if the ID existed. Groups are recomputed only when a file
-    /// was actually removed.
+    /// Returns true if the ID existed. Groups are recomputed only if the file
+    /// belonged to a current duplicate group.
     pub fn remove(&mut self, id: FileId) -> bool {
-        if self.files.remove(&id).is_none() {
+        let Some(file) = self.files.remove(&id) else {
             return false;
+        };
+        let affects_groups = self.group_contains(id);
+        self.remove_from_indexes(&file);
+        if affects_groups {
+            self.rebuild();
         }
-        self.rebuild();
         true
     }
 
@@ -79,12 +95,15 @@ impl GroupStore {
         I: IntoIterator<Item = FileId>,
     {
         let mut removed = 0;
+        let mut affects_groups = false;
         for id in ids {
-            if self.files.remove(&id).is_some() {
+            if let Some(file) = self.files.remove(&id) {
                 removed += 1;
+                affects_groups |= self.group_contains(id);
+                self.remove_from_indexes(&file);
             }
         }
-        if removed > 0 {
+        if affects_groups {
             self.rebuild();
         }
         removed
@@ -103,6 +122,44 @@ impl GroupStore {
     /// Whether the store currently contains no files.
     pub fn is_empty(&self) -> bool {
         self.files.is_empty()
+    }
+
+    fn group_contains(&self, id: FileId) -> bool {
+        self.groups
+            .iter()
+            .any(|group| group.members.iter().any(|member| member.file == id))
+    }
+
+    fn may_match_existing(&self, file: &CachedFile) -> bool {
+        if self.candidate_index.has_candidate(file.dhash64) {
+            return true;
+        }
+        file.full_hash.is_some_and(|hash| {
+            self.exact_counts
+                .get(&(file.info.size, hash))
+                .is_some_and(|count| *count > 0)
+        })
+    }
+
+    fn add_to_indexes(&mut self, file: &CachedFile) {
+        self.candidate_index.insert(file.dhash64);
+        if let Some(hash) = file.full_hash {
+            *self.exact_counts.entry((file.info.size, hash)).or_insert(0) += 1;
+        }
+    }
+
+    fn remove_from_indexes(&mut self, file: &CachedFile) {
+        self.candidate_index.remove(file.dhash64);
+        if let Some(hash) = file.full_hash {
+            let key = (file.info.size, hash);
+            if let Entry::Occupied(mut entry) = self.exact_counts.entry(key) {
+                let count = entry.get_mut();
+                *count -= 1;
+                if *count == 0 {
+                    entry.remove();
+                }
+            }
+        }
     }
 
     fn rebuild(&mut self) {
@@ -243,6 +300,39 @@ mod tests {
         assert_matches_batch(&batch);
         assert_eq!(batch.remove_many([FileId(99)]), 0);
         assert_matches_batch(&batch);
+    }
+
+    #[test]
+    fn skipped_unrelated_mutations_remain_visible_to_later_candidates() {
+        let mut store = GroupStore::new(ScanConfig::new(vec![]));
+        store.upsert(file(1, 0, 900));
+        store.upsert(file(2, u64::MAX, 800));
+        assert!(store.groups().is_empty());
+        assert_matches_batch(&store);
+
+        // The first two files were unrelated, so no group rebuild was needed.
+        // A later file must still discover the earlier hash through the index.
+        store.upsert(file(3, 1, 1100));
+        assert_eq!(store.groups().len(), 1);
+        assert_eq!(
+            store.groups()[0]
+                .members
+                .iter()
+                .map(|m| m.file)
+                .collect::<Vec<_>>(),
+            vec![FileId(3), FileId(1)]
+        );
+        assert_matches_batch(&store);
+
+        // Removing an ungrouped hash leaves a stale BK-tree node, which must
+        // not be treated as an active candidate after its count reaches zero.
+        let mut stale = GroupStore::new(ScanConfig::new(vec![]));
+        stale.upsert(file(10, 0, 900));
+        stale.remove(FileId(10));
+        stale.upsert(file(11, u64::MAX, 800));
+        stale.upsert(file(12, 1, 700));
+        assert!(stale.groups().is_empty());
+        assert_matches_batch(&stale);
     }
 
     #[test]
