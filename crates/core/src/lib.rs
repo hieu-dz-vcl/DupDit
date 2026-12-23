@@ -3,6 +3,7 @@
 //! Contains all scanning, ranking, matching, caching, and file action logic
 //! without any GUI dependencies.
 
+pub mod cache;
 pub mod config;
 pub mod decode;
 pub mod exact;

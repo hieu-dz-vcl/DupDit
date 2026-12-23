@@ -14,6 +14,8 @@ image.workspace = true
 kamadak-exif.workspace = true
 png.workspace = true
 tiff.workspace = true
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+zstd = "0.14"
 
 [dev-dependencies]
 dupdit-testkit.workspace = true
