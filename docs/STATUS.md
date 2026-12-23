@@ -1,36 +1,49 @@
 # Trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-23, sau khi merge PR #3.
+Cập nhật lần cuối: 2026-12-23, sau khi merge PR #9.
 
 ## Đang ở đâu
 
-- **Đã có trên main: M0, M1a, M1b và prototype M2**: workspace, testkit, duyệt file, nhận diện trùng tuyệt đối, xếp hạng ảnh; prototype egui ảo hóa 50.000 dòng đã gộp qua PR #2.
+- **Đã có trên main: M0, M1a, M1b, cache M1d và prototype M2**: workspace, testkit, duyệt file, nhận diện trùng tuyệt đối, xếp hạng ảnh; prototype egui ảo hóa 50.000 dòng đã gộp qua PR #2.
 - **PR #3 đã squash-merge vào main** tại commit `7f3862a966780c3140047349706c57c95ec9fd4a`.
+- PR #8 đã merge SQLite cache; PR #7 đã merge test decode/hash và benchmark cô lập tiến trình. CI Linux/Windows xanh trên các head trước khi merge.
 - CI của PR #3 xanh trên head `877e9abc`: Linux fmt/Clippy/tests; Windows tests, Release build và upload artifact đều thành công.
 - Decoder nền tảng hiện có: JPEG reduced-IDCT 1/2, 1/4, 1/8; PNG đọc theo dòng (Adam7 dùng full-frame fallback); TIFF strips chuyển từng hàng vào resizer, tiles dùng buffer cho một hàng tile; WebP/BMP full-frame.
 - Đã giữ lại `MemoryBudget` RAII, `AreaResizer`, EXIF Orientation, alpha, TIFF 16-bit, BigTIFF theo khả năng crate, và testkit.
 - Buffer lớn được xin ngân sách trước khi cấp phát; lỗi cấp phát được trả về thay vì panic. Chốt an toàn hiện tại là 2 GiB cho một buffer lớn.
 - Artifact Windows `dupdit-app-windows-x64` được tạo từ CI run #51280592985; hết hạn 2027-03-23.
 
-## Nhánh nghiệm thu M1c
+## M1c. Decode/hash và benchmark
 
-- Nhánh `test/decode-benchmark`; PR nháp [#7](https://github.com/hieu-dz-vcl/DupDit/pull/7), chưa merge.
-- Đã thêm test hồi quy decode/hash cho JPEG, PNG, TIFF Gray16, WebP và BMP; kiểm tra file hỏng/không nhận dạng và việc nhả `MemoryBudget`.
-- **Chưa xác nhận CI trên PR**; connector hiện chưa trả về workflow run/status cho head hiện tại.
-- Chưa có số đo peak RSS/thời gian decode/hash; chưa có fixture xác minh JPEG progressive/CMYK/YCCK và PNG Adam7. M1c vẫn chưa nghiệm thu.
+- PR #7 đã merge; test hồi quy decode/hash và benchmark tiến trình riêng chạy được trên CI Linux/Windows.
+- Benchmark cục bộ với PNG tổng hợp 139 MP đo khoảng 3,4 giây decode, 23 ms hash và 8,6 MiB peak RSS. Đây chưa thay thế nghiệm thu ảnh 172 MP hoặc bộ mẫu JPEG progressive/CMYK/YCCK.
+- M1c chưa hoàn tất: cần đo peak RSS/thời gian trên ảnh 172 MP và rà các định dạng/đường giải mã còn backlog.
+
+## M1d. Cache và tiếp tục
+
+- PR #8 đã merge cache SQLite với WAL, ghi theo lô, `hash_version`, dữ liệu skipped và test resume sau dừng đột ngột.
+
+## M2. Khung giao diện
+
+- PR #9 đã merge: Segoe UI trên Windows với fallback egui, `rfd` folder picker, kéo-thả và danh sách thư mục có thể bỏ mục; `Cargo.lock` đã cập nhật.
+- CI Linux/Windows xanh. Chưa thử Telex, font và thao tác folder picker trực tiếp trên Windows; checklist: `docs/WINDOWS-UI-CHECKLIST.md`.
+
+## M1e và các nhánh sau
+
+- PR #10 đang mở ở trạng thái draft: matcher BK-tree không bỏ sót trong bán kính, gom nhóm theo ảnh tham chiếu và xác nhận `SamePixels`; còn thiếu nghiệm thu thuộc tính/incremental store và CI sau head mới nhất.
+- Các nhánh M1f, M3, M4, M5, M6 và M7 hiện chỉ có placeholder `.gitkeep`, chưa có thay đổi triển khai để merge.
 
 ## Việc tiếp theo
 
-1. Hoàn tất nghiệm thu M1c bằng benchmark RAM/thời gian trên ảnh thật, đặc biệt ảnh 172 triệu pixel.
-2. Kiểm tra JPEG progressive/CMYK/YCCK bằng bộ mẫu thực tế.
-3. Rà lại các đường còn cần buffer lớn: PNG Adam7, TIFF một strip lớn, WebP/BMP; đánh giá chốt an toàn 2 GiB.
-4. Xử lý hoặc giữ backlog rõ ràng: TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless chưa hỗ trợ.
-5. Sau khi M1c đạt tiêu chí, tiếp tục M1d SQLite cache.
+1. Hoàn tất nghiệm thu M1c bằng benchmark RAM/thời gian trên ảnh 172 MP và bộ mẫu JPEG progressive/CMYK/YCCK.
+2. Hoàn tất M1e: property tests, kiểm tra `GroupStore` gia tăng so với batch, rồi nghiệm thu trên toàn bộ bảng SPEC.
+3. Rà các đường còn cần buffer lớn: PNG Adam7, TIFF một strip lớn, WebP/BMP; đánh giá chốt an toàn 2 GiB.
+4. Tiếp tục M1f (Scanner/CLI/benchmark); các nhánh M1f/M3–M7 hiện chỉ là placeholder.
+5. Giữ backlog rõ ràng: TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless chưa hỗ trợ.
 
 ## Việc cần người dùng
 
-- **Hiện tại chưa cần thao tác gì.** Các phần code và CI có thể tiếp tục được xử lý trên nhánh riêng.
-- Khi cần thử UI/IME trên Windows, sẽ có yêu cầu cụ thể kèm artifact và commit tương ứng.
+- Cần thử UI/IME trên Windows theo `docs/WINDOWS-UI-CHECKLIST.md`: Telex, hiển thị tiếng Việt, cuộn 50.000 dòng, Segoe UI và folder picker/drag-drop.
 
 ## Cách chạy và kiểm tra
 
@@ -64,3 +77,4 @@ cargo build --release -p dupdit-app
 | 1–4 | 2026-12-22/23 | Tạo repo, tài liệu, workspace, testkit, walk/exact/rank, hash và primitives đầu tiên của M1c. |
 | 5 | 2026-12-23 | Gộp prototype giao diện ảo hóa 50.000 dòng vào `main`; CI sau merge xanh Linux/Windows. |
 | 6 | 2026-12-23 | Review decoder, sửa CI, thêm JPEG reduced-IDCT, cải thiện cấp phát/budget PNG-TIFF, merge PR #3; CI Linux/Windows xanh. |
+| 7 | 2026-12-23 | Merge PR #8 (SQLite cache), PR #7 (decode/hash benchmark) và PR #9 (M2 Windows UI); xác nhận CI Linux/Windows. |

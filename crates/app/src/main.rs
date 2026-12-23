@@ -22,9 +22,39 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "DupDit",
         options,
-        Box::new(|_cc| Ok(Box::new(DupDitApp::default()))),
+        Box::new(|cc| {
+            install_segoe_ui_font(&cc.egui_ctx);
+            Ok(Box::new(DupDitApp::default()))
+        }),
     )
 }
+
+/// Use the standard Windows UI font for a consistent native appearance.
+#[cfg(target_os = "windows")]
+fn install_segoe_ui_font(ctx: &egui::Context) {
+    use std::sync::Arc;
+
+    let font_path = std::path::Path::new(r"C:\Windows\Fonts\segoeui.ttf");
+    let Ok(bytes) = std::fs::read(font_path) else {
+        // Keep egui's built-in/system fallback if Segoe UI is unavailable.
+        return;
+    };
+
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "segoe_ui".to_owned(),
+        Arc::new(egui::FontData::from_owned(bytes)),
+    );
+    fonts
+        .families
+        .entry(egui::FontFamily::Proportional)
+        .or_default()
+        .insert(0, "segoe_ui".to_owned());
+    ctx.set_fonts(fonts);
+}
+
+#[cfg(not(target_os = "windows"))]
+fn install_segoe_ui_font(_ctx: &egui::Context) {}
 
 struct DupDitApp {
     selected: HashSet<(usize, usize)>,
@@ -76,13 +106,32 @@ impl eframe::App for DupDitApp {
                     .desired_width(360.0)
                     .hint_text(r"C:\Ảnh cần quét"),
             );
-            if ui.button("Thêm thư mục").clicked() {
+            if ui.button("Thêm đường dẫn").clicked() {
                 self.add_folder(PathBuf::from(&self.folder_input));
+            }
+            if ui.button("Chọn thư mục...").clicked()
+                && let Some(path) = rfd::FileDialog::new().pick_folder()
+            {
+                self.add_folder(path);
             }
         });
 
-        if let Some(folder) = self.folders.last() {
-            ui.small(format!("Đường dẫn: {}", folder.display()));
+        if !self.folders.is_empty() {
+            let mut remove_index = None;
+            ui.collapsing("Danh sách thư mục đã chọn", |ui| {
+                for (index, folder) in self.folders.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.label(folder.display().to_string());
+                        if ui.small_button("Bỏ").clicked() {
+                            remove_index = Some(index);
+                        }
+                    });
+                }
+            });
+            if let Some(index) = remove_index {
+                self.folders.remove(index);
+                self.folder_status = String::from("Đã bỏ thư mục khỏi danh sách.");
+            }
         }
 
         ui.horizontal_wrapped(|ui| {
@@ -147,9 +196,12 @@ impl DupDitApp {
             return;
         }
 
-        if !self.folders.contains(&path) {
-            self.folders.push(path);
+        if self.folders.contains(&path) {
+            self.folder_status = String::from("Thư mục này đã có trong danh sách.");
+            return;
         }
+
+        self.folders.push(path);
         self.folder_status = String::from("Thư mục đã thêm; chưa bắt đầu quét.");
     }
 
@@ -208,5 +260,48 @@ impl DupDitApp {
                 ui.small(format!("E:\\Ảnh mẫu\\Nhóm_{group_index:05}"));
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DupDitApp;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_temp_path(label: &str) -> std::path::PathBuf {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock should be after UNIX_EPOCH")
+            .as_nanos();
+        std::env::temp_dir().join(format!("dupdit-{label}-{}-{nonce}", std::process::id()))
+    }
+
+    #[test]
+    fn add_folder_ignores_exact_duplicates() {
+        let path = unique_temp_path("folder");
+        std::fs::create_dir_all(&path).expect("create test directory");
+
+        let mut app = DupDitApp::default();
+        app.add_folder(path.clone());
+        app.add_folder(path.clone());
+
+        assert_eq!(app.folders.len(), 1);
+        assert_eq!(app.folders[0], path);
+
+        std::fs::remove_dir_all(path).expect("remove test directory");
+    }
+
+    #[test]
+    fn add_folder_rejects_a_file() {
+        let path = unique_temp_path("file");
+        std::fs::write(&path, b"not a directory").expect("create test file");
+
+        let mut app = DupDitApp::default();
+        app.add_folder(path.clone());
+
+        assert!(app.folders.is_empty());
+        assert!(app.folder_status.contains("Không phải thư mục"));
+
+        std::fs::remove_file(path).expect("remove test file");
     }
 }
