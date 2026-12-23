@@ -249,7 +249,6 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod randomized_invariant_tests {
     use super::*;
@@ -287,7 +286,8 @@ mod randomized_invariant_tests {
         // Small deterministic PRNG: reproducible on Linux and Windows, no extra dependency.
         let mut state = 0xD1B5_4A32_D192_ED03_u64;
         for step in 0..160_u64 {
-            state = state.wrapping_mul(6_364_136_223_846_793_005)
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
                 .wrapping_add(1_442_695_040_888_963_407);
             let id = (state >> 32) % 24 + 1;
             let operation = (state >> 24) % 4;
