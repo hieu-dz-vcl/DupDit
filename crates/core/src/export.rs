@@ -31,7 +31,7 @@ pub fn write_groups_csv<W: Write>(
                 MatchKind::Near => "near",
             };
 
-            write!(writer, "{}, {},", group.id.0, rank + 1)?;
+            write!(writer, "{},{}," , group.id.0, rank + 1)?;
             write_csv_field(&mut writer, &info.path.to_string_lossy())?;
             writeln!(
                 writer,
