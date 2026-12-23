@@ -207,12 +207,12 @@ mod format_hash_acceptance_tests {
                 .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
             assert_eq!((first.width, first.height), (640, 480), "{}", path.display());
 
-            let hash64 = dhash64(&first.gray256[..]);
-            let hash256 = dhash256(&first.gray256[..]);
+            let hash64 = dhash64(&*first.gray256);
+            let hash256 = dhash256(&*first.gray256);
             let second = decode_file(path, &budget)
                 .unwrap_or_else(|error| panic!("second decode {}: {error}", path.display()));
-            assert_eq!(hash64, dhash64(&second.gray256[..]), "{}", path.display());
-            assert_eq!(hash256, dhash256(&second.gray256[..]), "{}", path.display());
+            assert_eq!(hash64, dhash64(&*second.gray256), "{}", path.display());
+            assert_eq!(hash256, dhash256(&*second.gray256), "{}", path.display());
             assert_eq!(budget.used_bytes(), 0, "permit leaked for {}", path.display());
         }
     }
