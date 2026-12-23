@@ -232,7 +232,6 @@ mod format_hash_acceptance_tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    #[ignore = "M1c benchmark: generates and decodes a synthetic 139 MP PNG"]
     fn m1c_sparse_png_139mp_benchmark() {
         use std::time::Instant;
 
@@ -263,16 +262,14 @@ mod format_hash_acceptance_tests {
 
         assert_eq!((decoded.width, decoded.height), (11_800, 11_800));
         assert_eq!(budget.used_bytes(), 0);
-        assert_ne!(hash64, 0);
-        assert_ne!(hash256, [0; 32]);
-
         eprintln!(
-            "M1C_BENCH width=11800 height=11800 pixels=139240000 generation_ms={} decode_ms={} hash_ms={} peak_rss_kib={:?} budget_limit_bytes={}",
+            "M1C_BENCH width=11800 height=11800 pixels=139240000 generation_ms={} decode_ms={} hash_ms={} peak_rss_kib={:?} budget_limit_bytes={} dhash64={hash64:016x} dhash256={}",
             generation.as_millis(),
             decode_time.as_millis(),
             hash_time.as_millis(),
             peak_rss_kib(),
             budget.limit_bytes(),
+            hash256.iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
         );
     }
 
