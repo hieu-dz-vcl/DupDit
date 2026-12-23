@@ -258,3 +258,76 @@ mod tests {
         assert!(store.groups().is_empty());
     }
 }
+
+#[cfg(test)]
+mod randomized_invariant_tests {
+    use super::*;
+    use crate::types::FileInfo;
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    fn cached(id: u64, hash: u64, width: u32) -> CachedFile {
+        CachedFile {
+            info: FileInfo {
+                id: FileId(id),
+                path: PathBuf::from(format!("random-{id}.png")),
+                size: 20_000 + id,
+                mtime: UNIX_EPOCH + Duration::from_secs(id),
+                width,
+                height: width,
+                has_exif: id.is_multiple_of(3),
+                ext: "png".into(),
+            },
+            dhash64: hash,
+            dhash256: [((id.wrapping_mul(17)) & 0xff) as u8; 32],
+            gray256: Box::new([((id * 13) % 256) as u8; 256 * 256]),
+            full_hash: None,
+        }
+    }
+
+    #[test]
+    fn randomized_upsert_remove_sequences_always_match_batch_grouping() {
+        let mut config = ScanConfig::new(vec![]);
+        config.max_dist = 8;
+        let mut store = GroupStore::new(config.clone());
+        let mut live = BTreeMap::<FileId, CachedFile>::new();
+
+        // Small deterministic PRNG: reproducible on Linux and Windows, no extra dependency.
+        let mut state = 0xD1B5_4A32_D192_ED03_u64;
+        for step in 0..160_u64 {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let id = (state >> 32) % 24 + 1;
+            let operation = (state >> 24) % 4;
+
+            if operation <= 2 {
+                let hash = match (state >> 16) % 5 {
+                    0 => 0,
+                    1 => u64::MAX,
+                    2 => 0x0000_0000_0000_00ff,
+                    3 => 0x0000_0000_0000_ff00,
+                    _ => state.rotate_left(11),
+                };
+                let width = 400 + ((state >> 8) % 1_600) as u32;
+                let item = cached(id, hash, width);
+                store.upsert(item.clone());
+                live.insert(FileId(id), item);
+            } else {
+                let removed = store.remove(FileId(id));
+                let expected = live.remove(&FileId(id)).is_some();
+                assert_eq!(removed, expected, "remove result diverged at step {step}");
+            }
+
+            let snapshot: Vec<_> = live.values().cloned().collect();
+            let expected = build_groups(&snapshot, &config);
+            assert_eq!(
+                store.groups(),
+                expected.as_slice(),
+                "incremental store diverged from batch grouping at step {step}"
+            );
+            assert_eq!(store.len(), live.len());
+        }
+    }
+}
