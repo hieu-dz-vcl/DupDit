@@ -12,11 +12,11 @@
 //! | WebP, BMP | full decode through the image crate, reserved from the budget |
 
 pub mod format;
+mod jpeg;
 pub mod gray;
 pub mod memory;
 pub mod meta;
 pub mod orient;
-mod jpeg;
 mod png_stream;
 mod raster;
 pub mod resample;
@@ -97,10 +97,7 @@ pub fn decode_file(path: &Path, budget: &MemoryBudget) -> Result<Decoded, Decode
     let format = detect_format(path)?;
 
     let (raw, exif) = match format {
-        ImageFormat::Jpeg => (
-            jpeg::decode(path, budget)?,
-            meta::read_for(format, path),
-        ),
+        ImageFormat::Jpeg => (jpeg::decode(path, budget)?, meta::read_for(format, path)),
         ImageFormat::Png => (
             png_stream::decode(path, budget)?,
             meta::read_for(format, path),

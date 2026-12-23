@@ -10,14 +10,14 @@ use std::path::Path;
 use jpeg_decoder::{Decoder, PixelFormat};
 
 use super::gray::luma601;
-use super::{AreaResizer, DecodeError, FIXED_OVERHEAD_BYTES, MAX_BUFFER_BYTES, MemoryBudget, Raw, too_large};
+use super::{
+    AreaResizer, DecodeError, FIXED_OVERHEAD_BYTES, MAX_BUFFER_BYTES, MemoryBudget, Raw, too_large,
+};
 
 pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeError> {
     let file = File::open(path)?;
     let mut decoder = Decoder::new(BufReader::new(file));
-    decoder.set_max_decoding_buffer_size(
-        usize::try_from(MAX_BUFFER_BYTES).unwrap_or(usize::MAX),
-    );
+    decoder.set_max_decoding_buffer_size(usize::try_from(MAX_BUFFER_BYTES).unwrap_or(usize::MAX));
     decoder.read_info().map_err(jpeg_error)?;
 
     let source_info = decoder
