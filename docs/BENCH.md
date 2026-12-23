@@ -2,9 +2,9 @@
 
 ## Trạng thái
 
-Chưa có số đo được xác nhận. Không ghi số liệu ước đoán thay cho peak RSS hoặc thời gian thực tế.
+Chưa có số đo được xác nhận trong log CI. Không ghi số liệu ước đoán thay cho peak RSS hoặc thời gian thực tế.
 
-Các test hồi quy hiện có kiểm tra decode và hash lặp lại trên JPEG, PNG, TIFF Gray16, WebP và BMP. Chúng **không** thay thế benchmark bộ nhớ/thời gian.
+CI Linux hiện chạy test benchmark tổng hợp PNG 11.800×11.800 (139.24 MP), in thời gian tạo fixture, decode, hash và `VmHWM` (peak RSS của tiến trình test) với giới hạn MemoryBudget 256 MiB. Khi có workflow run, lấy đúng dòng `M1C_BENCH` từ log làm kết quả. Các test hồi quy định dạng khác kiểm tra decode/hash lặp lại nhưng không tự tạo số đo RSS.
 
 ## Bộ ca bắt buộc
 
@@ -18,7 +18,8 @@ Các test hồi quy hiện có kiểm tra decode và hash lặp lại trên JPEG
 | TIFF nhiều strip | Bộ nhớ theo strip | Chưa benchmark |
 | TIFF một strip lớn | Peak RSS theo chunk lớn | Chưa benchmark |
 | WebP/BMP | Full-frame decode, peak RSS | Có test hồi quy; chưa benchmark |
-| 139–172 MP | Chặn cấp phát và memory budget | Chưa đo |
+| 139 MP PNG tổng hợp | Decode/hash, VmHWM và MemoryBudget 256 MiB | Đã thêm benchmark vào test chạy CI; chờ log đo |
+| 172 MP | Chặn cấp phát và memory budget | Chưa đo |
 
 ## Quy tắc ghi kết quả
 
