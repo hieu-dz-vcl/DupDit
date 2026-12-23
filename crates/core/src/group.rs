@@ -218,6 +218,66 @@ mod tests {
     }
 
     #[test]
+    fn grouping_is_deterministic_and_every_member_matches_its_reference() {
+        let mut files = Vec::new();
+        let bases = [
+            0u64,
+            0x0000_0000_0000_ffff,
+            0x0000_ffff_0000_0000,
+            0xffff_0000_0000_0000,
+        ];
+
+        for (cluster, base) in bases.into_iter().enumerate() {
+            for variant in 0..4u64 {
+                let mut candidate = file((cluster as u64) * 10 + variant + 1, 2000, 1500, 80);
+                candidate.dhash64 = base ^ (1u64 << variant);
+                candidate.info.size = 100_000 + variant;
+                files.push(candidate);
+            }
+        }
+
+        let mut cfg = ScanConfig::new(vec![]);
+        cfg.max_dist = 2;
+        cfg.dist256_mult = 4;
+        cfg.block_max = 8.5;
+
+        let groups = build_groups(&files, &cfg);
+        assert_eq!(groups.len(), 4);
+        assert!(groups.iter().all(|group| group.members.len() == 4));
+
+        let by_id = files
+            .iter()
+            .map(|file| (file.info.id, file))
+            .collect::<std::collections::HashMap<_, _>>();
+        for group in &groups {
+            let reference = by_id[&group.members[0].file];
+            for member in group.members.iter().skip(1) {
+                let candidate = by_id[&member.file];
+                assert!(
+                    verify_near(reference, candidate, &cfg),
+                    "member {:?} does not directly match reference {:?}",
+                    member.file,
+                    group.members[0].file
+                );
+            }
+        }
+
+        for offset in 0..files.len() {
+            let mut permuted = files.clone();
+            permuted.rotate_left(offset);
+            assert_eq!(
+                build_groups(&permuted, &cfg),
+                groups,
+                "grouping changed after rotating input by {offset}"
+            );
+        }
+
+        let mut reversed = files.clone();
+        reversed.reverse();
+        assert_eq!(build_groups(&reversed, &cfg), groups);
+    }
+
+    #[test]
     fn no_transitive_grouping() {
         let mut a = file(1, 200, 200, 10);
         let mut b = file(2, 200, 200, 10);

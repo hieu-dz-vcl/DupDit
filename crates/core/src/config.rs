@@ -92,19 +92,37 @@ impl ScanConfig {
     }
 
     /// Returns true if the given extension (with or without leading dot) is scanned.
+    ///
+    /// Whitespace and a leading dot are ignored for both configured and queried
+    /// extensions, so values entered through a settings UI behave consistently.
     pub fn allows_extension(&self, ext: &str) -> bool {
-        let normalized = ext.trim_start_matches('.').to_ascii_lowercase();
-        self.extensions
-            .iter()
-            .any(|allowed| allowed.eq_ignore_ascii_case(&normalized))
+        let normalized = normalize_extension(ext);
+        !normalized.is_empty()
+            && self
+                .extensions
+                .iter()
+                .any(|allowed| normalize_extension(allowed) == normalized)
     }
 
     /// Returns true if the given directory name should be skipped (case-insensitive).
+    ///
+    /// Surrounding whitespace is ignored, but path components are not: entries
+    /// represent directory names rather than paths.
     pub fn is_excluded_dir(&self, dir_name: &str) -> bool {
-        self.excluded_dirs
-            .iter()
-            .any(|ex| ex.eq_ignore_ascii_case(dir_name))
+        let normalized = dir_name.trim();
+        !normalized.is_empty()
+            && self
+                .excluded_dirs
+                .iter()
+                .any(|excluded| excluded.trim().eq_ignore_ascii_case(normalized))
     }
+}
+
+fn normalize_extension(extension: &str) -> String {
+    extension
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase()
 }
 
 #[cfg(test)]
@@ -126,5 +144,27 @@ mod tests {
         assert!(cfg.is_excluded_dir("$Recycle.Bin"));
         assert!(cfg.is_excluded_dir("NODE_MODULES"));
         assert!(!cfg.is_excluded_dir("Photos"));
+    }
+
+    #[test]
+    fn extension_matching_normalizes_user_input_and_configuration() {
+        let mut cfg = ScanConfig::new(vec![]);
+        cfg.extensions = vec![" .JpG ".into(), " png ".into()];
+
+        assert!(cfg.allows_extension("jpg"));
+        assert!(cfg.allows_extension(" .PNG "));
+        assert!(!cfg.allows_extension(" .gif "));
+        assert!(!cfg.allows_extension(" . "));
+    }
+
+    #[test]
+    fn excluded_directory_matching_ignores_surrounding_whitespace() {
+        let mut cfg = ScanConfig::new(vec![]);
+        cfg.excluded_dirs = vec![" node_modules ".into(), ".GIT".into()];
+
+        assert!(cfg.is_excluded_dir("NODE_MODULES"));
+        assert!(cfg.is_excluded_dir(" .git "));
+        assert!(!cfg.is_excluded_dir("node_modules_backup"));
+        assert!(!cfg.is_excluded_dir("   "));
     }
 }

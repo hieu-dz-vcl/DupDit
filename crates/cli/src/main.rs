@@ -1,3 +1,6 @@
+mod bench;
+mod scan;
+
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -17,6 +20,9 @@ fn main() -> ExitCode {
     }
 
     let command = args[0].as_str();
+    if command == "scan" {
+        return scan::run(&args[1..]);
+    }
     let roots = match parse_roots(&args[1..]) {
         Ok(roots) => roots,
         Err(message) => {
@@ -31,7 +37,7 @@ fn main() -> ExitCode {
 
     match command {
         "exact" => run_exact(&config, platform.as_ref()),
-        "bench" => run_benchmark(&config, platform.as_ref()),
+        "bench" => bench::run_benchmark(&config, platform.as_ref()),
         other => {
             eprintln!("Lệnh không hợp lệ: {other}");
             print_help();
@@ -119,48 +125,6 @@ fn run_exact(config: &ScanConfig, platform: &dyn dupdit_core::platform::Platform
     ExitCode::SUCCESS
 }
 
-fn run_benchmark(config: &ScanConfig, platform: &dyn dupdit_core::platform::Platform) -> ExitCode {
-    let total_started = Instant::now();
-
-    let walk_started = Instant::now();
-    let walked = walk_roots(config, platform);
-    let walk_elapsed = walk_started.elapsed();
-
-    let total_bytes = walked
-        .files
-        .iter()
-        .fold(0_u64, |sum, file| sum.saturating_add(file.size));
-
-    let hash_started = Instant::now();
-    let exact = find_exact_groups(&walked.files);
-    let hash_elapsed = hash_started.elapsed();
-
-    let duplicate_groups = exact.groups.len();
-    let duplicate_files: usize = exact.groups.iter().map(|group| group.members.len()).sum();
-    let skipped = walked.skipped.len() + exact.skipped.len();
-    print_skipped(&walked.skipped);
-    print_skipped(&exact.skipped);
-
-    println!("DupDit benchmark — không ghi hoặc thay đổi file nguồn");
-    println!("File ứng viên:          {}", walked.files.len());
-    println!("Tổng dung lượng:        {}", format_bytes(total_bytes));
-    println!("Nhóm trùng tuyệt đối:   {duplicate_groups}");
-    println!("File thuộc nhóm trùng:  {duplicate_files}");
-    println!("Mục bị bỏ qua:          {skipped}");
-    println!("Duyệt thư mục:          {}", format_duration(walk_elapsed));
-    println!("Băm + gom nhóm:         {}", format_duration(hash_elapsed));
-    println!(
-        "Tổng thời gian:         {}",
-        format_duration(total_started.elapsed())
-    );
-
-    if walked.files.is_empty() {
-        println!("Không có ảnh ứng viên. Hãy kiểm tra định dạng và ngưỡng dung lượng tối thiểu.");
-    }
-
-    ExitCode::SUCCESS
-}
-
 fn print_skipped(files: &[dupdit_core::types::SkippedFile]) {
     for file in files {
         eprintln!("Bỏ qua: {} ({})", file.path.display(), file.reason);
@@ -198,7 +162,8 @@ fn print_help() {
     println!();
     println!("Cách dùng:");
     println!("  dupdit exact <thư_mục...>   Tìm file giống hệt từng byte");
-    println!("  dupdit bench <thư_mục...>   Đo riêng thời gian duyệt và băm file");
+    println!("  dupdit bench <thư_mục...>   Đo thời gian đọc, decode, hash và tìm ứng viên");
+    println!("  dupdit scan <thư_mục...> [--csv <file.csv>]  Tìm ảnh trùng và xuất CSV");
     println!("  dupdit --help               Hiện hướng dẫn");
     println!();
     println!("Có thể truyền nhiều thư mục; ảnh được so sánh chéo giữa các thư mục.");

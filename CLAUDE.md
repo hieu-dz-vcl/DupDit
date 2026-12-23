@@ -23,6 +23,15 @@ Bản đặc tả gốc (HTML, đọc cho người) nằm trong claude.ai Projec
 5. Test phá hủy chỉ chạy trên thư mục tạm do test tự tạo. Không bao giờ trỏ vào đường dẫn thật của người dùng (như `E:\`).
 6. Delete mặc định vào Thùng rác. Xóa vĩnh viễn là lựa chọn riêng.
 
+## Giới hạn dung lượng ảnh (quyết định mới, bắt buộc)
+
+- **Dung lượng file ảnh tối đa được xử lý: 200 MB (MiB)**. Kiểm tra kích thước file trước khi giải mã.
+- File lớn hơn giới hạn phải bỏ qua an toàn, ghi đường dẫn và lý do vào `skipped.txt`; không cố giải mã, không làm dừng toàn bộ lượt quét.
+- Không đặt thêm giới hạn megapixel cố định. Ảnh dưới 200 MB vẫn được xử lý nếu decoder hỗ trợ và nằm trong ngân sách bộ nhớ.
+- Vẫn phải giới hạn bộ nhớ cho mỗi worker/toàn ứng dụng và xử lý lỗi decoder an toàn.
+- Không đầu tư triển khai streaming decoder chuyên biệt cho ảnh cực lớn hoặc BigTIFF nhiều GB. Ưu tiên decoder thông thường, đơn giản và ổn định cho file trong giới hạn.
+- Khi thay đổi code, test cả hai biên: ảnh dưới giới hạn được xử lý; ảnh vượt giới hạn bị bỏ qua và ghi log, không crash.
+
 ## Quy trình mỗi session
 
 1. Đọc `docs/STATUS.md`, làm tiếp từ "Việc tiếp theo". Mỗi session nên xong trọn một hoặc vài việc nhỏ trong ROADMAP, không dàn trải.
