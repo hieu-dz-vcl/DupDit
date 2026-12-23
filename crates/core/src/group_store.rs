@@ -202,10 +202,12 @@ mod tests {
         // file 2, so file 2 must be detached rather than retained transitively.
         store.upsert(file(3, 2, 2000));
         assert_eq!(store.groups().len(), 1);
-        assert_eq!(
-            store.groups()[0].members.iter().map(|member| member.file).collect::<Vec<_>>(),
-            vec![FileId(3), FileId(1)]
-        );
+        let members: Vec<_> = store.groups()[0]
+            .members
+            .iter()
+            .map(|member| member.file)
+            .collect();
+        assert_eq!(members, vec![FileId(3), FileId(1)]);
         assert_matches_batch(&store);
     }
 
