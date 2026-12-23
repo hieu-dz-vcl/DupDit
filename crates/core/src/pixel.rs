@@ -7,15 +7,15 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use image::{
-    DynamicImage, GenericImageView, ImageDecoder, ImageReader, Rgba16Image, metadata::Orientation,
-};
+use image::{DynamicImage, ImageBuffer, ImageDecoder, ImageReader, Rgba, metadata::Orientation};
 use thiserror::Error;
 
 use crate::decode::{ImageFormat, format::SNIFF_LEN, meta, sniff};
 
 const PIXEL_COMPARE_OVERHEAD_BYTES: u64 = 8 * 1024 * 1024;
 const RGBA16_BYTES_PER_PIXEL: u64 = 8;
+
+type Rgba16Image = ImageBuffer<Rgba<u16>, Vec<u16>>;
 
 #[derive(Debug, Error)]
 pub enum PixelCompareError {
