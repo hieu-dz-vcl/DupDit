@@ -7,7 +7,7 @@ use dupdit_core::config::ScanConfig;
 use dupdit_core::decode::{MemoryBudget, decode_file};
 use dupdit_core::exact::find_exact_groups;
 use dupdit_core::hash::dhash64;
-use dupdit_core::matcher::candidate_pairs_from_hashes;
+use dupdit_core::matcher::count_candidate_pairs_from_hashes;
 use dupdit_core::platform::Platform;
 use dupdit_core::walk::walk_roots;
 
@@ -77,7 +77,7 @@ pub fn run_benchmark(
     }
 
     let match_started = Instant::now();
-    let candidate_pairs = candidate_pairs_from_hashes(&hashes, config.max_dist);
+    let candidate_pair_count = count_candidate_pairs_from_hashes(&hashes, config.max_dist);
     let match_elapsed = match_started.elapsed();
 
     for skipped in &walked.skipped {
@@ -90,8 +90,11 @@ pub fn run_benchmark(
         eprintln!("Bỏ qua: {} ({reason})", path.display());
     }
 
-    let skipped_count =
-        walked.skipped.len() + exact.skipped.len() + read_errors.len() + decode_errors.len();
+    let skipped_count = walked.skipped.len()
+        + exact.skipped.len()
+        + read_errors.len()
+        + decode_errors.len()
+        + short_images;
 
     println!("DupDit benchmark — chỉ đọc, không thay đổi file nguồn");
     println!("File ứng viên:              {}", walked.files.len());
@@ -100,7 +103,7 @@ pub fn run_benchmark(
     println!("Nhóm trùng tuyệt đối:       {}", exact.groups.len());
     println!("Ảnh giải mã và hash:        {decoded_count}");
     println!("Ảnh dưới cạnh ngắn tối thiểu: {short_images}");
-    println!("Cặp ứng viên dHash64:       {}", candidate_pairs.len());
+    println!("Cặp ứng viên dHash64:       {}", candidate_pair_count);
     println!("Mục bị bỏ qua/lỗi đọc:      {skipped_count}");
     println!();
     println!("Duyệt thư mục:              {}", format_duration(walk_elapsed));
