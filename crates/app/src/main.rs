@@ -107,7 +107,7 @@ impl eframe::App for DupDitApp {
                 .raw
                 .dropped_files
                 .iter()
-                .filter_map(|file| file.path().map(PathBuf::from))
+                .map(|file| file.path().to_path_buf())
                 .collect::<Vec<_>>()
         });
         for path in dropped {
