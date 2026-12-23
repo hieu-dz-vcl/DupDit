@@ -221,7 +221,7 @@ mod tests {
         source[252 * 256 + 252] = 30;
         let thumb = downsample_gray64(&source);
         assert_eq!(thumb[0], 10);
-        assert_eq!(thumb[1 * 64 + 1], 20);
+        assert_eq!(thumb[65], 20);
         assert_eq!(thumb[63 * 64 + 63], 30);
     }
 
