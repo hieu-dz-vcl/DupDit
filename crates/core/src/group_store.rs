@@ -352,7 +352,10 @@ mod tests {
 #[cfg(test)]
 mod randomized_invariant_tests {
     use super::*;
-    use crate::types::FileInfo;
+    use crate::matcher::verify_near;
+    use crate::rank::cmp_quality_with;
+    use crate::types::{FileInfo, MatchKind};
+    use std::cmp::Ordering;
     use std::collections::BTreeMap;
     use std::path::PathBuf;
     use std::time::{Duration, UNIX_EPOCH};
@@ -373,6 +376,59 @@ mod randomized_invariant_tests {
             dhash256: [((id.wrapping_mul(17)) & 0xff) as u8; 32],
             gray256: Box::new([((id * 13) % 256) as u8; 256 * 256]),
             full_hash: None,
+        }
+    }
+
+    fn assert_group_invariants(store: &GroupStore, live: &BTreeMap<FileId, CachedFile>) {
+        let mut seen = std::collections::HashSet::new();
+
+        for group in store.groups() {
+            assert!(
+                group.members.len() >= 2,
+                "group {:?} has fewer than two members",
+                group.id
+            );
+
+            let reference = &live[&group.members[0].file];
+            assert_eq!(group.members[0].kind, MatchKind::Reference);
+
+            for member in &group.members {
+                assert!(
+                    seen.insert(member.file),
+                    "file {:?} appears in more than one group",
+                    member.file
+                );
+                assert!(
+                    live.contains_key(&member.file),
+                    "group contains a file absent from the live snapshot"
+                );
+            }
+
+            for member in &group.members {
+                let candidate = &live[&member.file];
+                assert!(
+                    cmp_quality_with(
+                        &candidate.info,
+                        &reference.info,
+                        store.config.mtime_tie_break,
+                    ) != Ordering::Less,
+                    "reference {:?} is not the highest-quality member of group {:?}",
+                    reference.info.id,
+                    group.id
+                );
+            }
+
+            for member in group.members.iter().skip(1) {
+                if member.kind == MatchKind::Near {
+                    let candidate = &live[&member.file];
+                    assert!(
+                        verify_near(reference, candidate, &store.config),
+                        "near member {:?} does not directly match reference {:?}",
+                        member.file,
+                        reference.info.id
+                    );
+                }
+            }
         }
     }
 
@@ -418,6 +474,7 @@ mod randomized_invariant_tests {
                 "incremental store diverged from batch grouping at step {step}"
             );
             assert_eq!(store.len(), live.len());
+            assert_group_invariants(&store, &live);
         }
     }
 }
