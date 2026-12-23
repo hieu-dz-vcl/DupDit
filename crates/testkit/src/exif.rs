@@ -30,7 +30,9 @@ pub fn inject_exif_app1(
     out
 }
 
-fn build_exif_tiff(
+/// Builds the bare little-endian TIFF payload (without the JPEG APP1 wrapper),
+/// as stored in a PNG `eXIf` chunk.
+pub fn build_exif_tiff(
     orientation: Option<u16>,
     make: Option<&str>,
     date_time_original: Option<&str>,
