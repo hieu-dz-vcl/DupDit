@@ -229,12 +229,7 @@ mod tests {
 
         for (cluster, base) in bases.into_iter().enumerate() {
             for variant in 0..4u64 {
-                let mut candidate = file(
-                    (cluster as u64) * 10 + variant + 1,
-                    2000,
-                    1500,
-                    80,
-                );
+                let mut candidate = file((cluster as u64) * 10 + variant + 1, 2000, 1500, 80);
                 candidate.dhash64 = base ^ (1u64 << variant);
                 candidate.info.size = 100_000 + variant;
                 files.push(candidate);
