@@ -40,7 +40,9 @@ Nhãn: **[CHỐT]** người dùng đã nói rõ, bắt buộc. **[ĐỀ XUẤT]
 
 ### 4.2 Đọc ảnh **[CHỐT]** giới hạn 200 MiB/file
 
-- Kiểm tra dung lượng file trước khi giải mã. File lớn hơn **200 MiB (209.715.200 byte)** phải bỏ qua an toàn và ghi đường dẫn cùng lý do vào `skipped.txt`; không được làm dừng lượt quét.
+- Kiểm tra dung lượng file ngay khi duyệt metadata, trước cả bước hash toàn file và giải mã. File lớn hơn **200 MiB (209.715.200 byte)** phải bỏ qua an toàn và ghi đường dẫn cùng lý do vào `skipped.txt`; không được làm dừng lượt quét.
+- Có kiểm tra bảo vệ lần hai ngay tại `decode_file` để mọi caller đều tuân thủ giới hạn, kể cả khi không đi qua `walk_roots`.
+- `skipped.txt` là log append-only, không ghi đè nội dung cũ. CLI ghi ở thư mục làm việc hiện tại; app portable ghi cạnh file `.exe`, tuyệt đối không ghi vào thư mục ảnh đang quét.
 - Không đặt giới hạn megapixel cố định. Ảnh không vượt giới hạn dung lượng được xử lý nếu decoder hỗ trợ và nằm trong ngân sách bộ nhớ.
 - Dùng decoder thông thường, ưu tiên giảm kích thước ảnh sớm nếu thư viện hỗ trợ. Vẫn phải có ngân sách bộ nhớ cho mỗi worker và toàn app.
 - Không yêu cầu streaming decoder chuyên biệt cho ảnh cực lớn hoặc hỗ trợ BigTIFF nhiều GB. TIFF thông thường vẫn cần được hỗ trợ theo khả năng của thư viện đã chọn.
@@ -172,7 +174,7 @@ Tự sinh bộ ảnh mẫu trong thư mục tạm. Kết quả đúng:
 | Chuỗi A, B, C với A và C cách nhau 16 bit | A và B cùng nhóm; C **không** vào nếu không khớp trực tiếp với A |
 | File hỏng | Vào `skipped.txt`, quét vẫn chạy tiếp |
 | Ảnh có dung lượng ≤ 200 MiB, kể cả ảnh độ phân giải cao | Xử lý được trong ngân sách bộ nhớ |
-| Ảnh có dung lượng > 200 MiB | Bị bỏ qua, ghi rõ lý do vào `skipped.txt`, lượt quét tiếp tục |
+| Ảnh có dung lượng > 200 MiB | Bị bỏ qua ngay từ bước duyệt, không bị hash/decode; ghi rõ lý do vào `skipped.txt`, lượt quét tiếp tục |
 | Hai bản sửa đổi khác nhau một chữ số kích thước nhỏ | Ghi lại hành vi, không bắt buộc ghép hay không |
 
 Kiểm thử cả hệ thống:
