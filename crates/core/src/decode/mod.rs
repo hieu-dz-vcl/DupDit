@@ -229,4 +229,51 @@ mod format_hash_acceptance_tests {
         assert!(decode_file(&unknown, &budget).is_err());
         assert_eq!(budget.used_bytes(), 0);
     }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "M1c benchmark: generates and decodes a synthetic 139 MP PNG"]
+    fn m1c_sparse_png_139mp_benchmark() {
+        use std::time::Instant;
+
+        use dupdit_testkit::synth::save_huge_sparse_png;
+
+        fn peak_rss_kib() -> Option<u64> {
+            let status = std::fs::read_to_string("/proc/self/status").ok()?;
+            status.lines().find_map(|line| {
+                let value = line.strip_prefix("VmHWM:")?.split_whitespace().next()?;
+                value.parse().ok()
+            })
+        }
+
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("synthetic-139mp.png");
+        let started = Instant::now();
+        save_huge_sparse_png(&path, 11_800, 11_800).unwrap();
+        let generation = started.elapsed();
+
+        let budget = MemoryBudget::new(256 * 1024 * 1024);
+        let decode_started = Instant::now();
+        let decoded = decode_file(&path, &budget).unwrap();
+        let decode_time = decode_started.elapsed();
+        let hash_started = Instant::now();
+        let hash64 = dhash64(&*decoded.gray256);
+        let hash256 = dhash256(&*decoded.gray256);
+        let hash_time = hash_started.elapsed();
+
+        assert_eq!((decoded.width, decoded.height), (11_800, 11_800));
+        assert_eq!(budget.used_bytes(), 0);
+        assert_ne!(hash64, 0);
+        assert_ne!(hash256, [0; 32]);
+
+        eprintln!(
+            "M1C_BENCH width=11800 height=11800 pixels=139240000 generation_ms={} decode_ms={} hash_ms={} peak_rss_kib={:?} budget_limit_bytes={}",
+            generation.as_millis(),
+            decode_time.as_millis(),
+            hash_time.as_millis(),
+            peak_rss_kib(),
+            budget.limit_bytes(),
+        );
+    }
+
 }
