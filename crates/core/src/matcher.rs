@@ -60,6 +60,52 @@ pub fn verify_near(a: &CachedFile, b: &CachedFile, cfg: &ScanConfig) -> bool {
     max_block_mean_difference(&a.gray256, &b.gray256) <= cfg.block_max
 }
 
+/// Mutable hash index used by GroupStore to detect mutations that cannot
+/// possibly affect duplicate membership. Removed hashes remain as harmless
+/// BK-tree nodes; active counts filter those stale entries from query results.
+pub(crate) struct MutableCandidateIndex {
+    tree: BKTree<u64, Hamming64>,
+    active_counts: BTreeMap<u64, usize>,
+    max_dist: u32,
+}
+
+impl MutableCandidateIndex {
+    pub(crate) fn new(max_dist: u32) -> Self {
+        Self {
+            tree: BKTree::new(Hamming64),
+            active_counts: BTreeMap::new(),
+            max_dist,
+        }
+    }
+
+    pub(crate) fn insert(&mut self, hash: u64) {
+        let count = self.active_counts.entry(hash).or_insert(0);
+        if *count == 0 {
+            self.tree.add(hash);
+        }
+        *count += 1;
+    }
+
+    pub(crate) fn remove(&mut self, hash: u64) {
+        if let Some(count) = self.active_counts.get_mut(&hash) {
+            *count -= 1;
+            if *count == 0 {
+                self.active_counts.remove(&hash);
+            }
+        }
+    }
+
+    /// True if at least one currently active hash can be a dHash candidate.
+    pub(crate) fn has_candidate(&self, hash: u64) -> bool {
+        if self.max_dist >= 64 {
+            return !self.active_counts.is_empty();
+        }
+        self.tree
+            .find(&hash, self.max_dist)
+            .any(|(_, matched)| self.active_counts.get(matched).is_some_and(|count| *count > 0))
+    }
+}
+
 struct Hamming64;
 
 impl Metric<u64> for Hamming64 {
