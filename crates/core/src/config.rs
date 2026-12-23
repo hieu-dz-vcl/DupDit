@@ -6,6 +6,8 @@ pub const HASH_VERSION: u32 = 1;
 
 pub const DEFAULT_MIN_SHORT_SIDE: u32 = 200;
 pub const DEFAULT_MIN_BYTES: u64 = 10 * 1024;
+/// Maximum encoded image file size accepted by the scanner (200 MiB).
+pub const MAX_IMAGE_FILE_BYTES: u64 = 200 * 1024 * 1024;
 pub const DEFAULT_MAX_DIST: u32 = 10;
 pub const DEFAULT_RATIO_TOL: f64 = 0.02;
 pub const DEFAULT_DIST256_MULT: u32 = 4;
@@ -116,6 +118,7 @@ mod tests {
         let cfg = ScanConfig::new(vec![]);
         assert_eq!(cfg.min_short_side, 200);
         assert_eq!(cfg.min_bytes, 10 * 1024);
+        assert_eq!(MAX_IMAGE_FILE_BYTES, 209_715_200);
         assert_eq!(cfg.max_dist, 10);
         assert_eq!(cfg.max_dist256(), 40);
         assert!((cfg.ratio_tol - 0.02).abs() < f64::EPSILON);
