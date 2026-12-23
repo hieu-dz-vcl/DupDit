@@ -1,6 +1,6 @@
 # Trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
+Cập nhật lần cuối: 2026-12-23, sau khi merge PR #19.
 
 ## Đang ở đâu
 
@@ -35,9 +35,9 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
 
 ## M1f. CLI và benchmark bước đầu
 
-- PR #11 đã merge `dupdit exact` và `dupdit bench`; đầu vào được kiểm tra, mục bị bỏ qua có lý do, chỉ đọc nguồn.
-- Benchmark hiện đo riêng thời gian duyệt và băm/gom nhóm exact; chưa đo decode/near-match hoặc peak RSS. Đã thử với hai PNG giống nhau trong thư mục tạm và xác nhận nội dung/ngày sửa không đổi.
-- M1f chưa hoàn tất: còn Scanner pipeline, lệnh `scan`/CSV, benchmark đủ giai đoạn và test bất biến không ghi.
+- `main` hiện có `dupdit scan` chỉ đọc, in nhóm và xuất CSV cơ bản; pipeline quét gồm duyệt, tìm trùng exact, decode, hash và gom nhóm. Có test xác nhận nội dung và ngày sửa file nguồn không đổi sau khi quét xong.
+- `dupdit bench` đo riêng duyệt, đọc, hash exact, decode, dHash và tìm ứng viên; peak RSS hiện chỉ khả dụng trên Linux.
+- M1f chưa hoàn tất: thiếu `ScanHandle` pause/resume/stop, tùy chọn `--min-bytes`/`--max-dist`/`--cache`, benchmark peak RSS trên Windows và test bất biến khi dừng giữa chừng.
 
 ## Các nhánh sau
 
@@ -49,7 +49,7 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
 1. Hoàn tất nghiệm thu M1c bằng benchmark RAM/thời gian trên ảnh 172 MP và bộ mẫu JPEG progressive/CMYK/YCCK.
 2. Hoàn tất M1e: property tests, kiểm tra `GroupStore` gia tăng so với batch, rồi nghiệm thu trên toàn bộ bảng SPEC.
 3. Rà các đường còn cần buffer lớn: PNG Adam7, TIFF một strip lớn, WebP/BMP; đánh giá chốt an toàn 2 GiB.
-4. Tiếp tục M1f: Scanner pipeline, `dupdit scan`, CSV và benchmark đủ giai đoạn.
+4. Tiếp tục M1f: thêm `ScanHandle` và tùy chọn CLI; bổ sung benchmark peak RSS Windows và test dừng giữa chừng.
 5. Giữ backlog rõ ràng: TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless chưa hỗ trợ.
 
 ## Việc cần người dùng
@@ -89,3 +89,4 @@ cargo build --release -p dupdit-app
 | 5 | 2026-12-23 | Gộp prototype giao diện ảo hóa 50.000 dòng vào `main`; CI sau merge xanh Linux/Windows. |
 | 6 | 2026-12-23 | Review decoder, sửa CI, thêm JPEG reduced-IDCT, cải thiện cấp phát/budget PNG-TIFF, merge PR #3; CI Linux/Windows xanh. |
 | 7 | 2026-12-23 | Merge PR #8 (SQLite cache), PR #7 (decode/hash benchmark), PR #9 (M2 Windows UI), PR #10 (M1e matcher/group batch) và PR #11 (M1f CLI bước đầu); xác nhận CI Linux/Windows. |
+| 8 | 2026-12-23 | Thêm test bất biến chỉ đọc cho `dupdit scan`; đồng bộ roadmap và trạng thái với pipeline scan/CSV và benchmark hiện có. |

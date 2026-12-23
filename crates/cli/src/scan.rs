@@ -196,6 +196,29 @@ fn parse_args(args: &[String]) -> Result<(Vec<PathBuf>, Option<PathBuf>), String
 mod tests {
     use super::*;
 
+    struct TestDirectory(PathBuf);
+
+    impl TestDirectory {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "dupdit-scan-test-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TestDirectory {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[test]
     fn parse_args_requires_at_least_one_existing_directory() {
         assert!(parse_args(&[]).is_err());
@@ -245,5 +268,27 @@ mod tests {
         assert_eq!(roots, vec![root.clone()]);
         assert_eq!(csv, Some(root.join("result.csv")));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn scan_preserves_source_file_contents_and_modification_time() {
+        let directory = TestDirectory::new();
+        let source = directory.0.join("sample.png");
+        let contents = vec![0x5a; 12_000];
+        std::fs::write(&source, &contents).unwrap();
+        let modified = std::fs::metadata(&source).unwrap().modified().unwrap();
+        let csv = directory.0.join("results.csv");
+
+        let args = vec![
+            directory.0.to_string_lossy().into_owned(),
+            "--csv".to_owned(),
+            csv.to_string_lossy().into_owned(),
+        ];
+        assert_eq!(run(&args), ExitCode::SUCCESS);
+
+        let metadata = std::fs::metadata(&source).unwrap();
+        assert_eq!(std::fs::read(&source).unwrap(), contents);
+        assert_eq!(metadata.modified().unwrap(), modified);
+        assert!(csv.is_file());
     }
 }

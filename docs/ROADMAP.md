@@ -53,7 +53,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 ### M1e. So khớp và gom nhóm
 - [x] `matcher`: chỉ mục dHash64 recall-safe (BK-tree), test không bỏ sót so với vét cạn popcount
 - [x] `verify`: hàm thuần kiểm tra ba điều kiện (tỉ lệ, dHash256, khối 64×64)
-- [ ] Test riêng từng cổng verify (tỉ lệ, dHash256, khối 64×64)
+- [x] Test riêng từng cổng verify (tỉ lệ, dHash256, khối 64×64)
 - [x] `group_batch`: gom theo ảnh tham chiếu, không ghép bắc cầu
 - [ ] `GroupStore` gia tăng (đổi ảnh chuẩn, tách thành viên)
 - [ ] Test thuộc tính: các bất biến 2 đến 5 của kiến trúc mục 9; gia tăng == batch trên dữ liệu ngẫu nhiên; quyết định có cần bước "settle" hay không (ADR mới)
@@ -65,9 +65,11 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] `dupdit exact`: kiểm tra thư mục đầu vào, in nhóm exact, dung lượng thu hồi và lý do bỏ qua
 - [x] `dupdit bench` bước đầu: đo riêng duyệt thư mục và băm/gom nhóm exact; không ghi file nguồn
 - [ ] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
-- [ ] `dupdit scan <thư_mục...>`: in nhóm, xuất CSV (SPEC mục 6), `--min-bytes`, `--max-dist`, `--cache`
-- [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp; đo peak RSS
-- [ ] Test bất biến "quét không ghi" trên bộ mẫu, cả khi dừng giữa chừng
+- [x] `dupdit scan <thư_mục...>`: quét chỉ đọc, in nhóm và xuất CSV cơ bản
+- [ ] Mở rộng `scan` với `--min-bytes`, `--max-dist`, `--cache`
+- [x] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp; peak RSS trên Linux
+- [x] Test bất biến "quét không ghi" sau khi quét xong
+- [ ] Test bất biến "quét không ghi" khi dừng giữa chừng (sau khi có ScanHandle)
 - [x] `docs/BENCH.md`: số đo decode/hash đầu tiên
 
 **Xong khi**: CLI chạy trọn trên bộ mẫu lớn (tự sinh vài nghìn ảnh), kết quả đúng, số đo ghi lại; so khớp 200.000 hash giả nhanh hơn mốc 18 giây của thử nghiệm sơ bộ.
