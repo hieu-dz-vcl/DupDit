@@ -66,7 +66,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 ## M2. Khung giao diện 🐧 (biên dịch) + 🪟 (thử)
 
-- [ ] `app`: cửa sổ egui, danh sách dòng **ảo hóa** với dữ liệu giả hàng chục nghìn nhóm, mỗi dòng nhiều cột ảnh, ô tick
+- [x] `app`: cửa sổ egui, danh sách dòng **ảo hóa** với dữ liệu giả hàng chục nghìn nhóm, mỗi dòng nhiều cột ảnh, ô tick
 - [ ] Thử gõ tiếng Việt Telex trong một ô nhập và hiển thị tên file có dấu (ADR-002 có thể đảo ở đây)
 - [ ] Nạp font hệ thống (Segoe UI) làm dự phòng
 - [ ] Hộp thoại chọn thư mục (`rfd`) và kéo thả thư mục

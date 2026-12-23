@@ -27,54 +27,43 @@ fn main() -> eframe::Result {
 #[derive(Default)]
 struct DupDitApp {
     selected: HashSet<(usize, usize)>,
-    filter: String,
 }
 
 impl eframe::App for DupDitApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::TopBottomPanel::top("toolbar").show_inside(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.heading("DupDit");
-                ui.separator();
-                ui.label("Thư mục: chưa chọn");
-                ui.add_enabled(false, egui::Button::new("Chọn thư mục"));
-                ui.separator();
-                ui.label("Lọc:");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.filter)
-                        .desired_width(180.0)
-                        .hint_text("Tên file hoặc đường dẫn"),
-                );
-            });
-            ui.horizontal_wrapped(|ui| {
-                ui.add_enabled(false, egui::Button::new("Delete selected"));
-                ui.add_enabled(false, egui::Button::new("Move selected"));
-                ui.add_enabled(false, egui::Button::new("Copy selected"));
-                ui.separator();
-                ui.add_enabled(false, egui::Button::new("Chọn tất cả trừ cột trái"));
-                ui.separator();
-                ui.label(format!(
-                    "Bản xem thử: {MOCK_GROUPS} nhóm · {} ảnh đã tick",
-                    self.selected.len()
-                ));
-            });
-        });
-
-        egui::CentralPanel::default().show_inside(ui, |ui| {
-            ui.label(
-                "Dữ liệu minh họa để kiểm tra cuộn danh sách lớn. Các nút xử lý file chưa được bật.",
-            );
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("DupDit");
             ui.separator();
-
-            egui::ScrollArea::vertical()
-                .id_salt("duplicate-groups")
-                .auto_shrink([false, false])
-                .show_rows(ui, ROW_HEIGHT, MOCK_GROUPS, |ui, row_range| {
-                    for group_index in row_range {
-                        self.group_row(ui, group_index);
-                    }
-                });
+            ui.label("Thư mục: chưa chọn");
+            ui.add_enabled(false, egui::Button::new("Chọn thư mục"));
         });
+        ui.horizontal_wrapped(|ui| {
+            ui.add_enabled(false, egui::Button::new("Delete selected"));
+            ui.add_enabled(false, egui::Button::new("Move selected"));
+            ui.add_enabled(false, egui::Button::new("Copy selected"));
+            ui.separator();
+            ui.add_enabled(false, egui::Button::new("Chọn tất cả trừ cột trái"));
+            ui.separator();
+            ui.label(format!(
+                "Bản xem thử: {MOCK_GROUPS} nhóm · {} ảnh đã tick",
+                self.selected.len()
+            ));
+        });
+
+        ui.separator();
+        ui.label(
+            "Dữ liệu minh họa để kiểm tra cuộn danh sách lớn. Các nút xử lý file chưa được bật.",
+        );
+        ui.separator();
+
+        egui::ScrollArea::vertical()
+            .id_salt("duplicate-groups")
+            .auto_shrink([false, false])
+            .show_rows(ui, ROW_HEIGHT, MOCK_GROUPS, |ui, row_range| {
+                for group_index in row_range {
+                    self.group_row(ui, group_index);
+                }
+            });
     }
 }
 
