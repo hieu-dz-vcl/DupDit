@@ -128,6 +128,58 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{Duration, UNIX_EPOCH};
 
+
+    #[test]
+    fn randomized_mutation_sequences_match_fresh_batch_oracle() {
+        // Deterministic pseudo-random operations exercise inserts, replacements,
+        // removals and re-inserts. The batch implementation is the correctness
+        // oracle for every intermediate GroupStore snapshot.
+        let mut state = 0x6a09_e667_f3bc_c909u64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+
+        let mut store = GroupStore::new({
+            let mut config = ScanConfig::new(vec![]);
+            config.max_dist = 3;
+            config.dist256_mult = 4;
+            config.block_max = 8.5;
+            config
+        });
+
+        for step in 0..120u64 {
+            let id = next() % 24 + 1;
+            match next() % 5 {
+                0 => {
+                    store.remove(FileId(id));
+                }
+                1 => {
+                    // Occasionally remove a small batch to cover the bulk path.
+                    let other = next() % 24 + 1;
+                    store.remove_many([FileId(id), FileId(other)]);
+                }
+                _ => {
+                    let hash = next() & 0x0f;
+                    let width = 400 + (next() % 8) as u32 * 100;
+                    let mut candidate = file(id, hash, width);
+                    candidate.dhash256[0] = (hash & 0xff) as u8;
+                    candidate.gray256 = Box::new([100 + (hash % 3) as u8; 256 * 256]);
+                    if step % 7 == 0 {
+                        // Include occasional duplicate IDs in one ingestion batch.
+                        let replacement = file(id, next() & 0x0f, width + 100);
+                        store.upsert_many([candidate, replacement]);
+                    } else {
+                        store.upsert(candidate);
+                    }
+                }
+            }
+            assert_matches_batch(&store);
+        }
+    }
+
     fn file(id: u64, hash: u64, width: u32) -> CachedFile {
         CachedFile {
             info: FileInfo {
