@@ -301,17 +301,26 @@ impl DupDitApp {
                                                 });
                                             }
                                             ui.vertical(|ui| {
-                                                ui.strong(if *image_index == 0 {
+                                                ui.strong(if image_index == 0 {
                                                     "BẢN TRÙNG 1"
                                                 } else {
                                                     "BẢN TRÙNG"
                                                 });
                                                 ui.label(format_bytes(image.size));
                                                 ui.label(
-                                                    image.path.file_name().unwrap_or_default().to_string_lossy(),
+                                                    image
+                                                        .path
+                                                        .file_name()
+                                                        .unwrap_or_default()
+                                                        .to_string_lossy(),
                                                 );
                                                 ui.small(
-                                                    image.path.parent().unwrap_or(&image.path).display().to_string(),
+                                                    image
+                                                        .path
+                                                        .parent()
+                                                        .unwrap_or(&image.path)
+                                                        .display()
+                                                        .to_string(),
                                                 );
                                             });
                                         },
