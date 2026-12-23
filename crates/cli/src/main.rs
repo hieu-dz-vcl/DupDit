@@ -97,7 +97,7 @@ fn run_exact(config: &ScanConfig, platform: &dyn dupdit_core::platform::Platform
     );
 
     for (index, group) in exact.groups.iter().enumerate() {
-        println!("\\nNhóm {} ({} file):", index + 1, group.members.len());
+        println!("\nNhóm {} ({} file):", index + 1, group.members.len());
         for member in &group.members {
             println!(
                 "  [{}] {}",
@@ -111,7 +111,7 @@ fn run_exact(config: &ScanConfig, platform: &dyn dupdit_core::platform::Platform
     print_skipped(&walked.skipped);
     print_skipped(&exact.skipped);
     println!(
-        "\\nHoàn tất trong {}. Bỏ qua {} mục.",
+        "\nHoàn tất trong {}. Bỏ qua {} mục.",
         format_duration(started.elapsed()),
         skipped_count
     );
