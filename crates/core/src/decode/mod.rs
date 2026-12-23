@@ -241,6 +241,7 @@ mod format_hash_acceptance_tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    #[ignore = "139 MP timing and RSS benchmark"]
     fn m1c_sparse_png_139mp_benchmark() {
         const BENCH_PATH_ENV: &str = "DUPDIT_M1C_BENCH_PATH";
         const BENCH_GENERATION_MS_ENV: &str = "DUPDIT_M1C_BENCH_GENERATION_MS";
@@ -297,21 +298,24 @@ mod format_hash_acceptance_tests {
             .args([
                 "--exact",
                 "decode::format_hash_acceptance_tests::m1c_sparse_png_139mp_benchmark",
+                "--ignored",
                 "--nocapture",
             ])
             .env(BENCH_PATH_ENV, &path)
             .env(BENCH_GENERATION_MS_ENV, generation.as_millis().to_string())
             .output()
             .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
+        let output_text = format!("{stdout}{stderr}");
         assert!(
             output.status.success(),
-            "benchmark subprocess failed:\n{stderr}"
+            "benchmark subprocess failed:\n{output_text}"
         );
         assert!(
-            stderr.contains("M1C_BENCH"),
-            "benchmark result missing:\n{stderr}"
+            output_text.contains("M1C_BENCH"),
+            "benchmark result missing:\n{output_text}"
         );
-        eprintln!("{stderr}");
+        eprintln!("{output_text}");
     }
 }
