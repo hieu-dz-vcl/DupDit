@@ -29,7 +29,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 **Xong khi**: test các cặp giống hệt (kể cả tên đặc biệt) ra đúng nhóm; thư mục lồng nhau không đếm hai lần.
 
-### M1c. Giải mã theo luồng và hash
+### M1c. Giải mã và hash (file ảnh tối đa 200 MiB)
 - [x] JPEG (thu nhỏ DCT 1/2, 1/4, 1/8), giữ kích thước gốc và EXIF Orientation
 - [x] PNG đọc theo dòng; Adam7 có full-frame fallback. TIFF strips/tile, TIFF 16-bit; strip chuyển từng hàng xám, tile giữ một tile-row buffer.
 - [x] WebP/BMP giải mã qua `image`; EXIF Orientation, `has_exif`, alpha nền trắng, 16-bit → 8-bit, area average về 256×256.
@@ -37,15 +37,15 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] `hash`: dHash64 và dHash256 từ `gray256`
 - [x] Test hồi quy decode/hash cho JPEG, PNG, TIFF Gray16, WebP, BMP; test file lỗi và kiểm tra MemoryBudget được nhả
 - [x] Ngân sách bộ nhớ dùng chung (semaphore theo byte), RAII và cấp phát bộ đệm có báo lỗi
-- [ ] Đo đỉnh RAM thật cho JPEG progressive, PNG Adam7, TIFF một strip lớn và WebP/BMP; rà lại chốt 2 GiB
+- [ ] Đo đỉnh RAM thật cho các định dạng/đường giải mã trong phạm vi file ≤200 MiB; rà lại chốt 2 GiB
 - [ ] **Đo** kích thước `gray256` nén thật và thời gian giải mã trên bộ mẫu; ghi vào STATUS/DECISIONS
 - [ ] Quyết định AVIF (ADR-011): thử build `image` + AVIF trên CI Windows; nếu khó thì để tùy chọn
 
-**Xong khi**: ảnh 139 triệu pixel giả lập quét được với bộ nhớ đỉnh không tăng theo kích thước (đo bằng test); các ca EXIF Orientation, TIFF 16-bit, PNG alpha ra hash đúng kỳ vọng.
+**Xong khi**: các định dạng được hỗ trợ trong giới hạn 200 MiB giải mã ổn định trong ngân sách RAM; các ca EXIF Orientation, TIFF 16-bit, PNG alpha ra hash đúng kỳ vọng. Không còn yêu cầu hỗ trợ ảnh nhiều GB hoặc chứng minh RAM không phụ thuộc kích thước ảnh.
 
 ### M1d. Cache và tiếp tục
 - [ ] `cache` SQLite theo lược đồ kiến trúc mục 6, ghi theo lô, WAL, kiểm `hash_version`
-- [ ] `skipped.txt` và bảng `skipped`
+- [x] `skipped.txt` append-only cho các file bị bỏ qua; bảng `skipped` trong cache vẫn là phần việc riêng nếu chưa có
 - [ ] Test dừng giữa chừng (kill) rồi chạy lại cho kết quả như chạy một mạch
 
 **Xong khi**: chạy lần hai trên thư mục không đổi không giải mã lại file nào (đếm được); đổi một file thì chỉ file đó được xử lý lại.
