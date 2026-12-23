@@ -188,6 +188,28 @@ mod tests {
     }
 
     #[test]
+    fn better_reference_revalidates_and_can_split_existing_group() {
+        let mut config = ScanConfig::new(vec![]);
+        config.max_dist = 1;
+        let mut store = GroupStore::new(config);
+
+        store.upsert(file(1, 0, 1000));
+        store.upsert(file(2, 1, 800));
+        assert_eq!(store.groups().len(), 1);
+        assert_eq!(store.groups()[0].members[0].file, FileId(1));
+
+        // A better image becomes the reference. It matches file 1 but not
+        // file 2, so file 2 must be detached rather than retained transitively.
+        store.upsert(file(3, 2, 2000));
+        assert_eq!(store.groups().len(), 1);
+        assert_eq!(
+            store.groups()[0].members.iter().map(|member| member.file).collect::<Vec<_>>(),
+            vec![FileId(3), FileId(1)]
+        );
+        assert_matches_batch(&store);
+    }
+
+    #[test]
     fn batch_mutations_match_sequential_batch_grouping() {
         let input = vec![
             file(1, 0, 900),
