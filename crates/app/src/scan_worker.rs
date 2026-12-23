@@ -11,8 +11,8 @@ use std::time::Instant;
 use dupdit_core::config::ScanConfig;
 use dupdit_core::exact::find_exact_groups;
 use dupdit_core::platform::default_platform;
-use dupdit_core::walk::walk_roots;
 use dupdit_core::validation::validate_config;
+use dupdit_core::walk::walk_roots;
 
 #[derive(Debug, Clone)]
 pub struct ImageRow {
@@ -50,7 +50,11 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
     let started = Instant::now();
     let config = ScanConfig::new(roots);
     if let Err(issues) = validate_config(&config) {
-        let message = issues.iter().map(|issue| format!("{}: {}", issue.field, issue.message)).collect::<Vec<_>>().join(", ");
+        let message = issues
+            .iter()
+            .map(|issue| format!("{}: {}", issue.field, issue.message))
+            .collect::<Vec<_>>()
+            .join(", ");
         let _ = sender.send(ScanMessage::Failed(message));
         return;
     }
@@ -126,8 +130,12 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_dir() -> PathBuf {
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let path = std::env::temp_dir().join(format!("dupdit-worker-{}-{nonce}", std::process::id()));
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("dupdit-worker-{}-{nonce}", std::process::id()));
         std::fs::create_dir_all(&path).unwrap();
         path
     }
@@ -143,18 +151,28 @@ mod tests {
         let receiver = start_scan(vec![root.clone()]);
         let messages = receiver.into_iter().collect::<Vec<_>>();
 
-        let groups = messages.iter().find_map(|message| match message {
-            ScanMessage::Groups(groups) => Some(groups),
-            _ => None,
-        }).expect("worker should publish groups");
+        let groups = messages
+            .iter()
+            .find_map(|message| match message {
+                ScanMessage::Groups(groups) => Some(groups),
+                _ => None,
+            })
+            .expect("worker should publish groups");
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].images.len(), 2);
 
-        let summary = messages.iter().find_map(|message| match message {
-            ScanMessage::Finished { scanned, groups, duplicate_files, .. } =>
-                Some((*scanned, *groups, *duplicate_files)),
-            _ => None,
-        }).expect("worker should publish a summary");
+        let summary = messages
+            .iter()
+            .find_map(|message| match message {
+                ScanMessage::Finished {
+                    scanned,
+                    groups,
+                    duplicate_files,
+                    ..
+                } => Some((*scanned, *groups, *duplicate_files)),
+                _ => None,
+            })
+            .expect("worker should publish a summary");
         assert_eq!(summary, (3, 1, 2));
 
         std::fs::remove_dir_all(root).unwrap();
@@ -164,6 +182,10 @@ mod tests {
     fn empty_roots_are_reported_without_panicking() {
         let receiver = start_scan(Vec::new());
         let messages = receiver.into_iter().collect::<Vec<_>>();
-        assert!(messages.iter().any(|message| matches!(message, ScanMessage::Failed(_))));
+        assert!(
+            messages
+                .iter()
+                .any(|message| matches!(message, ScanMessage::Failed(_)))
+        );
     }
 }
