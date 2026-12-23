@@ -64,10 +64,14 @@ pub fn validate_config(config: &ScanConfig) -> Result<(), Vec<ConfigIssue>> {
             message: "must be greater than zero when specified",
         });
     }
-    if config.extensions.iter().any(|ext| ext.trim().is_empty()) {
+    if config
+        .extensions
+        .iter()
+        .any(|ext| ext.trim().trim_start_matches('.').is_empty())
+    {
         issues.push(ConfigIssue {
             field: "extensions",
-            message: "must not contain empty extensions",
+            message: "must contain a non-empty extension after trimming whitespace and leading dots",
         });
     }
     if config
@@ -129,6 +133,16 @@ mod tests {
                 "excluded_dirs",
             ]
         );
+    }
+
+    #[test]
+    fn rejects_extensions_that_normalize_to_empty() {
+        let mut config = ScanConfig::new(vec!["photos".into()]);
+        config.extensions = vec![" . ".into(), "...".into()];
+
+        let issues = validate_config(&config).unwrap_err();
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].field, "extensions");
     }
 
     #[test]
