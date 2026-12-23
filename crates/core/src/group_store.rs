@@ -1,0 +1,163 @@
+//! Stateful storage for scan results and deterministic duplicate groups.
+//!
+//! The public API accepts files as they arrive and supports replacing/removing
+//! cached records. Group membership is rebuilt from the current snapshot after
+//! each mutation so reference ranking, direct-reference verification and group
+//! identifiers always follow the same rules as the batch implementation.
+//! This deliberately favors correctness; a later optimization can update only
+//! affected groups without changing this API.
+use std::collections::BTreeMap;
+
+use crate::cache::CachedFile;
+use crate::config::ScanConfig;
+use crate::group::build_groups;
+use crate::types::{FileId, Group};
+
+/// Owns the current scan snapshot and its derived duplicate groups.
+pub struct GroupStore {
+    config: ScanConfig,
+    files: BTreeMap<FileId, CachedFile>,
+    groups: Vec<Group>,
+}
+
+impl GroupStore {
+    /// Creates an empty store using the scan's matching and ranking settings.
+    pub fn new(config: ScanConfig) -> Self {
+        Self {
+            config,
+            files: BTreeMap::new(),
+            groups: Vec::new(),
+        }
+    }
+
+    /// Inserts a newly scanned file or replaces the record with the same ID.
+    ///
+    /// Returns the current groups. The returned slice is valid until the next
+    /// mutation of this store.
+    pub fn upsert(&mut self, file: CachedFile) -> &[Group] {
+        self.files.insert(file.info.id, file);
+        self.rebuild();
+        &self.groups
+    }
+
+    /// Removes a file from the scan snapshot.
+    ///
+    /// Returns true if the ID existed. Groups are recomputed only when a file
+    /// was actually removed.
+    pub fn remove(&mut self, id: FileId) -> bool {
+        if self.files.remove(&id).is_none() {
+            return false;
+        }
+        self.rebuild();
+        true
+    }
+
+    /// Returns the currently derived groups in deterministic quality order.
+    pub fn groups(&self) -> &[Group] {
+        &self.groups
+    }
+
+    /// Number of files currently held by the store.
+    pub fn len(&self) -> usize {
+        self.files.len()
+    }
+
+    /// Whether the store currently contains no files.
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+
+    fn rebuild(&mut self) {
+        let snapshot: Vec<CachedFile> = self.files.values().cloned().collect();
+        self.groups = build_groups(&snapshot, &self.config);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{FileInfo, GroupId};
+    use std::path::PathBuf;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    fn file(id: u64, hash: u64, width: u32) -> CachedFile {
+        CachedFile {
+            info: FileInfo {
+                id: FileId(id),
+                path: PathBuf::from(format!("{id}.png")),
+                size: 10_000 + id,
+                mtime: UNIX_EPOCH + Duration::from_secs(id),
+                width,
+                height: width,
+                has_exif: false,
+                ext: "png".into(),
+            },
+            dhash64: hash,
+            dhash256: [0; 32],
+            gray256: Box::new([100; 256 * 256]),
+            full_hash: None,
+        }
+    }
+
+    fn assert_matches_batch(store: &GroupStore) {
+        let snapshot: Vec<_> = store.files.values().cloned().collect();
+        assert_eq!(store.groups(), build_groups(&snapshot, &store.config));
+    }
+
+    #[test]
+    fn insertion_order_does_not_change_batch_result_or_group_ids() {
+        let input = [
+            file(1, 0b0000, 900),
+            file(2, 0b0001, 800),
+            file(3, 0b0011, 700),
+            file(4, u64::MAX, 600),
+            file(5, u64::MAX, 500),
+        ];
+        let config = ScanConfig::new(vec![]);
+        let mut forward = GroupStore::new(config.clone());
+        let mut reverse = GroupStore::new(config);
+
+        for item in input.iter().cloned() {
+            forward.upsert(item);
+        }
+        for item in input.iter().rev().cloned() {
+            reverse.upsert(item);
+        }
+
+        assert_eq!(forward.groups(), reverse.groups());
+        assert_matches_batch(&forward);
+        assert_matches_batch(&reverse);
+        assert_eq!(forward.groups()[0].id, GroupId(1));
+    }
+
+    #[test]
+    fn replacing_and_removing_files_matches_fresh_batch_grouping() {
+        let mut store = GroupStore::new(ScanConfig::new(vec![]));
+        store.upsert(file(1, 0, 900));
+        store.upsert(file(2, 0, 800));
+        store.upsert(file(3, u64::MAX, 700));
+        assert_matches_batch(&store);
+
+        // Replacing an ID must not leave the old hash in the derived groups.
+        store.upsert(file(3, 0, 700));
+        assert_matches_batch(&store);
+
+        assert!(store.remove(FileId(2)));
+        assert_matches_batch(&store);
+        assert!(!store.remove(FileId(2)));
+        assert_eq!(store.len(), 2);
+    }
+
+    #[test]
+    fn empty_and_single_file_stores_have_no_duplicate_groups() {
+        let mut store = GroupStore::new(ScanConfig::new(vec![]));
+        assert!(store.is_empty());
+        assert!(store.groups().is_empty());
+        store.upsert(file(1, 0, 100));
+        assert_eq!(store.len(), 1);
+        assert!(store.groups().is_empty());
+        assert!(store.remove(FileId(1)));
+        assert!(store.is_empty());
+        assert!(store.groups().is_empty());
+    }
+}
