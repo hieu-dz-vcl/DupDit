@@ -10,6 +10,7 @@ pub mod decode;
 pub mod exact;
 pub mod export;
 pub mod group;
+pub mod group_store;
 pub mod hash;
 pub mod matcher;
 pub mod pixel;
