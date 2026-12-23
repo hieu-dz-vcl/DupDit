@@ -59,6 +59,13 @@ pub fn run(args: &[String]) -> ExitCode {
         match decode_file(&file.path, &budget) {
             Ok(decoded) => {
                 if decoded.width.min(decoded.height) < config.min_short_side {
+                    skipped.push(SkippedFile {
+                        path: file.path.clone(),
+                        reason: format!(
+                            "short side below minimum ({} px)",
+                            config.min_short_side
+                        ),
+                    });
                     continue;
                 }
                 let info = FileInfo {
