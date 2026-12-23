@@ -15,7 +15,7 @@ use dupdit_testkit::synth::{
     encode_jpeg_bytes, generate_gray16, generate_photo, generate_rgba_with_alpha, rgb_to_gray8,
     save_bmp, save_png, save_rgba_png, save_tiff_gray16, save_webp,
 };
-use image::{RgbImage, imageops};
+use image::RgbImage;
 use tempfile::TempDir;
 
 fn budget() -> MemoryBudget {
