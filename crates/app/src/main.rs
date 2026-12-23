@@ -114,11 +114,8 @@ impl DupDitApp {
             |ui| {
                 let (rect, _) = ui.allocate_exact_size(THUMB_SIZE, egui::Sense::hover());
                 let shade = 90 + ((group_index + image_index * 23) % 100) as u8;
-                ui.painter().rect_filled(
-                    rect,
-                    4.0,
-                    egui::Color32::from_rgb(shade / 2, shade, 180),
-                );
+                ui.painter()
+                    .rect_filled(rect, 4.0, egui::Color32::from_rgb(shade / 2, shade, 180));
                 ui.horizontal(|ui| {
                     if ui.checkbox(&mut checked, "").changed() {
                         if checked {
@@ -133,12 +130,8 @@ impl DupDitApp {
                         ui.label(format!("{} KB", 820 / (image_index + 1)));
                     }
                 });
-                ui.label(format!(
-                    "Anh_mau_{group_index:05}_{image_index}.jpg"
-                ));
-                ui.small(format!(
-                    "E:\\AnhMau\\Nhom_{group_index:05}"
-                ));
+                ui.label(format!("Anh_mau_{group_index:05}_{image_index}.jpg"));
+                ui.small(format!("E:\\AnhMau\\Nhom_{group_index:05}"));
             },
         );
     }
