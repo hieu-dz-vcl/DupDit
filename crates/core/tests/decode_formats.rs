@@ -351,9 +351,13 @@ fn tiff_one_bit_respects_photometric_interpretation() {
         ] {
             let mut spec = GrayTiffSpec::new(w, h, 1, layout);
             spec.white_is_zero = white_is_zero;
+            let layout_name = match layout {
+                TiffLayout::Strips { .. } => "strips",
+                TiffLayout::Tiles { .. } => "tiles",
+            };
             let path = dir
                 .path()
-                .join(format!("bits_{white_is_zero}_{layout:?}.tif").replace(' ', ""));
+                .join(format!("bits_{white_is_zero}_{layout_name}.tif"));
             fs::write(&path, build_gray_tiff(&spec, bit)).unwrap();
 
             // BlackIsZero: sample 1 is white. WhiteIsZero: sample 1 is black.
