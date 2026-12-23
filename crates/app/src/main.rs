@@ -147,9 +147,6 @@ impl eframe::App for DupDitApp {
             ui.separator();
             ui.label(format!("{} nhóm", self.groups.len()));
             ui.label(format!("{} ảnh đã tick", self.selected.len()));
-            if ui.button("Chọn tất cả trừ ảnh đầu").clicked() {
-                self.select_all_but_first();
-            }
             if ui.button("Bỏ chọn").clicked() {
                 self.selected.clear();
             }
@@ -244,14 +241,6 @@ impl DupDitApp {
         }
         if self.scanning {
             ctx.request_repaint_after(std::time::Duration::from_millis(80));
-        }
-    }
-    fn select_all_but_first(&mut self) {
-        self.selected.clear();
-        for group in &self.groups {
-            for image in group.images.iter().skip(1) {
-                self.selected.insert(image.path.clone());
-            }
         }
     }
     fn group_row(&mut self, ui: &mut egui::Ui, index: usize) {
