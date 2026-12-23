@@ -4,6 +4,7 @@
 //! without any GUI dependencies.
 
 pub mod config;
+pub mod decode;
 pub mod exact;
 pub mod hash;
 pub mod platform;
