@@ -1,7 +1,7 @@
 //! End-to-end read-only scan command: decode, hash, group, and optionally export CSV.
 
 use std::collections::HashMap;
-use std::fs::File;
+use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -93,7 +93,7 @@ pub fn run(args: &[String]) -> ExitCode {
         .collect();
 
     if let Some(path) = csv_path {
-        match File::create(&path).and_then(|file| write_groups_csv(file, &groups, &files)) {
+        match OpenOptions::new().write(true).create_new(true).open(&path).and_then(|file| write_groups_csv(file, &groups, &files)) {
             Ok(()) => println!("Đã xuất CSV: {}", path.display()),
             Err(error) => {
                 eprintln!("Không xuất được CSV {}: {error}", path.display());
@@ -129,7 +129,7 @@ pub fn run(args: &[String]) -> ExitCode {
         eprintln!("Bỏ qua: {} ({})", item.path.display(), item.reason);
     }
 
-    // Keep this command strictly read-only: no source path is ever opened for writing.
+    // Source paths are strictly read-only. CSV uses create_new so an existing file is never overwritten.
     ExitCode::SUCCESS
 }
 
