@@ -18,8 +18,8 @@ use super::gray::{Layout, narrow_row16, row_to_gray};
 use super::meta::ExifMeta;
 use super::orient;
 use super::{
-    AreaResizer, DecodeError, FIXED_OVERHEAD_BYTES, MAX_BUFFER_BYTES, MemoryBudget, Raw,
-    too_large, zeroed_buffer,
+    AreaResizer, DecodeError, FIXED_OVERHEAD_BYTES, MAX_BUFFER_BYTES, MemoryBudget, Raw, too_large,
+    zeroed_buffer,
 };
 
 /// EXIF `DateTimeOriginal`, stored in the Exif sub-IFD.

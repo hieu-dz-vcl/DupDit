@@ -8,8 +8,8 @@ use png::{ColorType, Decoder, DecodingError, Transformations};
 
 use super::gray::{Layout, row_to_gray};
 use super::{
-    AreaResizer, DecodeError, FIXED_OVERHEAD_BYTES, MAX_BUFFER_BYTES, MemoryBudget, Raw,
-    too_large, zeroed_buffer,
+    AreaResizer, DecodeError, FIXED_OVERHEAD_BYTES, MAX_BUFFER_BYTES, MemoryBudget, Raw, too_large,
+    zeroed_buffer,
 };
 
 pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeError> {

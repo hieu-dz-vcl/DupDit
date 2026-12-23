@@ -160,7 +160,6 @@ pub(crate) fn zeroed_buffer(len: usize, what: &str) -> Result<Vec<u8>, DecodeErr
     Ok(buffer)
 }
 
-
 #[cfg(test)]
 mod allocation_tests {
     use super::*;
