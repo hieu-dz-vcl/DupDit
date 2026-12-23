@@ -7,15 +7,14 @@ Cập nhật lần cuối: 2026-12-23, session tiếp tục trên nhánh Gehihi.
 - **Đã xong M0 (Khởi tạo), M1a (`testkit`), M1b (`walk`, `exact`, `rank`).**
 - Đã bổ sung `hash` với dHash64 và dHash256 từ `gray256`, có unit test cho ảnh phẳng và gradient.
 - Đã sửa integration test Windows: chuẩn hóa đường dẫn kỳ vọng bằng `canonicalize` để khớp dạng long path/8.3 alias mà Windows trả về.
-- Kiểm tra trên Linux: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, và `cargo test --workspace` (17/17 test) đều xanh, không cảnh báo.
+- Trước phần hash: Linux `fmt`, `clippy -D warnings`, `cargo test --workspace` đều xanh (17 test). Bốn test hash mới đang chờ CI xác nhận.
 - Đang ở nhánh `Gehihi`. Các thay đổi đã được commit/push trực tiếp lên nhánh.
 - CI run #1: Linux xanh; Windows thất bại do test so sánh đường dẫn không chuẩn hóa. Đã sửa ở commit `719bcc9`; CI cho các commit sửa và hash đang chờ kiểm tra.
-- Chưa xác nhận build Windows trên GitHub Actions (cần push lên GitHub và kiểm tra artifact `dupdit-app.exe`).
+
 
 ## Việc tiếp theo (làm theo thứ tự)
 
-1. Push commit M0/M1a/M1b để CI chạy cả `ubuntu-latest` và `windows-latest`, kiểm tra artifact `dupdit-app.exe` trên Windows.
-1. **Xác nhận CI Windows xanh** sau sửa đường dẫn và kiểm tra artifact `.exe`.
+1. **Xác nhận CI xanh** sau sửa đường dẫn và bổ sung hash; kiểm tra artifact `.exe` trên Windows.
 2. **Tiếp tục M1c (`decode` + ngân sách bộ nhớ)**:
    - Giải mã theo luồng: JPEG (thu nhỏ DCT), PNG (từng dòng), TIFF (strip/tile, 16-bit, BigTIFF), WebP, BMP; đọc EXIF Orientation và `has_exif` (gồm `DateTimeOriginal` ở Exif sub-IFD `0x8769`).
    - Thu nhỏ trung bình theo vùng về 256×256, ghép alpha nền trắng, 16-bit → 8-bit.
@@ -26,7 +25,7 @@ Cập nhật lần cuối: 2026-12-23, session tiếp tục trên nhánh Gehihi.
 
 ## Việc cần người dùng
 
-- Sau khi push, tải artifact `dupdit-app.exe` từ GitHub Actions (job `Windows (build, test, artifact)`) và xác nhận mở ra cửa sổ trống trên Windows (không lỗi DLL, chữ tiếng Việt hiển thị ổn).
+- Khi CI Windows xanh, tải artifact `dupdit-app.exe` từ GitHub Actions (job `Windows (build, test, artifact)`) và xác nhận mở ra cửa sổ trống trên Windows (không lỗi DLL, chữ tiếng Việt hiển thị ổn).
 - Xác nhận có muốn gộp/đẩy nhánh `Gehihi` vào `main` hay giữ làm nhánh chính.
 - Các câu hỏi mở chưa gấp: repo public hay private, giấy phép (ADR-015); mặc định Move/Copy ở SPEC mục 6; có cần HEIC không.
 
