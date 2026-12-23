@@ -344,6 +344,29 @@ mod tests {
     }
 
     #[test]
+    fn compact_hash_candidate_search_matches_brute_force() {
+        let hashes = [
+            0u64,
+            1,
+            1,
+            0b1011,
+            0x8000_0000_0000_0000,
+            u64::MAX,
+        ];
+
+        for radius in [0, 1, 2, 4, 10, 63, 64] {
+            let actual = candidate_pairs_from_hashes(&hashes, radius)
+                .into_iter()
+                .collect::<std::collections::HashSet<_>>();
+            let expected = (0..hashes.len())
+                .flat_map(|left| ((left + 1)..hashes.len()).map(move |right| (left, right)))
+                .filter(|(left, right)| (hashes[*left] ^ hashes[*right]).count_ones() <= radius)
+                .collect::<std::collections::HashSet<_>>();
+            assert_eq!(actual, expected, "radius {radius}");
+        }
+    }
+
+    #[test]
     fn radius_at_least_hash_width_returns_every_pair() {
         let files = (0..4).map(test_file).collect::<Vec<_>>();
         assert_eq!(
