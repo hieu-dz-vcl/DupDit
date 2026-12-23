@@ -30,6 +30,7 @@ Gợi ý nhịp: session 2 làm trọn M0 và M1a; session 3 làm M1b và M1c; v
 
 ## Vấn đề, rủi ro đang treo
 
+- CI chạy push M0 vừa tạo workflow mới đang ở trạng thái `action_required`; cần người dùng phê duyệt workflow hoặc chạy lại sau trong GitHub Actions. Trạng thái Linux đã xanh tự động trong cloud; Windows và artifact `.exe` chưa được xác nhận.
 - **Dung lượng cache `gray256`**: chưa biết thực tế (có thể vài GB cho 40.000 ảnh). Đo ngay ở M1c rồi quyết định phương án (ARCHITECTURE mục 6).
 - **Gõ tiếng Việt trong egui trên Windows** chưa kiểm chứng; có thể buộc đổi thư viện giao diện (ADR-002). Thử sớm ở M2.
 - **AVIF** có thể khó build trên Windows (ADR-011).
