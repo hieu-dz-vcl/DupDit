@@ -110,7 +110,7 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
     println!("Đọc tuần tự:                {}", format_duration(read_elapsed));
     println!("Hash file exact:            {}", format_duration(exact_elapsed));
     println!("Giải mã ảnh:                {}", format_duration(decode_elapsed));
-    println!("Tính dHash64:               {}", format_duration(hash_elapsed));
+    println!("Tính dHash64 + dHash256:    {}", format_duration(hash_elapsed));
     println!("Tìm ứng viên:               {}", format_duration(match_elapsed));
     println!(
         "Peak RSS:                   {}",
