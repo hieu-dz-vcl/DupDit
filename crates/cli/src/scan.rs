@@ -166,3 +166,59 @@ fn parse_args(args: &[String]) -> Result<(Vec<PathBuf>, Option<PathBuf>), String
     }
     Ok((roots, csv_path))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_args_requires_at_least_one_existing_directory() {
+        assert!(parse_args(&[]).is_err());
+        assert!(parse_args(&["missing-folder".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn parse_args_rejects_unknown_and_duplicate_options() {
+        let unknown = vec!["--unknown".to_owned()];
+        assert!(parse_args(&unknown).is_err());
+
+        let duplicate = vec![
+            "folder".to_owned(),
+            "--csv".to_owned(),
+            "one.csv".to_owned(),
+            "--csv".to_owned(),
+            "two.csv".to_owned(),
+        ];
+        assert!(parse_args(&duplicate).is_err());
+    }
+
+    #[test]
+    fn parse_args_requires_csv_path() {
+        let args = vec!["folder".to_owned(), "--csv".to_owned()];
+        assert!(parse_args(&args).is_err());
+    }
+
+    #[test]
+    fn parse_args_accepts_existing_directory_and_csv_destination() {
+        let root = std::env::temp_dir().join(format!(
+            "dupdit-cli-parse-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+
+        let args = vec![
+            root.to_string_lossy().into_owned(),
+            "--csv".to_owned(),
+            root.join("result.csv").to_string_lossy().into_owned(),
+        ];
+        let (roots, csv) = parse_args(&args).unwrap();
+
+        assert_eq!(roots, vec![root.clone()]);
+        assert_eq!(csv, Some(root.join("result.csv")));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
