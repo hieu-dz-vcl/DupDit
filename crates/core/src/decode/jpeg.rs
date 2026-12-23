@@ -50,9 +50,11 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
         return Err(too_large("JPEG sau thu nhỏ DCT"));
     }
 
-    // Reserve the reduced raster plus conservative decoder scratch space.
+    // Progressive JPEG keeps coefficient planes as well as decoded component
+    // planes and the final raster. Reserve five times the output size so those
+    // simultaneous buffers are represented in the shared worker budget.
     let reservation = FIXED_OVERHEAD_BYTES
-        .checked_add(frame_bytes.saturating_mul(2))
+        .checked_add(frame_bytes.saturating_mul(5))
         .ok_or_else(|| too_large("JPEG"))?;
     let _permit = budget.acquire(reservation);
 
