@@ -37,11 +37,7 @@ pub fn write_groups_csv<W: Write>(
             writeln!(
                 writer,
                 ",{},{},{},{},{}",
-                info.width,
-                info.height,
-                info.size,
-                info.has_exif,
-                match_kind
+                info.width, info.height, info.size, info.has_exif, match_kind
             )?;
         }
     }
@@ -97,10 +93,7 @@ mod tests {
             has_exif: false,
             ..reference.clone()
         };
-        let files = HashMap::from([
-            (reference.id, reference),
-            (duplicate.id, duplicate),
-        ]);
+        let files = HashMap::from([(reference.id, reference), (duplicate.id, duplicate)]);
         let groups = [Group {
             id: GroupId(7),
             members: vec![
