@@ -53,10 +53,11 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 ### M1e. So khớp và gom nhóm
 - [x] `matcher`: chỉ mục dHash64 recall-safe (BK-tree), test không bỏ sót so với vét cạn popcount
 - [x] `verify`: hàm thuần kiểm tra ba điều kiện (tỉ lệ, dHash256, khối 64×64)
-- [ ] Test riêng từng cổng verify (tỉ lệ, dHash256, khối 64×64)
+- [x] Test riêng từng cổng verify (tỉ lệ, dHash256, khối 64×64)
 - [x] `group_batch`: gom theo ảnh tham chiếu, không ghép bắc cầu
 - [ ] `GroupStore` gia tăng (đổi ảnh chuẩn, tách thành viên)
-- [ ] Test thuộc tính: các bất biến 2 đến 5 của kiến trúc mục 9; gia tăng == batch trên dữ liệu ngẫu nhiên; quyết định có cần bước "settle" hay không (ADR mới)
+- [x] Test thuộc tính `build_groups`: bất biến 2–4 và ổn định qua thứ tự đầu vào trên dữ liệu sinh
+- [ ] So sánh `GroupStore` gia tăng với batch trên dữ liệu ngẫu nhiên; quyết định có cần bước "settle" hay không (ADR mới)
 - [x] Cờ `SamePixels` cho nhóm khác định dạng (xác nhận pixel bằng nhau)
 
 **Xong khi**: toàn bộ bảng nghiệm thu SPEC mục 8 đạt trên bộ mẫu; chuỗi A, B, C không ghép bắc cầu; hai bản vẽ chung khung tên không cùng nhóm.

@@ -147,6 +147,47 @@ mod tests {
         }
     }
 
+    fn next_random(state: &mut u64) -> u64 {
+        *state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        *state
+    }
+
+    fn generated_files() -> Vec<CachedFile> {
+        let bases = [
+            0u64,
+            u64::MAX,
+            0xaaaa_aaaa_aaaa_aaaa,
+            0x5555_5555_5555_5555,
+            0x0000_ffff_0000_ffff,
+            0xffff_0000_ffff_0000,
+        ];
+        let mut state = 0x8c67_2a91_4d3e_5f01;
+        let mut files = Vec::new();
+
+        for (cluster, base) in bases.into_iter().enumerate() {
+            for variant in 0..5u64 {
+                let id = cluster as u64 * 10 + variant + 1;
+                let gray = (cluster as u8 * 35) + (next_random(&mut state) % 7) as u8;
+                let mut candidate = file(
+                    id,
+                    1600 + variant as u32 * 100,
+                    1200 + variant as u32 * 75,
+                    gray,
+                );
+                candidate.info.size = 50_000 + next_random(&mut state) % 70_000;
+                candidate.dhash64 = base ^ (1 << (next_random(&mut state) % 8));
+                let byte = (next_random(&mut state) % 4) as usize;
+                let bit = (next_random(&mut state) % 8) as u8;
+                candidate.dhash256[byte] ^= 1 << bit;
+                files.push(candidate);
+            }
+        }
+
+        files
+    }
+
     #[test]
     fn exact_hash_group_and_highest_resolution_is_reference() {
         let mut low = file(1, 100, 100, 42);
@@ -275,6 +316,63 @@ mod tests {
         let mut reversed = files.clone();
         reversed.reverse();
         assert_eq!(build_groups(&reversed, &cfg), groups);
+    }
+
+    #[test]
+    fn generated_groups_preserve_batch_invariants_across_input_orders() {
+        let files = generated_files();
+        let mut cfg = ScanConfig::new(vec![]);
+        cfg.max_dist = 2;
+        cfg.dist256_mult = 4;
+        cfg.block_max = 8.5;
+
+        let expected = build_groups(&files, &cfg);
+        assert_eq!(expected.len(), 6);
+        assert!(expected.iter().all(|group| group.members.len() == 5));
+
+        let by_id = files
+            .iter()
+            .map(|file| (file.info.id, file))
+            .collect::<std::collections::HashMap<_, _>>();
+        for seed in 0..16u64 {
+            let mut permutation = files.clone();
+            let mut state = seed + 1;
+            for index in (1..permutation.len()).rev() {
+                let other = (next_random(&mut state) as usize) % (index + 1);
+                permutation.swap(index, other);
+            }
+
+            let groups = build_groups(&permutation, &cfg);
+            assert_eq!(groups, expected, "different groups for permutation {seed}");
+
+            let mut members = HashSet::new();
+            for group in &groups {
+                assert!(group.members.len() >= 2);
+                let reference = by_id[&group.members[0].file];
+                assert_eq!(group.members[0].kind, MatchKind::Reference);
+                assert!(
+                    members.insert(group.members[0].file),
+                    "reference appears twice"
+                );
+                for member in group.members.iter().skip(1) {
+                    let candidate = by_id[&member.file];
+                    assert!(members.insert(member.file), "file appears in two groups");
+                    assert!(
+                        cmp_quality_with(&reference.info, &candidate.info, cfg.mtime_tie_break)
+                            != std::cmp::Ordering::Greater,
+                        "reference is lower quality than {:?}",
+                        member.file
+                    );
+                    assert!(
+                        verify_near(reference, candidate, &cfg),
+                        "member {:?} does not match reference {:?}",
+                        member.file,
+                        group.members[0].file
+                    );
+                }
+            }
+            assert_eq!(members.len(), files.len());
+        }
     }
 
     #[test]
