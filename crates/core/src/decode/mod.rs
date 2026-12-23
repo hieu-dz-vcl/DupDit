@@ -272,5 +272,4 @@ mod format_hash_acceptance_tests {
             hash256.iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
         );
     }
-
 }
