@@ -210,12 +210,12 @@ mod format_hash_acceptance_tests {
                 path.display()
             );
 
-            let hash64 = dhash64(&*first.gray256);
-            let hash256 = dhash256(&*first.gray256);
+            let hash64 = dhash64(&first.gray256);
+            let hash256 = dhash256(&first.gray256);
             let second = decode_file(path, &budget)
                 .unwrap_or_else(|error| panic!("second decode {}: {error}", path.display()));
-            assert_eq!(hash64, dhash64(&*second.gray256), "{}", path.display());
-            assert_eq!(hash256, dhash256(&*second.gray256), "{}", path.display());
+            assert_eq!(hash64, dhash64(&second.gray256), "{}", path.display());
+            assert_eq!(hash256, dhash256(&second.gray256), "{}", path.display());
             assert_eq!(
                 budget.used_bytes(),
                 0,
@@ -265,8 +265,8 @@ mod format_hash_acceptance_tests {
         let decoded = decode_file(&path, &budget).unwrap();
         let decode_time = decode_started.elapsed();
         let hash_started = Instant::now();
-        let hash64 = dhash64(&*decoded.gray256);
-        let hash256 = dhash256(&*decoded.gray256);
+        let hash64 = dhash64(&decoded.gray256);
+        let hash256 = dhash256(&decoded.gray256);
         let hash_time = hash_started.elapsed();
 
         assert_eq!((decoded.width, decoded.height), (11_800, 11_800));
