@@ -338,6 +338,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mutable_candidate_index_tracks_active_duplicate_hashes() {
+        let mut index = MutableCandidateIndex::new(1);
+        index.insert(0);
+        index.insert(0);
+        assert!(index.has_candidate(1));
+
+        index.remove(0);
+        assert!(index.has_candidate(1));
+        index.remove(0);
+        assert!(!index.has_candidate(1));
+
+        // Re-adding a previously removed hash reuses its BK-tree node.
+        index.insert(0);
+        assert!(index.has_candidate(1));
+        index.insert(u64::MAX);
+        assert!(index.has_candidate(1));
+    }
+
+    #[test]
     fn bk_tree_finds_pairs_with_distributed_bit_differences() {
         // The differing bits are deliberately distributed over the hash.
         let hashes = [
