@@ -16,7 +16,7 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #3.
 
 - Nhánh `feat/windows-segoe-font`: dùng Segoe UI từ `C:\Windows\Fonts\segoeui.ttf`; nếu không đọc được thì giữ fallback mặc định của egui. Đã thêm hộp thoại chọn thư mục bằng `rfd`, kéo thả, danh sách thư mục có thể bỏ từng mục và bỏ qua đường dẫn trùng chính xác mà không canonicalize, tránh vô tình đi theo symlink/junction; có unit test cho đường dẫn trùng và trường hợp chọn nhầm file.
 - Checklist nghiệm thu thủ công Windows: `docs/WINDOWS-UI-CHECKLIST.md`.
-- Chưa xác nhận Windows CI, hộp thoại thư mục và hiển thị Telex/tên file tiếng Việt trên máy Windows thực tế. `rfd` được khai báo trong workspace; `Cargo.lock` chưa được tái tạo trong nhánh này vì môi trường GitHub connector không chạy được Cargo. Cần cập nhật lockfile trước khi merge.
+- Đã tái tạo `Cargo.lock` bằng Cargo sau khi thêm `rfd`; Linux fmt/Clippy/tests qua cục bộ và CI Linux/Windows xanh trên commit `78d622f`. Chưa thử hộp thoại thư mục, Telex/tên file tiếng Việt trên máy Windows thực tế.
 
 ## Việc tiếp theo
 
