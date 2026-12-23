@@ -1,0 +1,138 @@
+//! Validation for scan configuration before starting expensive work.
+
+use crate::config::ScanConfig;
+
+/// A configuration field that prevents a scan from starting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConfigIssue {
+    pub field: &'static str,
+    pub message: &'static str,
+}
+
+/// Validates values that would otherwise cause invalid matching or unusable worker pools.
+///
+/// This function is deliberately side-effect free. It does not inspect or modify
+/// any path on disk.
+pub fn validate_config(config: &ScanConfig) -> Result<(), Vec<ConfigIssue>> {
+    let mut issues = Vec::new();
+
+    if config.roots.is_empty() {
+        issues.push(ConfigIssue {
+            field: "roots",
+            message: "at least one scan root is required",
+        });
+    }
+    if config.min_short_side == 0 {
+        issues.push(ConfigIssue {
+            field: "min_short_side",
+            message: "must be greater than zero",
+        });
+    }
+    if config.max_dist > 64 {
+        issues.push(ConfigIssue {
+            field: "max_dist",
+            message: "must not exceed the 64-bit dHash width",
+        });
+    }
+    if !config.ratio_tol.is_finite() || !(0.0..=1.0).contains(&config.ratio_tol) {
+        issues.push(ConfigIssue {
+            field: "ratio_tol",
+            message: "must be finite and between 0 and 1",
+        });
+    }
+    if !config.block_max.is_finite() || config.block_max < 0.0 {
+        issues.push(ConfigIssue {
+            field: "block_max",
+            message: "must be finite and non-negative",
+        });
+    }
+    if config.mem_budget_bytes == 0 {
+        issues.push(ConfigIssue {
+            field: "mem_budget_bytes",
+            message: "must be greater than zero",
+        });
+    }
+    if config.io_threads == Some(0) {
+        issues.push(ConfigIssue {
+            field: "io_threads",
+            message: "must be greater than zero when specified",
+        });
+    }
+    if config.cpu_threads == Some(0) {
+        issues.push(ConfigIssue {
+            field: "cpu_threads",
+            message: "must be greater than zero when specified",
+        });
+    }
+    if config.extensions.iter().any(|ext| ext.trim().is_empty()) {
+        issues.push(ConfigIssue {
+            field: "extensions",
+            message: "must not contain empty extensions",
+        });
+    }
+    if config.excluded_dirs.iter().any(|name| name.trim().is_empty()) {
+        issues.push(ConfigIssue {
+            field: "excluded_dirs",
+            message: "must not contain empty directory names",
+        });
+    }
+
+    if issues.is_empty() {
+        Ok(())
+    } else {
+        Err(issues)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_default_scan_configuration() {
+        let config = ScanConfig::new(vec!["photos".into()]);
+        assert_eq!(validate_config(&config), Ok(()));
+    }
+
+    #[test]
+    fn reports_all_invalid_fields_in_one_pass() {
+        let mut config = ScanConfig::new(Vec::new());
+        config.min_short_side = 0;
+        config.max_dist = 65;
+        config.ratio_tol = f64::NAN;
+        config.block_max = f64::INFINITY;
+        config.mem_budget_bytes = 0;
+        config.io_threads = Some(0);
+        config.cpu_threads = Some(0);
+        config.extensions.push("  ".to_owned());
+        config.excluded_dirs.push(String::new());
+
+        let issues = validate_config(&config).unwrap_err();
+        let fields: Vec<_> = issues.iter().map(|issue| issue.field).collect();
+
+        assert_eq!(
+            fields,
+            [
+                "roots",
+                "min_short_side",
+                "max_dist",
+                "ratio_tol",
+                "block_max",
+                "mem_budget_bytes",
+                "io_threads",
+                "cpu_threads",
+                "extensions",
+                "excluded_dirs",
+            ]
+        );
+    }
+
+    #[test]
+    fn accepts_zero_minimum_file_size_and_unbounded_hash256_multiplier() {
+        let mut config = ScanConfig::new(vec!["photos".into()]);
+        config.min_bytes = 0;
+        config.dist256_mult = u32::MAX;
+
+        assert_eq!(validate_config(&config), Ok(()));
+    }
+}
