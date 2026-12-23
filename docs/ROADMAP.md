@@ -62,11 +62,13 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 **Xong khi**: toàn bộ bảng nghiệm thu SPEC mục 8 đạt trên bộ mẫu; chuỗi A, B, C không ghép bắc cầu; hai bản vẽ chung khung tên không cùng nhóm.
 
 ### M1f. `Scanner`, CLI, benchmark
+- [x] `dupdit exact`: kiểm tra thư mục đầu vào, in nhóm exact, dung lượng thu hồi và lý do bỏ qua
+- [x] `dupdit bench` bước đầu: đo riêng duyệt thư mục và băm/gom nhóm exact; không ghi file nguồn
 - [ ] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
 - [ ] `dupdit scan <thư_mục...>`: in nhóm, xuất CSV (SPEC mục 6), `--min-bytes`, `--max-dist`, `--cache`
-- [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp
+- [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp; đo peak RSS
 - [ ] Test bất biến "quét không ghi" trên bộ mẫu, cả khi dừng giữa chừng
-- [ ] `docs/BENCH.md`: số đo đầu tiên
+- [x] `docs/BENCH.md`: số đo decode/hash đầu tiên
 
 **Xong khi**: CLI chạy trọn trên bộ mẫu lớn (tự sinh vài nghìn ảnh), kết quả đúng, số đo ghi lại; so khớp 200.000 hash giả nhanh hơn mốc 18 giây của thử nghiệm sơ bộ.
 
