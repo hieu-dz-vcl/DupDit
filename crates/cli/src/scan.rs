@@ -61,10 +61,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 if decoded.width.min(decoded.height) < config.min_short_side {
                     skipped.push(SkippedFile {
                         path: file.path.clone(),
-                        reason: format!(
-                            "short side below minimum ({} px)",
-                            config.min_short_side
-                        ),
+                        reason: format!("short side below minimum ({} px)", config.min_short_side),
                     });
                     continue;
                 }
@@ -124,16 +121,34 @@ pub fn run(args: &[String]) -> ExitCode {
         })
         .sum();
 
-    println!("Đã duyệt {} file; giải mã {} ảnh.", walked.files.len(), cached.len());
-    println!("Tìm thấy {} nhóm trùng ({} file).", groups.len(), duplicate_count);
+    println!(
+        "Đã duyệt {} file; giải mã {} ảnh.",
+        walked.files.len(),
+        cached.len()
+    );
+    println!(
+        "Tìm thấy {} nhóm trùng ({} file).",
+        groups.len(),
+        duplicate_count
+    );
     println!("Dung lượng có thể thu hồi: {} byte.", reclaimable);
-    println!("Bỏ qua {} mục; thời gian: {:.2}s.", skipped.len(), started.elapsed().as_secs_f64());
+    println!(
+        "Bỏ qua {} mục; thời gian: {:.2}s.",
+        skipped.len(),
+        started.elapsed().as_secs_f64()
+    );
 
     for (index, group) in groups.iter().enumerate() {
         println!("\nNhóm {} ({} ảnh):", index + 1, group.members.len());
         for member in &group.members {
             if let Some(info) = files.get(&member.file) {
-                println!("  {}×{} | {} byte | {}", info.width, info.height, info.size, info.path.display());
+                println!(
+                    "  {}×{} | {} byte | {}",
+                    info.width,
+                    info.height,
+                    info.size,
+                    info.path.display()
+                );
             }
         }
     }
@@ -168,7 +183,10 @@ fn parse_args(args: &[String]) -> Result<(Vec<PathBuf>, Option<PathBuf>), String
     }
     for root in &roots {
         if !root.is_dir() {
-            return Err(format!("Không phải thư mục hoặc không tồn tại: {}", root.display()));
+            return Err(format!(
+                "Không phải thư mục hoặc không tồn tại: {}",
+                root.display()
+            ));
         }
     }
     Ok((roots, csv_path))
