@@ -429,6 +429,12 @@ mod tests {
     }
 
     #[test]
+    fn compact_hash_count_handles_dense_buckets_without_pair_storage() {
+        let hashes = vec![0u64; 40_000];
+        assert_eq!(count_candidate_pairs_from_hashes(&hashes, 0), 799_980_000);
+    }
+
+    #[test]
     fn radius_at_least_hash_width_returns_every_pair() {
         let files = (0..4).map(test_file).collect::<Vec<_>>();
         assert_eq!(
