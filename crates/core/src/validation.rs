@@ -145,7 +145,6 @@ mod tests {
         assert_eq!(issues[0].field, "extensions");
     }
 
-
     #[test]
     fn accepts_inclusive_validation_boundaries() {
         let mut config = ScanConfig::new(vec!["photos".into()]);
@@ -158,7 +157,7 @@ mod tests {
         config.cpu_threads = Some(1);
 
         assert_eq!(validate_config(&config), Ok(()));
-        
+
         config.ratio_tol = 1.0;
         assert_eq!(validate_config(&config), Ok(()));
     }
