@@ -27,6 +27,7 @@ eframe = { version = "0.38", default-features = false, features = [
     "wayland",
     "x11",
 ] }
+jpeg-decoder = { version = "0.3.2", default-features = false }
 kamadak-exif = "0.6"
 image = { version = "0.25", default-features = false, features = [
     "bmp",

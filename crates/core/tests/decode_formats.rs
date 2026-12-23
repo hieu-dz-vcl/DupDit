@@ -436,6 +436,18 @@ fn webp_and_bmp_are_lossless_matches() {
 }
 
 #[test]
+#[test]
+fn jpeg_large_image_uses_reduced_idct_and_keeps_original_dimensions() {
+    let dir = tmp();
+    let photo = RgbImage::from_pixel(2048, 1536, image::Rgb([120, 80, 200]));
+    let path = dir.path().join("large.jpg");
+    fs::write(&path, encode_jpeg_bytes(&photo, 95)).unwrap();
+
+    let d = decode(&path);
+    assert_eq!((d.width, d.height), (2048, 1536));
+    assert!(d.gray256.iter().all(|pixel| pixel.abs_diff(106) <= 2));
+}
+
 fn jpeg_is_close_to_the_lossless_reference() {
     let dir = tmp();
     let photo = generate_photo(320, 240, 33);

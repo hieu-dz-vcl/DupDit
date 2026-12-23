@@ -30,7 +30,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 **Xong khi**: test các cặp giống hệt (kể cả tên đặc biệt) ra đúng nhóm; thư mục lồng nhau không đếm hai lần.
 
 ### M1c. Giải mã theo luồng và hash
-- [ ] `decode` JPEG (thu nhỏ DCT), PNG (theo dòng), TIFF (strip/tile, 16-bit, BigTIFF), WebP, BMP; EXIF Orientation, `has_exif`
+- [x] JPEG (thu nhỏ DCT 1/2, 1/4, 1/8), giữ kích thước gốc và EXIF Orientation
+- [ ] PNG (theo dòng), TIFF (strip/tile, 16-bit, BigTIFF), WebP, BMP; EXIF Orientation, `has_exif`
 - [ ] Thu nhỏ trung bình theo vùng về 256×256, chuyển xám, ghép nền trắng, 16-bit → 8-bit
 - [x] `hash`: dHash64 và dHash256 từ `gray256`
 - [ ] Ngân sách bộ nhớ toàn cục (semaphore theo byte)

@@ -1,20 +1,22 @@
 //! Image decoding and normalization.
 //!
 //! Every supported file is reduced to a 256×256 grayscale matrix (ADR-004) plus
-//! the metadata the matcher needs. Decoders stream rows into [`AreaResizer`]
+//! the metadata the matcher needs. Decoders stream rows into AreaResizer
 //! wherever the format allows, so peak memory does not grow with image size.
 //!
 //! | Format | Strategy |
 //! |---|---|
+//! | JPEG | reduced-IDCT (1/2, 1/4 or 1/8) before area resampling |
 //! | PNG | row by row (interlaced PNG falls back to a budgeted full frame) |
 //! | TIFF | one strip, or one row of tiles, at a time |
-//! | JPEG, WebP, BMP | full decode through the `image` crate, reserved from the budget |
+//! | WebP, BMP | full decode through the image crate, reserved from the budget |
 
 pub mod format;
 pub mod gray;
 pub mod memory;
 pub mod meta;
 pub mod orient;
+mod jpeg;
 mod png_stream;
 mod raster;
 pub mod resample;
@@ -30,19 +32,11 @@ pub use format::{ImageFormat, sniff};
 pub use memory::{MemoryBudget, MemoryPermit};
 pub use resample::{AreaResizer, ResampleError};
 
-/// Side length of the normalized grayscale matrix.
 pub const GRAY_SIDE: usize = 256;
-/// Number of pixels in the normalized grayscale matrix.
 pub const GRAY_PIXELS: usize = GRAY_SIDE * GRAY_SIDE;
-
-/// Memory every decoder reserves on top of its row or frame buffers: the
-/// resampler accumulator (512 KiB) plus decompressor windows and slack.
 const FIXED_OVERHEAD_BYTES: u64 = 2 * 1024 * 1024;
-
-/// Largest single buffer (frame, strip or tile) any decoder may allocate.
 const MAX_BUFFER_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
-/// Why a file could not be decoded. `scan` records the message in `skipped.txt`.
 #[derive(Debug, Error)]
 pub enum DecodeError {
     #[error("không đọc được file: {0}")]
@@ -59,18 +53,12 @@ impl From<ResampleError> for DecodeError {
     }
 }
 
-/// Result of decoding one image file.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Decoded {
-    /// Width after EXIF orientation (swapped with `height` for orientations 5..=8).
     pub width: u32,
-    /// Height after EXIF orientation.
     pub height: u32,
-    /// EXIF Orientation in `1..=8` that was applied to `gray256`.
     pub orientation: u8,
-    /// True when Make, Model or DateTimeOriginal is present in EXIF.
     pub has_exif: bool,
-    /// Area-averaged 256×256 grayscale image, already oriented.
     pub gray256: Box<[u8; GRAY_PIXELS]>,
 }
 
@@ -85,7 +73,6 @@ impl std::fmt::Debug for Decoded {
     }
 }
 
-/// Pixels reduced to 256×256, before orientation is applied.
 pub(crate) struct Raw {
     pub width: u32,
     pub height: u32,
@@ -106,21 +93,20 @@ impl Raw {
     }
 }
 
-/// Decodes `path` to a normalized grayscale matrix and metadata.
-///
-/// The container is chosen from the file's magic bytes, not its extension.
-/// Memory-hungry steps reserve bytes from `budget` first and release them on
-/// return, so many threads can call this concurrently within one global limit.
 pub fn decode_file(path: &Path, budget: &MemoryBudget) -> Result<Decoded, DecodeError> {
     let format = detect_format(path)?;
 
     let (raw, exif) = match format {
+        ImageFormat::Jpeg => (
+            jpeg::decode(path, budget)?,
+            meta::read_for(format, path),
+        ),
         ImageFormat::Png => (
             png_stream::decode(path, budget)?,
             meta::read_for(format, path),
         ),
         ImageFormat::Tiff => tiff_stream::decode(path, budget)?,
-        ImageFormat::Jpeg | ImageFormat::Webp | ImageFormat::Bmp => (
+        ImageFormat::Webp | ImageFormat::Bmp => (
             raster::decode(path, format, budget)?,
             meta::read_for(format, path),
         ),
@@ -161,7 +147,6 @@ fn detect_format(path: &Path) -> Result<ImageFormat, DecodeError> {
         .ok_or_else(|| DecodeError::Unsupported("không nhận ra định dạng ảnh".to_owned()))
 }
 
-/// Error for an image whose buffers would exceed [`MAX_BUFFER_BYTES`].
 fn too_large(what: &str) -> DecodeError {
     DecodeError::Unsupported(format!("{what} quá lớn để giải mã"))
 }
