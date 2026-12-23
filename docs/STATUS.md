@@ -17,7 +17,7 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
 
 - PR #7 đã merge; test hồi quy decode/hash và benchmark tiến trình riêng chạy được trên CI Linux/Windows.
 - Benchmark cục bộ với PNG tổng hợp 139 MP đo khoảng 3,4 giây decode, 23 ms hash và 8,6 MiB peak RSS. Đây chưa thay thế nghiệm thu ảnh 172 MP hoặc bộ mẫu JPEG progressive/CMYK/YCCK.
-- M1c chưa hoàn tất: cần đo peak RSS/thời gian trên ảnh 172 MP và rà các định dạng/đường giải mã còn backlog.
+- M1c chưa hoàn tất: đã nâng test benchmark CI lên PNG 172 MP; còn chờ log Linux xanh để ghi số đo và rà các định dạng/đường giải mã còn backlog.
 
 ## M1d. Cache và tiếp tục
 
@@ -74,7 +74,7 @@ cargo build --release -p dupdit-app
 
 ## Vấn đề còn treo
 
-- M1c chưa nghiệm thu trên ảnh thật cỡ 172 MP; chưa có benchmark RAM/thời gian.
+- M1c đã có benchmark tổng hợp 172 MP chạy cục bộ; còn chờ log CI để ghi số đo được xác nhận. Chưa nghiệm thu bằng ảnh thật.
 - PNG Adam7, TIFF một strip lớn, WebP và BMP còn đường giải mã có bộ đệm phụ thuộc kích thước ảnh/chunk.
 - Một buffer đơn lớn hơn 2 GiB bị từ chối để tránh cấp phát không kiểm soát.
 - TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless báo unsupported.
@@ -89,3 +89,4 @@ cargo build --release -p dupdit-app
 | 5 | 2026-12-23 | Gộp prototype giao diện ảo hóa 50.000 dòng vào `main`; CI sau merge xanh Linux/Windows. |
 | 6 | 2026-12-23 | Review decoder, sửa CI, thêm JPEG reduced-IDCT, cải thiện cấp phát/budget PNG-TIFF, merge PR #3; CI Linux/Windows xanh. |
 | 7 | 2026-12-23 | Merge PR #8 (SQLite cache), PR #7 (decode/hash benchmark), PR #9 (M2 Windows UI), PR #10 (M1e matcher/group batch) và PR #11 (M1f CLI bước đầu); xác nhận CI Linux/Windows. |
+| 8 | 2026-12-23 | Nâng benchmark PNG tổng hợp từ 139 MP lên 172 MP; chạy thử cục bộ thành công, đang chờ số đo CI để xác nhận. |

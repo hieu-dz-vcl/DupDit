@@ -241,8 +241,8 @@ mod format_hash_acceptance_tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    #[ignore = "139 MP timing and RSS benchmark"]
-    fn m1c_sparse_png_139mp_benchmark() {
+    #[ignore = "172 MP timing and RSS benchmark"]
+    fn m1c_sparse_png_172mp_benchmark() {
         const BENCH_PATH_ENV: &str = "DUPDIT_M1C_BENCH_PATH";
         const BENCH_GENERATION_MS_ENV: &str = "DUPDIT_M1C_BENCH_GENERATION_MS";
 
@@ -273,10 +273,10 @@ mod format_hash_acceptance_tests {
             let hash256 = dhash256(&decoded.gray256);
             let hash_time = hash_started.elapsed();
 
-            assert_eq!((decoded.width, decoded.height), (11_800, 11_800));
+            assert_eq!((decoded.width, decoded.height), (13_120, 13_120));
             assert_eq!(budget.used_bytes(), 0);
             eprintln!(
-                "M1C_BENCH width=11800 height=11800 pixels=139240000 generation_ms={generation_ms} decode_ms={} hash_ms={} peak_rss_kib={:?} budget_limit_bytes={} dhash64={hash64:016x} dhash256={}",
+                "M1C_BENCH width=13120 height=13120 pixels=172134400 generation_ms={generation_ms} decode_ms={} hash_ms={} peak_rss_kib={:?} budget_limit_bytes={} dhash64={hash64:016x} dhash256={}",
                 decode_time.as_millis(),
                 hash_time.as_millis(),
                 peak_rss_kib(),
@@ -290,14 +290,14 @@ mod format_hash_acceptance_tests {
         }
 
         let dir = tempdir().unwrap();
-        let path = dir.path().join("synthetic-139mp.png");
+        let path = dir.path().join("synthetic-172mp.png");
         let started = Instant::now();
-        save_huge_sparse_png(&path, 11_800, 11_800).unwrap();
+        save_huge_sparse_png(&path, 13_120, 13_120).unwrap();
         let generation = started.elapsed();
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "decode::format_hash_acceptance_tests::m1c_sparse_png_139mp_benchmark",
+                "decode::format_hash_acceptance_tests::m1c_sparse_png_172mp_benchmark",
                 "--ignored",
                 "--nocapture",
             ])

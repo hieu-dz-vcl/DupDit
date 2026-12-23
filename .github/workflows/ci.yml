@@ -23,8 +23,8 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
-      - name: Measure 139 MP decode/hash
-        run: cargo test -p dupdit-core m1c_sparse_png_139mp_benchmark -- --ignored --nocapture
+      - name: Measure 172 MP decode/hash
+        run: cargo test -p dupdit-core m1c_sparse_png_172mp_benchmark -- --ignored --nocapture
 
   windows:
     name: Windows (build, test, artifact)

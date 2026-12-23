@@ -41,7 +41,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [ ] **Đo** kích thước `gray256` nén thật và thời gian giải mã trên bộ mẫu; ghi vào STATUS/DECISIONS
 - [ ] Quyết định AVIF (ADR-011): thử build `image` + AVIF trên CI Windows; nếu khó thì để tùy chọn
 
-**Xong khi**: ảnh 139 triệu pixel giả lập quét được với bộ nhớ đỉnh không tăng theo kích thước (đo bằng test); các ca EXIF Orientation, TIFF 16-bit, PNG alpha ra hash đúng kỳ vọng.
+**Xong khi**: ảnh khoảng 172 triệu pixel giả lập quét được với bộ nhớ đỉnh không tăng theo kích thước (đo bằng test); các ca EXIF Orientation, TIFF 16-bit, PNG alpha ra hash đúng kỳ vọng.
 
 ### M1d. Cache và tiếp tục
 - [ ] `cache` SQLite theo lược đồ kiến trúc mục 6, ghi theo lô, WAL, kiểm `hash_version`
