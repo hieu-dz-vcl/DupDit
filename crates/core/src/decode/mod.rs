@@ -160,3 +160,16 @@ pub(crate) fn zeroed_buffer(len: usize, what: &str) -> Result<Vec<u8>, DecodeErr
     Ok(buffer)
 }
 
+
+#[cfg(test)]
+mod allocation_tests {
+    use super::*;
+
+    #[test]
+    fn allocation_failure_is_reported_instead_of_panicking() {
+        assert!(matches!(
+            zeroed_buffer(usize::MAX, "test buffer"),
+            Err(DecodeError::Unsupported(_))
+        ));
+    }
+}

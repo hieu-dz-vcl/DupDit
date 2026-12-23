@@ -87,7 +87,7 @@ Các điểm thiết kế:
 5. **Kênh** có giới hạn (bounded, crossbeam-channel) để chặn bộ nhớ phình khi một tầng chậm. Ghi cache theo lô (mỗi khoảng 50 file một transaction).
 6. **Điều khiển**: tạm dừng, tiếp tục, dừng qua `ScanHandle`. Dùng cờ nguyên tử (hủy) và `Condvar` (tạm dừng); mọi tầng kiểm tra cờ giữa các file. Dừng đột ngột (kill) vẫn an toàn vì cache commit theo lô: chạy lại sẽ tiếp tục từ cache.
 7. **HDD hay SSD** (qua `Platform::is_ssd`): HDD dùng 1 đến 2 luồng đọc, đọc theo thứ tự đường dẫn; SSD dùng nhiều luồng. Pool I/O và pool CPU tách riêng (rayon pool riêng cho hash). Người dùng ghi đè được bằng `ScanConfig`.
-8. **Ngân sách bộ nhớ**: một bộ đếm toàn cục (semaphore theo byte) mà mọi bộ giải mã phải xin trước khi cấp bộ đệm lớn. Định dạng không giải mã theo luồng được (xem mục 5) xin đúng kích thước ảnh đầy đủ; ảnh quá lớn sẽ chờ tới khi được cấp, chạy một mình nếu cần, không bao giờ bị từ chối chỉ vì quá lớn.
+8. **Ngân sách bộ nhớ**: một bộ đếm dùng chung (semaphore theo byte) mà mọi bộ giải mã phải xin trước khi cấp bộ đệm lớn. Nếu một yêu cầu vượt ngân sách thì nó chờ các yêu cầu khác giải phóng bộ nhớ rồi chạy một mình. Hiện vẫn có chốt an toàn 2 GiB cho từng bộ đệm lớn do thư viện giải mã cấp phát; ảnh cần một bộ đệm đơn lớn hơn mức này sẽ được ghi vào skipped, không cố cấp phát vô hạn. Đây là giới hạn an toàn theo bộ đệm, không phải giới hạn kích thước ảnh chung.
 
 API mức cao:
 
@@ -108,8 +108,8 @@ Mục tiêu duy nhất của `decode` cho mỗi file: trả về `{ width, heigh
 - **Ảnh xám**: RGB → xám bằng trọng số Rec.601 (`0.299R + 0.587G + 0.114B`) trên giá trị 8-bit; 16-bit dịch phải 8 bit; kênh alpha ghép lên nền trắng trước khi chuyển xám.
 - **EXIF Orientation** áp dụng lên **ma trận 256×256 đã thu nhỏ** (lật hoặc chuyển vị), không phải lên ảnh nguồn. Cách này đúng vì trung bình theo vùng giao hoán với lật/chuyển vị, và rẻ hơn nhiều. Với Orientation 5 đến 8 thì hoán đổi `width` và `height` lưu lại.
 - **JPEG**: dùng `jpeg-decoder` (Rust thuần), chọn IDCT 1/2, 1/4 hoặc 1/8 sao cho cạnh ngắn sau giải mã vẫn ≥ 256 nếu kích thước nguồn cho phép, rồi thu nhỏ nốt về 256×256. Không giải mã JPEG thành ảnh RGB toàn kích thước trước khi thu nhỏ. CMYK/YCCK được chuyển sang RGB rồi xám; JPEG xám 16-bit/lossless hiện báo bỏ qua. Cần kiểm tra thêm bộ ảnh CMYK/YCCK thực tế và mức dùng RAM của JPEG progressive lớn.
-- **PNG**: crate `png`, đọc từng dòng. PNG xen kẽ (Adam7) không đọc từng dòng được: xử lý theo ngân sách bộ nhớ như định dạng không theo luồng.
-- **TIFF** (kể cả BigTIFF, 16-bit, nén LZW/Deflate/PackBits/CCITT nếu crate hỗ trợ): crate `tiff`, đọc theo strip/tile, mỗi strip/tile thu nhỏ rồi bỏ.
+- **PNG**: crate `png`, đọc từng dòng. PNG xen kẽ (Adam7) không đọc từng dòng được: xử lý theo ngân sách bộ nhớ như định dạng không theo luồng. Mọi bộ đệm lớn được xin ngân sách trước; cấp phát thất bại được chuyển thành lỗi skipped.
+- **TIFF** (kể cả BigTIFF, 16-bit, nén LZW/Deflate/PackBits/CCITT nếu crate hỗ trợ): crate `tiff`, đọc theo strip/tile, mỗi strip/tile thu nhỏ rồi bỏ. TIFF lưu toàn ảnh trong một strip vẫn đọc được nếu strip nằm trong chốt 2 GiB; planar-separated hiện báo unsupported.
 - **WebP, BMP, AVIF**: crate `image`, **không giải mã theo luồng**, nên xin ngân sách bộ nhớ đúng kích thước ảnh. AVIF cần bộ giải mã AV1 (phụ thuộc C như dav1d), có thể gây khó build: tạm coi là tùy chọn, xem `DECISIONS.md` (ADR-011).
 - **EXIF**: `kamadak-exif`. `has_exif` = có Make (271), Model (272) hoặc DateTimeOriginal (36867); DateTimeOriginal đọc ở Exif sub-IFD (0x8769).
 - Mọi lỗi giải mã (hỏng, định dạng lạ, hết ngân sách không cứu được) trả `Err` có lý do; `scan` ghi vào `skipped.txt` và phát `Skipped`, **không dừng quét**.

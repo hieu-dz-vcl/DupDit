@@ -34,7 +34,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [ ] PNG (theo dòng), TIFF (strip/tile, 16-bit, BigTIFF), WebP, BMP; EXIF Orientation, `has_exif`
 - [ ] Thu nhỏ trung bình theo vùng về 256×256, chuyển xám, ghép nền trắng, 16-bit → 8-bit
 - [x] `hash`: dHash64 và dHash256 từ `gray256`
-- [ ] Ngân sách bộ nhớ toàn cục (semaphore theo byte)
+- [x] Ngân sách bộ nhớ dùng chung (semaphore theo byte), RAII và cấp phát bộ đệm có báo lỗi
+- [ ] Đo đỉnh RAM thật cho JPEG progressive, PNG Adam7, TIFF một strip lớn và WebP/BMP; rà lại chốt 2 GiB
 - [ ] **Đo** kích thước `gray256` nén thật và thời gian giải mã trên bộ mẫu; ghi vào STATUS/DECISIONS
 - [ ] Quyết định AVIF (ADR-011): thử build `image` + AVIF trên CI Windows; nếu khó thì để tùy chọn
 
