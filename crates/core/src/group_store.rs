@@ -1,11 +1,9 @@
 //! Stateful storage for scan results and deterministic duplicate groups.
 //!
 //! The public API accepts files as they arrive and supports replacing/removing
-//! cached records. Group membership is rebuilt from the current snapshot after
-//! each mutation so reference ranking, direct-reference verification and group
-//! identifiers always follow the same rules as the batch implementation.
-//! This deliberately favors correctness; a later optimization can update only
-//! affected groups without changing this API.
+//! cached records. A persistent candidate index detects mutations that cannot
+//! affect existing groups; potentially relevant mutations still use the
+//! canonical batch builder so reference ranking and split rules stay identical.
 use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::cache::CachedFile;
@@ -45,10 +43,10 @@ impl GroupStore {
         &self.groups
     }
 
-    /// Inserts or replaces several files, rebuilding groups only once.
+    /// Inserts or replaces several files, rebuilding at most once when needed.
     ///
-    /// This is the preferred ingestion path when a scanner produces a batch
-    /// of decoded files. An empty iterator leaves the current groups untouched.
+    /// Unrelated files update the candidate indexes without rebuilding groups.
+    /// This is the preferred ingestion path for batches of decoded files.
     pub fn upsert_many<I>(&mut self, files: I) -> &[Group]
     where
         I: IntoIterator<Item = CachedFile>,
@@ -75,8 +73,8 @@ impl GroupStore {
 
     /// Removes a file from the scan snapshot.
     ///
-    /// Returns true if the ID existed. Groups are recomputed only when a file
-    /// was actually removed.
+    /// Returns true if the ID existed. Groups are recomputed only if the file
+    /// belonged to a current duplicate group.
     pub fn remove(&mut self, id: FileId) -> bool {
         let Some(file) = self.files.remove(&id) else {
             return false;
