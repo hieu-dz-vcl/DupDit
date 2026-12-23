@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Instant;
 
 use dupdit_core::config::ScanConfig;
-use dupdit_core::decode::{decode_file, MemoryBudget};
+use dupdit_core::decode::{MemoryBudget, decode_file};
 use dupdit_core::exact::find_exact_groups;
 use dupdit_core::platform::default_platform;
 use dupdit_core::validation::validate_config;
@@ -147,7 +147,6 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
         elapsed_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
     });
 }
-
 
 /// Reduces the normalized 256×256 grayscale buffer to a 64×64 nearest-neighbor preview.
 fn downsample_gray64(source: &[u8; 256 * 256]) -> [u8; 64 * 64] {
