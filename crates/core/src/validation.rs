@@ -70,7 +70,11 @@ pub fn validate_config(config: &ScanConfig) -> Result<(), Vec<ConfigIssue>> {
             message: "must not contain empty extensions",
         });
     }
-    if config.excluded_dirs.iter().any(|name| name.trim().is_empty()) {
+    if config
+        .excluded_dirs
+        .iter()
+        .any(|name| name.trim().is_empty())
+    {
         issues.push(ConfigIssue {
             field: "excluded_dirs",
             message: "must not contain empty directory names",
