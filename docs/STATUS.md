@@ -89,3 +89,4 @@ cargo build --release -p dupdit-app
 | 5 | 2026-12-23 | Gộp prototype giao diện ảo hóa 50.000 dòng vào `main`; CI sau merge xanh Linux/Windows. |
 | 6 | 2026-12-23 | Review decoder, sửa CI, thêm JPEG reduced-IDCT, cải thiện cấp phát/budget PNG-TIFF, merge PR #3; CI Linux/Windows xanh. |
 | 7 | 2026-12-23 | Merge PR #8 (SQLite cache), PR #7 (decode/hash benchmark), PR #9 (M2 Windows UI), PR #10 (M1e matcher/group batch) và PR #11 (M1f CLI bước đầu); xác nhận CI Linux/Windows. |
+| 8 | 2026-12-23 | Thêm kiểm thử độc lập cho ba cổng `verify_near` (tỉ lệ, dHash256, chênh lệch khối) trên nhánh `feat/m1e-verify-gates`; `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` và `cargo test --workspace` đều xanh. Việc tiếp theo vẫn là đo M1c trên mẫu 172 MP/JPEG thực tế; bộ mẫu đó chưa có sẵn trong repo. |

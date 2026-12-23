@@ -235,6 +235,50 @@ mod tests {
     }
 
     #[test]
+    fn verify_rejects_aspect_ratio_gate_independently() {
+        let a = test_file(1);
+        let mut b = test_file(2);
+        b.info.width = 205;
+        let cfg = ScanConfig::new(vec![]);
+
+        assert!(!aspect_ratio_matches(&a, &b, cfg.ratio_tol));
+        assert_eq!(hamming256(&a.dhash256, &b.dhash256), 0);
+        assert_eq!(max_block_mean_difference(&a.gray256, &b.gray256), 0.0);
+        assert!(!verify_near(&a, &b, &cfg));
+    }
+
+    #[test]
+    fn verify_rejects_dhash256_gate_independently() {
+        let a = test_file(1);
+        let mut b = test_file(2);
+        b.dhash256[0] = 0b1_1111;
+        let mut cfg = ScanConfig::new(vec![]);
+        cfg.max_dist = 1;
+
+        assert!(aspect_ratio_matches(&a, &b, cfg.ratio_tol));
+        assert_eq!(hamming256(&a.dhash256, &b.dhash256), 5);
+        assert!(hamming256(&a.dhash256, &b.dhash256) > cfg.max_dist256());
+        assert_eq!(max_block_mean_difference(&a.gray256, &b.gray256), 0.0);
+        assert!(!verify_near(&a, &b, &cfg));
+    }
+
+    #[test]
+    fn verify_rejects_block_difference_gate_independently() {
+        let a = test_file(1);
+        let mut b = test_file(2);
+        b.gray256[..4].fill(136);
+        for row in 1..4 {
+            b.gray256[row * 256..row * 256 + 4].fill(136);
+        }
+        let cfg = ScanConfig::new(vec![]);
+
+        assert!(aspect_ratio_matches(&a, &b, cfg.ratio_tol));
+        assert_eq!(hamming256(&a.dhash256, &b.dhash256), 0);
+        assert_eq!(max_block_mean_difference(&a.gray256, &b.gray256), 9.0);
+        assert!(!verify_near(&a, &b, &cfg));
+    }
+
+    #[test]
     fn bk_tree_has_no_false_negatives_against_brute_force() {
         // Deterministic pseudo-random data keeps this regression test reproducible.
         let mut state = 0x9e37_79b9_7f4a_7c15u64;
