@@ -109,10 +109,10 @@ impl eframe::App for DupDitApp {
             if ui.button("Thêm đường dẫn").clicked() {
                 self.add_folder(PathBuf::from(&self.folder_input));
             }
-            if ui.button("Chọn thư mục...").clicked() {
-                if let Some(path) = rfd::FileDialog::new().pick_folder() {
-                    self.add_folder(path);
-                }
+            if ui.button("Chọn thư mục...").clicked()
+                && let Some(path) = rfd::FileDialog::new().pick_folder()
+            {
+                self.add_folder(path);
             }
         });
 
