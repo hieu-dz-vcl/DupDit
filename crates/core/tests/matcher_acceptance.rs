@@ -71,7 +71,15 @@ fn verify_rejects_candidate_when_largest_block_difference_exceeds_limit() {
 #[test]
 fn verify_accepts_block_difference_at_the_configured_boundary() {
     let reference = cached_file(1, 2000, 1500, 100);
-    let candidate = cached_file(2, 2000, 1500, 108);
+    let mut candidate = cached_file(2, 2000, 1500, 108);
+    for y in 0..256 {
+        for x in 0..256 {
+            if (x + y) % 2 == 1 {
+                candidate.gray256[y * 256 + x] = 109;
+            }
+        }
+    }
 
+    // Every 4×4 block contains eight pixels at +8 and eight at +9: mean 8.5.
     assert!(verify_near(&reference, &candidate, &strict_config()));
 }
