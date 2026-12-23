@@ -54,9 +54,15 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<(Raw, ExifMet
     let samples = layout.channels() as u64;
     let native_bytes =
         (u64::from(chunk_w) * samples * u64::from(bits)).div_ceil(8) * u64::from(chunk_h);
-    let gray_bytes = u64::from(width) * u64::from(chunk_h);
+    // A strip can be converted and pushed row by row. Tiles need one complete
+    // tile-row buffer so horizontal pieces can be assembled before resampling.
+    let gray_rows = match &chunk_type {
+        ChunkType::Strip => 1,
+        ChunkType::Tile => chunk_h,
+    };
+    let gray_bytes = u64::from(width) * u64::from(gray_rows);
     let scratch_bytes = 2 * u64::from(width) * samples;
-    if native_bytes > MAX_BUFFER_BYTES {
+    if native_bytes > MAX_BUFFER_BYTES || gray_bytes > MAX_BUFFER_BYTES {
         return Err(too_large("TIFF strip/tile"));
     }
 
@@ -89,11 +95,14 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<(Raw, ExifMet
                         "TIFF: strip không đủ chiều rộng".into(),
                     ));
                 }
-                let (cw, ch) = (cw as usize, ch as usize);
-                format.to_gray(&data, cw, ch, &mut gray, cw, 0, &mut row8)?;
-                for row in gray.chunks_exact(cw).take(ch) {
-                    resizer.push_row(row)?;
-                }
+                format.push_rows(
+                    &data,
+                    cw as usize,
+                    ch as usize,
+                    &mut resizer,
+                    &mut row8,
+                    &mut gray,
+                )?;
             }
         }
         ChunkType::Tile => {
@@ -135,6 +144,46 @@ struct ChunkFormat {
 }
 
 impl ChunkFormat {
+    /// Converts a strip to grayscale one row at a time, immediately feeding the
+    /// resizer so a single large strip does not require a second full-height buffer.
+    fn push_rows(
+        &self,
+        data: &DecodingResult,
+        cw: usize,
+        ch: usize,
+        resizer: &mut AreaResizer,
+        row8: &mut [u8],
+        gray_row: &mut [u8],
+    ) -> Result<(), DecodeError> {
+        let samples = self.layout.channels();
+        let row_len = cw * samples;
+        let bad = || DecodeError::Corrupt("TIFF: dữ liệu không khớp kiểu màu".into());
+
+        for r in 0..ch {
+            match (data, self.bits) {
+                (DecodingResult::U8(buf), 8) => {
+                    let row = buf.get(r * row_len..(r + 1) * row_len).ok_or_else(bad)?;
+                    row_to_gray(self.layout, row, gray_row);
+                }
+                (DecodingResult::U16(buf), 16) => {
+                    let row = buf.get(r * row_len..(r + 1) * row_len).ok_or_else(bad)?;
+                    let narrow = &mut row8[..row_len];
+                    narrow_row16(row, narrow);
+                    row_to_gray(self.layout, narrow, gray_row);
+                }
+                (DecodingResult::U8(buf), 1 | 2 | 4) => {
+                    let bits = usize::from(self.bits);
+                    let row_bytes = (cw * bits).div_ceil(8);
+                    let row = buf.get(r * row_bytes..(r + 1) * row_bytes).ok_or_else(bad)?;
+                    unpack_gray(row, bits, gray_row);
+                }
+                _ => return Err(bad()),
+            }
+            resizer.push_row(gray_row)?;
+        }
+        Ok(())
+    }
+
     /// Converts one decoded chunk (`cw`×`ch` pixels) to gray, writing row `r`
     /// at `dest[r * stride + x_offset ..][..cw]`.
     #[allow(clippy::too_many_arguments)]
