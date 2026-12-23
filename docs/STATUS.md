@@ -1,28 +1,29 @@
 # Trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-23, nhánh làm việc `main`.
+Cập nhật lần cuối: 2026-12-23, nhánh review `review/m1c-decoder-review`.
 
 ## Đang ở đâu
 
-- **Đã xong M0, M1a, M1b**: workspace, testkit, duyệt file, nhận diện trùng tuyệt đối, xếp hạng ảnh.
-- Đã có `hash`: dHash64 và dHash256 từ `gray256`, kèm unit tests.
-- M1c mới có khung `decode::memory::MemoryBudget` và `decode::resample::AreaResizer`; chưa có bộ giải mã ảnh hoàn chỉnh. Chưa được xác nhận CI cho toàn bộ M1c.
-- Người dùng đã gộp nhánh phát triển trước vào `main`. Commit nền: `a561913` (`merge: complete M1 testkit, walk, exact, and decode foundations`).
-- Prototype M2 được review, sửa lỗi tương thích egui 0.38, rồi gộp vào `main` qua PR #2. Nhánh `m2-ui-foundation` không còn thay đổi riêng so với `main` và đã được bỏ.
-- Đã bắt đầu khung giao diện egui trong `crates/app/src/main.rs`: 50.000 dòng nhóm giả, mỗi dòng có nhiều cột ảnh giả, ô tick, cuộn ngang riêng theo dòng và thanh công cụ chỉ hiển thị các thao tác chưa bật.
-- Đây mới là prototype giao diện. Chưa kết nối dữ liệu quét thật, chọn thư mục, ảnh thumbnail thật, thao tác file, font hệ thống hoặc kiểm tra Telex trên Windows.
-- Review phát hiện CI fail trên prototype vì dùng `TopBottomPanel` không có trong egui 0.38 và `CentralPanel::show_inside` đã deprecated. Đã chuyển sang bố cục trực tiếp trên `Ui`; bỏ ô lọc chưa có chức năng.
-- `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` xanh trên Linux. CI trên PR xanh Linux và Windows; CI sau merge trên commit `2b3526b` cũng xanh cả hai nền tảng.
+- **Đã xong trên main: M0, M1a, M1b và prototype M2**: workspace, testkit, duyệt file, nhận diện trùng tuyệt đối, xếp hạng ảnh; prototype egui ảo hóa 50.000 dòng đã gộp qua PR #2.
+- **M1c đang được review trong PR #3**: https://github.com/hieu-dz-vcl/DupDit/pull/3. PR vẫn Draft; chưa merge vào `main`.
+- Nhánh review hiện tích hợp từ `m1c-decoders`, giữ lại PNG streaming, TIFF strip/tile, EXIF Orientation, alpha, TIFF 16-bit, `MemoryBudget` RAII và `AreaResizer`.
+- JPEG đã chuyển sang `jpeg-decoder` reduced-IDCT: chọn 1/2, 1/4 hoặc 1/8 theo cạnh ngắn; nếu cạnh ngắn dưới 256 px thì giữ nguyên độ phân giải. Có test kiểm tra kích thước DCT đầu ra, JPEG lớn và EXIF Orientation.
+- PNG không xen kẽ đọc theo dòng; Adam7 cần buffer toàn khung. TIFF đọc từng strip/tile; TIFF một strip vẫn phải giữ cả strip. WebP/BMP hiện giải mã toàn khung qua crate `image`.
+- Buffer lớn được xin `MemoryBudget` trước khi cấp phát; helper cấp phát trả lỗi thay vì panic. Chốt an toàn hiện tại là 2 GiB cho một buffer lớn, không phải giới hạn pixel chung.
+- CI đã xác nhận Windows test/build/artifact xanh ở một commit review trước đó; các commit mới nhất vẫn đang chờ CI Linux/Windows. Không được coi PR đã xanh cho đến khi CI của head mới nhất hoàn tất.
 
 ## Việc tiếp theo
 
-1. Tiếp tục M1c theo ROADMAP: decoder JPEG/PNG/TIFF/WebP/BMP, EXIF Orientation và camera EXIF, alpha nền trắng, TIFF 16-bit, kiểm thử ảnh lớn, đo bộ nhớ và thời gian; quyết định AVIF theo ADR-011.
-2. Sau khi hoàn tất M1d–M1f, quay lại hoàn thiện M2: Telex, font Segoe UI, hộp thoại chọn thư mục và kéo thả. Người dùng phải thử trên Windows trước khi kết luận egui đạt.
+1. Chờ CI trên head mới nhất của PR #3; sửa toàn bộ lỗi fmt/Clippy/test nếu có.
+2. Đo RAM và thời gian trên ảnh lớn, đặc biệt ảnh 172 triệu pixel; kiểm tra JPEG progressive/CMYK/YCCK, PNG Adam7, TIFF strip lớn, WebP và BMP.
+3. Đánh giá giới hạn 2 GiB và các đường giải mã còn dùng buffer toàn khung; không xóa giới hạn an toàn khi chưa có chiến lược thay thế.
+4. Xử lý hoặc ghi rõ backlog: TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless chưa hỗ trợ.
+5. Chỉ khi M1c đạt tiêu chí mới merge PR #3 vào `main`; sau đó tiếp tục M1d SQLite cache.
 
 ## Việc cần người dùng
 
-- Khi có artifact Windows từ đúng commit giao diện, tải và thử mở cửa sổ; kiểm tra cuộn 50.000 dòng, hiển thị tên tiếng Việt và gõ Telex.
-- Các câu hỏi mở trước M6: dùng cá nhân hay phát cho người khác, giấy phép; mặc định Move/Copy; có cần HEIC không.
+- **Hiện tại chưa cần thao tác gì.** Agent có thể tiếp tục sửa và chạy CI trên nhánh review.
+- Khi cần thử UI/IME trên Windows, sẽ có yêu cầu cụ thể kèm artifact và commit tương ứng. Không cần người dùng kiểm tra code chưa qua CI.
 
 ## Cách chạy và kiểm tra
 
@@ -30,27 +31,29 @@ Cập nhật lần cuối: 2026-12-23, nhánh làm việc `main`.
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo run -p dupdit-app
+cargo build --release -p dupdit-app
 ```
 
 ## Môi trường và giới hạn
 
 - Workspace dùng Rust stable và eframe 0.38.1, backend glow.
-- Cloud không cài được Windows target; code Windows phải được xác nhận bằng GitHub Actions.
-- Cloud không thể mở cửa sổ GUI. Các tương tác, IME Telex và hiệu năng thực tế phải được người dùng thử trên Windows.
+- Cloud không thể mở cửa sổ GUI. Telex/IME, font tiếng Việt và hiệu năng UI thực tế phải được người dùng thử trên Windows.
 - Không dùng dữ liệu thật hoặc đường dẫn riêng tư trong test/commit.
+- Quét phải chỉ đọc; test thao tác phá hủy chỉ được chạy trong thư mục tạm do test tạo.
 
 ## Vấn đề còn treo
 
-- M1c chưa có decoder thực tế; `MemoryBudget` và `AreaResizer` mới là primitives.
-- Dung lượng ảnh xám 256×256 nén và thời gian decode chưa đo.
-- AVIF cần kiểm tra khả năng build Windows.
-- Telex/IME và font tiếng Việt trên Windows chưa kiểm chứng.
-- CI xác nhận prototype build/test được trên Windows; giao diện thực tế, Telex/IME và cuộn 50.000 dòng vẫn cần người dùng thử trên Windows. Các nút thao tác file đang disabled có chủ đích.
+- M1c chưa hoàn tất nghiệm thu trên ảnh thật cỡ 172 MP và chưa có benchmark RAM/thời gian.
+- PNG Adam7, TIFF một strip lớn, WebP và BMP còn đường giải mã cần buffer tăng theo kích thước ảnh/chunk.
+- Một buffer đơn lớn hơn 2 GiB bị từ chối để tránh cấp phát không kiểm soát.
+- TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless báo unsupported.
+- CMYK/YCCK cần kiểm tra bằng bộ JPEG mẫu thực tế.
+- Telex/IME và font tiếng Việt trên Windows chưa kiểm chứng; các nút thao tác file trong prototype đang disabled có chủ đích.
 
 ## Nhật ký session
 
 | Session | Ngày | Việc đã làm |
 |---|---|---|
 | 1–4 | 2026-12-22/23 | Tạo repo, tài liệu, workspace, testkit, walk/exact/rank, hash và primitives đầu tiên của M1c. |
-| 5 | 2026-12-23 | Gộp prototype giao diện ảo hóa 50.000 dòng vào `main`; sửa API egui 0.38, bỏ ô lọc chưa hoạt động; fmt/Clippy/test Linux và CI Linux/Windows sau merge đều xanh. Xóa nhánh làm việc dư sau khi xác nhận không có commit riêng. |
+| 5 | 2026-12-23 | Gộp prototype giao diện ảo hóa 50.000 dòng vào `main`; sửa API egui 0.38, bỏ ô lọc chưa hoạt động; CI sau merge xanh Linux/Windows. |
+| 6 | 2026-12-23 | Tạo PR #3 Draft; sửa Clippy và fixture Windows; thêm JPEG reduced-IDCT, kiểm tra chọn scale theo cạnh ngắn; cải thiện cấp phát và ngân sách buffer PNG/TIFF; cập nhật roadmap/architecture. CI của head mới nhất đang chờ. |
