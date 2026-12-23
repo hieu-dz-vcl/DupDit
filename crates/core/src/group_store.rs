@@ -203,10 +203,7 @@ mod tests {
         }
         assert_eq!(batch.groups(), sequential.groups());
 
-        assert_eq!(
-            batch.remove_many([FileId(2), FileId(3), FileId(99)]),
-            2
-        );
+        assert_eq!(batch.remove_many([FileId(2), FileId(3), FileId(99)]), 2);
         assert_matches_batch(&batch);
         assert_eq!(batch.remove_many([FileId(99)]), 0);
         assert_matches_batch(&batch);
