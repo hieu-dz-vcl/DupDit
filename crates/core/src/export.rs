@@ -21,9 +21,12 @@ pub fn write_groups_csv<W: Write>(
 
     for group in groups {
         for (rank, member) in group.members.iter().enumerate() {
-            let Some(info) = files.get(&member.file) else {
-                continue;
-            };
+            let info = files.get(&member.file).ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("thiếu metadata cho file id {}", member.file.0),
+                )
+            })?;
             let match_kind = match member.kind {
                 MatchKind::Reference => "reference",
                 MatchKind::Exact => "exact",
@@ -120,7 +123,7 @@ mod tests {
     }
 
     #[test]
-    fn skips_group_members_without_metadata_instead_of_failing() {
+    fn fails_instead_of_silently_dropping_missing_metadata() {
         let groups = [Group {
             id: GroupId(1),
             members: vec![Member {
@@ -130,7 +133,7 @@ mod tests {
             }],
         }];
         let mut csv = Vec::new();
-        write_groups_csv(&mut csv, &groups, &HashMap::new()).unwrap();
-        assert_eq!(String::from_utf8(csv).unwrap(), format!("{HEADER}\n"));
+        let error = write_groups_csv(&mut csv, &groups, &HashMap::new()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     }
 }
