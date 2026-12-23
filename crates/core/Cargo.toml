@@ -9,6 +9,7 @@ license.workspace = true
 blake3.workspace = true
 thiserror.workspace = true
 walkdir.workspace = true
+image.workspace = true
 
 [dev-dependencies]
 dupdit-testkit.workspace = true
