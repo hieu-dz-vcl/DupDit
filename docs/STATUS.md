@@ -12,6 +12,13 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #3.
 - Buffer lớn được xin ngân sách trước khi cấp phát; lỗi cấp phát được trả về thay vì panic. Chốt an toàn hiện tại là 2 GiB cho một buffer lớn.
 - Artifact Windows `dupdit-app-windows-x64` được tạo từ CI run #51280592985; hết hạn 2027-03-23.
 
+## Nhánh nghiệm thu M1c
+
+- Nhánh `test/decode-benchmark`; PR nháp [#7](https://github.com/hieu-dz-vcl/DupDit/pull/7), chưa merge.
+- Đã thêm test hồi quy decode/hash cho JPEG, PNG, TIFF Gray16, WebP và BMP; kiểm tra file hỏng/không nhận dạng và việc nhả `MemoryBudget`.
+- **Chưa xác nhận CI trên PR**; connector hiện chưa trả về workflow run/status cho head hiện tại.
+- Chưa có số đo peak RSS/thời gian decode/hash; chưa có fixture xác minh JPEG progressive/CMYK/YCCK và PNG Adam7. M1c vẫn chưa nghiệm thu.
+
 ## Việc tiếp theo
 
 1. Hoàn tất nghiệm thu M1c bằng benchmark RAM/thời gian trên ảnh thật, đặc biệt ảnh 172 triệu pixel.
