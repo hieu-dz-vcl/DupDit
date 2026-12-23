@@ -80,7 +80,9 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
         }
         PixelFormat::RGB24 => {
             for row in pixels.chunks_exact(width_usize * 3) {
-                for (out, rgb) in gray_row.iter_mut().zip(row.chunks_exact(3)) {
+                let (pixels, remainder) = row.as_chunks::<3>();
+                debug_assert!(remainder.is_empty());
+                for (out, rgb) in gray_row.iter_mut().zip(pixels) {
                     *out = luma601(rgb[0], rgb[1], rgb[2]);
                 }
                 resizer.push_row(&gray_row)?;
@@ -90,7 +92,9 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
             // jpeg-decoder returns inverted CMYK components. Convert to RGB,
             // then apply the same Rec.601 grayscale conversion as other formats.
             for row in pixels.chunks_exact(width_usize * 4) {
-                for (out, cmyk) in gray_row.iter_mut().zip(row.chunks_exact(4)) {
+                let (pixels, remainder) = row.as_chunks::<4>();
+                debug_assert!(remainder.is_empty());
+                for (out, cmyk) in gray_row.iter_mut().zip(pixels) {
                     let k = u16::from(cmyk[3]);
                     let r = (u16::from(cmyk[0]) * k + 127) / 255;
                     let g = (u16::from(cmyk[1]) * k + 127) / 255;
