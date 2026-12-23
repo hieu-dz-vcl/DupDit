@@ -266,7 +266,7 @@ mod randomized_invariant_tests {
                 mtime: UNIX_EPOCH + Duration::from_secs(id),
                 width,
                 height: width,
-                has_exif: id % 3 == 0,
+                has_exif: id.is_multiple_of(3),
                 ext: "png".into(),
             },
             dhash64: hash,
