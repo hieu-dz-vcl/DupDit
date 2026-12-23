@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use walkdir::WalkDir;
 
-use crate::config::ScanConfig;
+use crate::config::{MAX_IMAGE_FILE_BYTES, ScanConfig};
 use crate::platform::Platform;
 use crate::types::SkippedFile;
 
@@ -71,7 +71,7 @@ fn deduplicate_roots(
 
 /// Walks all configured root directories read-only and returns candidate image files.
 ///
-/// - Filters by `cfg.extensions`, `cfg.min_bytes`, and `cfg.excluded_dirs` (case-insensitive).
+/// - Filters by `cfg.extensions`, `cfg.min_bytes`, `MAX_IMAGE_FILE_BYTES`, and `cfg.excluded_dirs` (case-insensitive).
 /// - Never follows symlinks or Windows junctions/reparse points.
 /// - Deduplicates overlapping/nested root directories so each file appears at most once.
 /// - Interleaves results round-robin across roots so duplicates in separate roots meet early.
@@ -147,6 +147,15 @@ pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
             }
 
             let size = meta.len();
+            if size > MAX_IMAGE_FILE_BYTES {
+                result.skipped.push(SkippedFile {
+                    path: path.to_path_buf(),
+                    reason: format!(
+                        "file size {size} bytes exceeds the 200 MiB limit ({MAX_IMAGE_FILE_BYTES} bytes)"
+                    ),
+                });
+                continue;
+            }
             if size < cfg.min_bytes {
                 continue;
             }
@@ -238,6 +247,28 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, vec!["good.webp", "ok.jpg", "ok_upper.PNG"]);
+    }
+
+    #[test]
+    fn skips_files_larger_than_200_mib_without_reading_them() {
+        use std::fs::OpenOptions;
+
+        let dir = TempDir::new().unwrap();
+        let accepted = dir.path().join("at-limit.jpg");
+        let rejected = dir.path().join("over-limit.jpg");
+
+        write_bytes(&accepted, 16 * 1024, 1);
+        let file = OpenOptions::new().write(true).create_new(true).open(&rejected).unwrap();
+        file.set_len(MAX_IMAGE_FILE_BYTES + 1).unwrap();
+
+        let cfg = ScanConfig::new(vec![dir.path().to_path_buf()]);
+        let result = walk_roots(&cfg, default_platform().as_ref());
+
+        assert_eq!(result.files.len(), 1);
+        assert_eq!(result.files[0].path.file_name().unwrap(), "at-limit.jpg");
+        assert_eq!(result.skipped.len(), 1);
+        assert_eq!(result.skipped[0].path, rejected);
+        assert!(result.skipped[0].reason.contains("200 MiB"));
     }
 
     #[test]
