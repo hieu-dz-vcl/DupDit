@@ -10,14 +10,17 @@ use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::cache::CachedFile;
 use crate::config::ScanConfig;
-use crate::group::build_groups;\nuse crate::matcher::MutableCandidateIndex;
+use crate::group::build_groups;
+use crate::matcher::MutableCandidateIndex;
 use crate::types::{FileId, Group};
 
 /// Owns the current scan snapshot and its derived duplicate groups.
 pub struct GroupStore {
     config: ScanConfig,
     files: BTreeMap<FileId, CachedFile>,
-    groups: Vec<Group>,\n    candidate_index: MutableCandidateIndex,\n    exact_counts: BTreeMap<(u64, [u8; 32]), usize>,
+    groups: Vec<Group>,
+    candidate_index: MutableCandidateIndex,
+    exact_counts: BTreeMap<(u64, [u8; 32]), usize>,
 }
 
 impl GroupStore {
@@ -27,7 +30,9 @@ impl GroupStore {
         Self {
             config,
             files: BTreeMap::new(),
-            groups: Vec::new(),\n            candidate_index: MutableCandidateIndex::new(max_dist),\n            exact_counts: BTreeMap::new(),
+            groups: Vec::new(),
+            candidate_index: MutableCandidateIndex::new(max_dist),
+            exact_counts: BTreeMap::new(),
         }
     }
 
@@ -297,6 +302,35 @@ mod tests {
         assert_matches_batch(&batch);
         assert_eq!(batch.remove_many([FileId(99)]), 0);
         assert_matches_batch(&batch);
+    }
+
+    #[test]
+    fn skipped_unrelated_mutations_remain_visible_to_later_candidates() {
+        let mut store = GroupStore::new(ScanConfig::new(vec![]));
+        store.upsert(file(1, 0, 900));
+        store.upsert(file(2, u64::MAX, 800));
+        assert!(store.groups().is_empty());
+        assert_matches_batch(&store);
+
+        // The first two files were unrelated, so no group rebuild was needed.
+        // A later file must still discover the earlier hash through the index.
+        store.upsert(file(3, 1, 1100));
+        assert_eq!(store.groups().len(), 1);
+        assert_eq!(
+            store.groups()[0].members.iter().map(|m| m.file).collect::<Vec<_>>(),
+            vec![FileId(3), FileId(1)]
+        );
+        assert_matches_batch(&store);
+
+        // Removing an ungrouped hash leaves a stale BK-tree node, which must
+        // not be treated as an active candidate after its count reaches zero.
+        let mut stale = GroupStore::new(ScanConfig::new(vec![]));
+        stale.upsert(file(10, 0, 900));
+        stale.remove(FileId(10));
+        stale.upsert(file(11, u64::MAX, 800));
+        stale.upsert(file(12, 1, 700));
+        assert!(stale.groups().is_empty());
+        assert_matches_batch(&stale);
     }
 
     #[test]
