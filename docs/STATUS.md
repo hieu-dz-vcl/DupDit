@@ -1,18 +1,18 @@
 # Trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-23, kết thúc session 1 (lập kế hoạch).
+Cập nhật lần cuối: 2026-12-23, kết thúc session 2 (M0).
 
 ## Đang ở đâu
 
-- **Milestone hiện tại: M0 (Khởi tạo), chưa bắt đầu code.**
-- Session 1 chỉ làm tài liệu: `CLAUDE.md`, `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/STATUS.md`, README, `.gitignore`. Chưa có `Cargo.toml`, chưa có dòng code nào.
+- **Milestone hiện tại: M0 (Khởi tạo) đã hoàn thành; việc tiếp theo là M1a (testkit).**
+- Session 1 làm tài liệu; session 2 dựng Cargo workspace 4 crate, khung `core`, cửa sổ egui trống, CI Linux/Windows và README build.
 - Repo: https://github.com/hieu-dz-vcl/DupDit (public, nhánh `main`). Push từ cloud đã thử và hoạt động.
 
 ## Việc tiếp theo (làm theo thứ tự)
 
-1. **M0**: dựng Cargo workspace 4 crate (`core`, `testkit`, `cli`, `app`), `rust-toolchain.toml`, `rustfmt.toml`, khung `core` (`ScanConfig`, `HASH_VERSION`, trait `Platform` + stub, kiểu dữ liệu ARCHITECTURE mục 3). Chi tiết ở ROADMAP M0.
-2. **M0**: viết `.github/workflows/ci.yml` (ubuntu: fmt, clippy, test; windows: build, test, upload artifact `dupdit-app.exe`). Sau khi push, kiểm tra CI có xanh không. Nếu `gh` hoặc công cụ GitHub trong session không đọc được kết quả CI, nhờ người dùng dán log hoặc ảnh chụp.
-3. Sang **M1a** (`testkit`), rồi **M1b**, **M1c**... theo ROADMAP.
+1. **M1a**: thêm hàm sinh ảnh tổng hợp, bộ nghiệm thu tạm, và tiện ích chụp dấu vân tay thư mục.
+2. **M1b**: duyệt file và gom giống hệt từng byte.
+3. **M1c**: giải mã theo luồng và hash.
 
 Gợi ý nhịp: session 2 làm trọn M0 và M1a; session 3 làm M1b và M1c; v.v. Điều chỉnh theo thực tế.
 
@@ -41,3 +41,4 @@ Gợi ý nhịp: session 2 làm trọn M0 và M1a; session 3 làm M1b và M1c; v
 | Session | Ngày | Việc đã làm |
 |---|---|---|
 | 1 | 2026-12-22/23 | Tạo repo, kiểm tra truy cập/push. Đọc `DupScanner_SPEC.html`. Viết toàn bộ tài liệu định hướng (CLAUDE.md, SPEC, ARCHITECTURE, ROADMAP, DECISIONS, STATUS). Kiểm tra môi trường Rust trên cloud. |
+| 2 | 2026-12-23 | Hoàn thành M0: workspace 4 crate, khung core/config/platform/data types, app egui trống, CI Linux/Windows, README build. Chạy `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; đều xanh trên Linux. |

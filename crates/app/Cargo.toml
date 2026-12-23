@@ -1,0 +1,13 @@
+[package]
+name = "dupdit-app"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+dupdit-core.workspace = true
+eframe = "0.38.1"
+
+[[bin]]
+name = "dupdit-app"
+path = "src/main.rs"

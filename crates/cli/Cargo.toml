@@ -1,0 +1,12 @@
+[package]
+name = "dupdit-cli"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+dupdit-core.workspace = true
+
+[[bin]]
+name = "dupdit"
+path = "src/main.rs"

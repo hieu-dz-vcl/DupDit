@@ -6,10 +6,10 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 ## M0. Khởi tạo 🐧
 
-- [ ] Cargo workspace: `crates/core`, `crates/testkit`, `crates/cli`, `crates/app` (app tạm chỉ mở cửa sổ trống), `rust-toolchain.toml` (stable), `rustfmt.toml`, `clippy` sạch
-- [ ] `.gitignore`, README ngắn (mục đích, cách build, link docs)
-- [ ] CI `ci.yml`: ubuntu (fmt, clippy, test) và windows (build, test, upload artifact `dupdit-app.exe`)
-- [ ] Khung `core`: `config` (`ScanConfig`, `HASH_VERSION`), `platform` (trait + stub), kiểu dữ liệu mục 3 kiến trúc
+- [x] Cargo workspace: `crates/core`, `crates/testkit`, `crates/cli`, `crates/app` (app tạm chỉ mở cửa sổ trống), `rust-toolchain.toml` (stable), `rustfmt.toml`, `clippy` sạch
+- [x] `.gitignore`, README ngắn (mục đích, cách build, link docs)
+- [x] CI `ci.yml`: ubuntu (fmt, clippy, test) và windows (build, test, upload artifact `dupdit-app.exe`)
+- [x] Khung `core`: `config` (`ScanConfig`, `HASH_VERSION`), `platform` (trait + stub), kiểu dữ liệu mục 3 kiến trúc
 
 **Xong khi**: `cargo test --workspace` xanh trên CI cả hai hệ điều hành; artifact `.exe` tải về mở ra cửa sổ trống (người dùng xác nhận 🪟).
 
