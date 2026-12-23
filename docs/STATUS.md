@@ -12,13 +12,12 @@ Cập nhật lần cuối: 2026-12-23, nhánh làm việc `m2-ui-foundation`.
 - Đã bắt đầu khung giao diện egui trong `crates/app/src/main.rs`: 50.000 dòng nhóm giả, mỗi dòng có nhiều cột ảnh giả, ô tick, cuộn ngang riêng theo dòng và thanh công cụ chỉ hiển thị các thao tác chưa bật.
 - Đây mới là prototype giao diện. Chưa kết nối dữ liệu quét thật, chọn thư mục, ảnh thumbnail thật, thao tác file, font hệ thống hoặc kiểm tra Telex trên Windows.
 - Review phát hiện CI fail trên prototype vì dùng `TopBottomPanel` không có trong egui 0.38 và `CentralPanel::show_inside` đã deprecated. Đã chuyển sang bố cục trực tiếp trên `Ui`; bỏ ô lọc chưa có chức năng.
-- `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` đều xanh trên Linux sau khi sửa. CI Windows cho commit sửa chưa chạy; chờ push và xác nhận.
+- `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` xanh trên Linux. CI run #33 trên commit `2bc0d3a` cũng xanh cả Linux (fmt/Clippy/test) và Windows (test/build release/artifact).
 
 ## Việc tiếp theo
 
-1. Push bản sửa, xác nhận CI Linux/Windows xanh; không merge khi CI chưa đạt.
-2. Tiếp tục M1c theo ROADMAP: decoder JPEG/PNG/TIFF/WebP/BMP, EXIF Orientation và camera EXIF, alpha nền trắng, TIFF 16-bit, kiểm thử ảnh lớn, đo bộ nhớ và thời gian; quyết định AVIF theo ADR-011.
-3. Sau khi hoàn tất M1d–M1f, quay lại hoàn thiện M2: Telex, font Segoe UI, hộp thoại chọn thư mục và kéo thả. Người dùng phải thử trên Windows trước khi kết luận egui đạt.
+1. Tiếp tục M1c theo ROADMAP: decoder JPEG/PNG/TIFF/WebP/BMP, EXIF Orientation và camera EXIF, alpha nền trắng, TIFF 16-bit, kiểm thử ảnh lớn, đo bộ nhớ và thời gian; quyết định AVIF theo ADR-011.
+2. Sau khi hoàn tất M1d–M1f, quay lại hoàn thiện M2: Telex, font Segoe UI, hộp thoại chọn thư mục và kéo thả. Người dùng phải thử trên Windows trước khi kết luận egui đạt.
 
 ## Việc cần người dùng
 
@@ -47,11 +46,11 @@ cargo run -p dupdit-app
 - Dung lượng ảnh xám 256×256 nén và thời gian decode chưa đo.
 - AVIF cần kiểm tra khả năng build Windows.
 - Telex/IME và font tiếng Việt trên Windows chưa kiểm chứng.
-- M2 prototype đã qua fmt, Clippy và test Linux; CI Windows chưa xác nhận bản sửa. Các nút thao tác file đang disabled có chủ đích.
+- CI xác nhận prototype build/test được trên Windows; giao diện thực tế, Telex/IME và cuộn 50.000 dòng vẫn cần người dùng thử trên Windows. Các nút thao tác file đang disabled có chủ đích.
 
 ## Nhật ký session
 
 | Session | Ngày | Việc đã làm |
 |---|---|---|
 | 1–4 | 2026-12-22/23 | Tạo repo, tài liệu, workspace, testkit, walk/exact/rank, hash và primitives đầu tiên của M1c. |
-| 5 | 2026-12-23 | Người dùng gộp nhánh trước vào main; tạo `m2-ui-foundation`; thêm prototype danh sách nhóm ảo hóa 50.000 dòng. Review sửa API egui 0.38 và bỏ ô lọc chưa hoạt động; fmt/Clippy/test Linux xanh, CI Windows đang chờ chạy lại. |
+| 5 | 2026-12-23 | Người dùng gộp nhánh trước vào main; tạo `m2-ui-foundation`; thêm prototype danh sách nhóm ảo hóa 50.000 dòng. Review sửa API egui 0.38, bỏ ô lọc chưa hoạt động; fmt/Clippy/test Linux và CI Linux/Windows đều xanh. |
