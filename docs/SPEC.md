@@ -7,7 +7,7 @@ Nhãn: **[CHỐT]** người dùng đã nói rõ, bắt buộc. **[ĐỀ XUẤT]
 ## 1. Tóm tắt và bối cảnh
 
 - Chọn thư mục, phần mềm gom ảnh cùng nội dung thành **nhóm**, mỗi nhóm là **một dòng ảnh nằm ngang** để so sánh. Người dùng tick ảnh thừa rồi bấm Delete, Move hoặc Copy.
-- **[CHỐT]** Tốc độ là số 1, giao diện không cần đẹp. Một file `.exe`, cửa sổ riêng, không cài đặt, không mở trình duyệt. Quét ngầm: nhóm nào tìm thấy là hiện ngay, quét vẫn tiếp tục. Ảnh lớn cỡ nào cũng quét được, bộ nhớ không phình theo kích thước ảnh.
+- **[CHỐT]** Tốc độ là số 1, giao diện không cần đẹp. Một file `.exe`, cửa sổ riêng, không cài đặt, không mở trình duyệt. Quét ngầm: nhóm nào tìm thấy là hiện ngay, quét vẫn tiếp tục. Chỉ xử lý file ảnh có dung lượng tối đa 200 MiB; file lớn hơn được bỏ qua và ghi vào `skipped.txt`.
 - Quy mô: ổ `E:\` khoảng 300GB, khoảng 40.000 ảnh ứng viên, đã gặp ảnh tới 172 triệu pixel (bản vẽ scan khổ lớn).
 - Định dạng: `.jpg .jpeg .png .webp .avif .bmp .tif .tiff`.
 - Giao diện tiếng Việt, tên file có dấu là bình thường.
@@ -38,9 +38,12 @@ Nhãn: **[CHỐT]** người dùng đã nói rõ, bắt buộc. **[ĐỀ XUẤT]
 - Bỏ qua thư mục (không phân biệt hoa thường): `$recycle.bin`, `system volume information`, `node_modules`, `.git`, `cache`, `caches`, `gpucache`, `shadercache`, `thumbnails`, `temp`, `tmp`. Danh sách chỉnh được.
 - Không theo symlink và junction. File nằm trong hai thư mục gốc lồng nhau chỉ tính một lần. Hỗ trợ đường dẫn dài trên 260 ký tự (`\\?\`).
 
-### 4.2 Đọc ảnh **[CHỐT]** ảnh lớn cỡ nào cũng quét được
+### 4.2 Đọc ảnh **[CHỐT]** giới hạn 200 MiB/file
 
-- Giải mã **theo luồng**: JPEG giải mã ở tỉ lệ nhỏ (khoảng 1/8), PNG đọc từng dòng và thu nhỏ ngay, TIFF theo strip hoặc tile (gồm BigTIFF). Có ngân sách bộ nhớ cho mỗi worker và toàn app.
+- Kiểm tra dung lượng file trước khi giải mã. File lớn hơn **200 MiB (209.715.200 byte)** phải bỏ qua an toàn và ghi đường dẫn cùng lý do vào `skipped.txt`; không được làm dừng lượt quét.
+- Không đặt giới hạn megapixel cố định. Ảnh không vượt giới hạn dung lượng được xử lý nếu decoder hỗ trợ và nằm trong ngân sách bộ nhớ.
+- Dùng decoder thông thường, ưu tiên giảm kích thước ảnh sớm nếu thư viện hỗ trợ. Vẫn phải có ngân sách bộ nhớ cho mỗi worker và toàn app.
+- Không yêu cầu streaming decoder chuyên biệt cho ảnh cực lớn hoặc hỗ trợ BigTIFF nhiều GB. TIFF thông thường vẫn cần được hỗ trợ theo khả năng của thư viện đã chọn.
 - EXIF Orientation 5 đến 8 thì đổi chỗ rộng và cao; xoay trước khi hash.
 - Ảnh xám 8-bit: TIFF 16-bit dịch phải 8 bit; ảnh trong suốt ghép lên nền trắng.
 - "Có EXIF camera" = có một trong Make (271), Model (272), DateTimeOriginal (36867). DateTimeOriginal nằm trong Exif sub-IFD (0x8769), không phải IFD0.
@@ -97,7 +100,7 @@ So theo pixel đã giải mã nên PNG, JPG, WebP cùng nội dung vẫn khớp.
 | Đọc DateTimeOriginal ở IFD0 | Luôn coi là không có EXIF | Đọc ở Exif sub-IFD |
 | Bỏ qua EXIF Orientation | Ảnh xoay không khớp ảnh gốc | Xoay trước khi hash |
 | Dung lượng tối thiểu quá cao | Lọt PNG bản vẽ nhỏ | Ngưỡng chỉnh được, mặc định thấp |
-| Giới hạn số pixel khi giải mã | Ảnh khổ lớn bị chặn | Giải mã theo luồng, không giới hạn |
+| Không kiểm tra dung lượng trước khi giải mã | File ảnh quá lớn có thể làm tốn RAM hoặc crash | Bỏ qua file trên 200 MiB, ghi vào `skipped.txt` |
 
 ## 5. Giao diện
 
@@ -168,7 +171,8 @@ Tự sinh bộ ảnh mẫu trong thư mục tạm. Kết quả đúng:
 | Ảnh có EXIF Orientation = 6 và bản đã xoay thật | Cùng nhóm |
 | Chuỗi A, B, C với A và C cách nhau 16 bit | A và B cùng nhóm; C **không** vào nếu không khớp trực tiếp với A |
 | File hỏng | Vào `skipped.txt`, quét vẫn chạy tiếp |
-| Ảnh khổ rất lớn (khoảng 139 triệu pixel) | Quét được, bộ nhớ không tăng theo kích thước ảnh |
+| Ảnh có dung lượng ≤ 200 MiB, kể cả ảnh độ phân giải cao | Xử lý được trong ngân sách bộ nhớ |
+| Ảnh có dung lượng > 200 MiB | Bị bỏ qua, ghi rõ lý do vào `skipped.txt`, lượt quét tiếp tục |
 | Hai bản sửa đổi khác nhau một chữ số kích thước nhỏ | Ghi lại hành vi, không bắt buộc ghép hay không |
 
 Kiểm thử cả hệ thống:
