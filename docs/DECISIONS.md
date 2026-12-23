@@ -52,3 +52,7 @@ Trạng thái: **Tạm**. Dùng `default-features = false` với `glow`, `clipbo
 
 ## ADR-017. Dùng `walkdir` thay cho `jwalk` và `ignore`
 Trạng thái: **Tạm**. Trên crates.io, `jwalk 0.9.0` thông báo chuyển sang `dua-core`; còn `ignore` hướng tới lọc `.gitignore` vốn không dùng ở DupDit. `walkdir 3.1` đơn giản, ổn định, kiểm soát trực tiếp `follow_links(false)`, `filter_entry` theo danh sách `excluded_dirs` không phân biệt hoa thường và bỏ qua reparse point (symlink/junction). Nếu sau này benchmark cho thấy liệt kê thư mục là nút thắt trên SSD thì sẽ cân nhắc duyệt song song.
+
+
+## ADR-018. Giới hạn dung lượng ảnh 200 MiB
+Trạng thái: **Chốt theo yêu cầu người dùng ngày 2026-12-23**. DupDit chỉ xử lý file ảnh có dung lượng không vượt quá 200 MiB (209.715.200 byte). File lớn hơn phải được bỏ qua an toàn và ghi đường dẫn cùng lý do vào `skipped.txt`; lượt quét tiếp tục bình thường. Không đặt giới hạn megapixel cố định. Vẫn giữ ngân sách RAM cho worker và toàn ứng dụng, nhưng không đầu tư streaming decoder chuyên biệt hoặc hỗ trợ BigTIFF nhiều GB chỉ để xử lý ảnh cực lớn. Lý do: tập trung vào ảnh thực tế thường gặp, giảm độ phức tạp và rủi ro bộ nhớ.
