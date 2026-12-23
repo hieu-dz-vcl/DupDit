@@ -26,7 +26,13 @@ fn acceptance_suite_exact_group_and_read_only_invariant() {
         .find(|g| g.kind == SuiteMatchKind::Exact)
         .expect("acceptance suite must include an exact group");
 
-    let mut expected_paths = expected_exact.members.clone();
+    // Match the canonical long-path form returned by walk_roots on Windows.
+    // canonicalize also resolves the runner's 8.3 short-name aliases.
+    let mut expected_paths: Vec<_> = expected_exact
+        .members
+        .iter()
+        .map(|path| std::fs::canonicalize(path).unwrap())
+        .collect();
     expected_paths.sort();
 
     assert_eq!(
