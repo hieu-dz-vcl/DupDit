@@ -18,8 +18,8 @@ Cập nhật lần cuối: 2026-12-23, đang triển khai giới hạn ảnh 200
 ## M1c. Decode/hash và benchmark
 
 - PR #7 đã merge; test hồi quy decode/hash và benchmark tiến trình riêng chạy được trên CI Linux/Windows.
-- Benchmark cục bộ với PNG tổng hợp 139 MP đo khoảng 3,4 giây decode, 23 ms hash và 8,6 MiB peak RSS. Đây chưa thay thế nghiệm thu ảnh 172 MP hoặc bộ mẫu JPEG progressive/CMYK/YCCK.
-- M1c chưa hoàn tất: cần đo peak RSS/thời gian trên ảnh 172 MP và rà các định dạng/đường giải mã còn backlog.
+- Benchmark cục bộ với PNG tổng hợp 139 MP đo khoảng 3,4 giây decode, 23 ms hash và 8,6 MiB peak RSS. Sau quyết định giới hạn 200 MiB, đây chỉ là số đo tham khảo, không còn là tiêu chí bắt buộc.
+- M1c còn việc đo RAM/thời gian trên các định dạng thực tế có dung lượng ≤200 MiB; không yêu cầu nghiệm thu ảnh 172 MP/ảnh cực lớn.
 
 ## M1d. Cache và tiếp tục
 
@@ -77,8 +77,8 @@ cargo build --release -p dupdit-app
 
 ## Vấn đề còn treo
 
-- M1c chưa nghiệm thu trên ảnh thật cỡ 172 MP; chưa có benchmark RAM/thời gian.
-- PNG Adam7, TIFF một strip lớn, WebP và BMP còn đường giải mã có bộ đệm phụ thuộc kích thước ảnh/chunk.
+- M1c còn thiếu benchmark RAM/thời gian trên bộ ảnh đại diện ≤200 MiB.
+- PNG Adam7, TIFF một strip lớn, WebP và BMP còn đường giải mã có bộ đệm phụ thuộc kích thước ảnh/chunk; chỉ cần tối ưu thêm nếu ảnh ≤200 MiB gây vượt ngân sách RAM hoặc lỗi thực tế.
 - Một buffer đơn lớn hơn 2 GiB bị từ chối để tránh cấp phát không kiểm soát.
 - TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless báo unsupported.
 - CMYK/YCCK cần kiểm tra bằng bộ JPEG mẫu thực tế.
