@@ -1,0 +1,77 @@
+use std::path::PathBuf;
+use std::time::{Duration, UNIX_EPOCH};
+
+use dupdit_core::cache::CachedFile;
+use dupdit_core::config::ScanConfig;
+use dupdit_core::matcher::verify_near;
+use dupdit_core::types::{FileId, FileInfo};
+
+fn cached_file(id: u64, width: u32, height: u32, gray_value: u8) -> CachedFile {
+    CachedFile {
+        info: FileInfo {
+            id: FileId(id),
+            path: PathBuf::from(format!("fixture-{id}.png")),
+            size: 12_000 + id,
+            mtime: UNIX_EPOCH + Duration::from_secs(id),
+            width,
+            height,
+            has_exif: false,
+            ext: "png".to_owned(),
+        },
+        dhash64: 0,
+        dhash256: [0; 32],
+        gray256: Box::new([gray_value; 256 * 256]),
+        full_hash: None,
+    }
+}
+
+fn strict_config() -> ScanConfig {
+    let mut config = ScanConfig::new(Vec::new());
+    config.max_dist = 0;
+    config.dist256_mult = 1;
+    config.ratio_tol = 0.02;
+    config.block_max = 8.5;
+    config
+}
+
+#[test]
+fn verify_accepts_files_when_all_three_gates_pass() {
+    let reference = cached_file(1, 2000, 1500, 100);
+    let candidate = cached_file(2, 1200, 900, 100);
+
+    assert!(verify_near(&reference, &candidate, &strict_config()));
+}
+
+#[test]
+fn verify_rejects_candidate_when_aspect_ratio_gate_fails() {
+    let reference = cached_file(1, 2000, 1500, 100);
+    let mut candidate = cached_file(2, 2050, 1500, 100);
+    candidate.dhash256 = reference.dhash256;
+
+    assert!(!verify_near(&reference, &candidate, &strict_config()));
+}
+
+#[test]
+fn verify_rejects_candidate_when_dhash256_gate_fails() {
+    let reference = cached_file(1, 2000, 1500, 100);
+    let mut candidate = cached_file(2, 2000, 1500, 100);
+    candidate.dhash256[0] = 1;
+
+    assert!(!verify_near(&reference, &candidate, &strict_config()));
+}
+
+#[test]
+fn verify_rejects_candidate_when_largest_block_difference_exceeds_limit() {
+    let reference = cached_file(1, 2000, 1500, 100);
+    let candidate = cached_file(2, 2000, 1500, 109);
+
+    assert!(!verify_near(&reference, &candidate, &strict_config()));
+}
+
+#[test]
+fn verify_accepts_block_difference_at_the_configured_boundary() {
+    let reference = cached_file(1, 2000, 1500, 100);
+    let candidate = cached_file(2, 2000, 1500, 108);
+
+    assert!(verify_near(&reference, &candidate, &strict_config()));
+}
