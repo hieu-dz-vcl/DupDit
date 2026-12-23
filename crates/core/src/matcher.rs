@@ -173,6 +173,70 @@ pub fn candidate_pairs(files: &[CachedFile], max_dist: u32) -> Vec<(usize, usize
     pairs
 }
 
+/// Generates all candidate pairs from a compact dHash64 array.
+///
+/// This variant is intended for benchmarks and callers that do not need to
+/// materialize decoded grayscale images. It uses the same recall-safe BK-tree
+/// search as `candidate_pairs`.
+pub fn candidate_pairs_from_hashes(hashes: &[u64], max_dist: u32) -> Vec<(usize, usize)> {
+    if hashes.len() < 2 {
+        return Vec::new();
+    }
+    if max_dist >= 64 {
+        return (0..hashes.len())
+            .flat_map(|left| ((left + 1)..hashes.len()).map(move |right| (left, right)))
+            .collect();
+    }
+
+    let mut indices_by_hash: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
+    let mut insertion_order = Vec::new();
+    for (index, hash) in hashes.iter().copied().enumerate() {
+        match indices_by_hash.entry(hash) {
+            Entry::Vacant(entry) => {
+                insertion_order.push(hash);
+                entry.insert(vec![index]);
+            }
+            Entry::Occupied(mut entry) => entry.get_mut().push(index),
+        }
+    }
+
+    let mut tree = BKTree::new(Hamming64);
+    tree.extend(insertion_order);
+
+    let mut pairs = Vec::new();
+    for (hash, indices) in &indices_by_hash {
+        for (_, matched_hash) in tree.find(hash, max_dist) {
+            if matched_hash < hash {
+                continue;
+            }
+            let Some(matched_indices) = indices_by_hash.get(matched_hash) else {
+                continue;
+            };
+
+            if matched_hash == hash {
+                for (left_pos, &left) in indices.iter().enumerate() {
+                    for &right in &indices[(left_pos + 1)..] {
+                        pairs.push((left, right));
+                    }
+                }
+            } else {
+                for &left in indices {
+                    for &right in matched_indices {
+                        pairs.push(if left < right {
+                            (left, right)
+                        } else {
+                            (right, left)
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    pairs.sort_unstable();
+    pairs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
