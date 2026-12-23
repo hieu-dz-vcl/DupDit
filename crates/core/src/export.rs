@@ -31,7 +31,8 @@ pub fn write_groups_csv<W: Write>(
                 MatchKind::Near => "near",
             };
 
-            write!(writer, "{},{}," , group.id.0, rank + 1)?;
+            write!(writer, "{},{}", group.id.0, rank + 1)?;
+            writer.write_all(b",")?;
             write_csv_field(&mut writer, &info.path.to_string_lossy())?;
             writeln!(
                 writer,
@@ -121,8 +122,8 @@ mod tests {
         let csv = String::from_utf8(csv).unwrap();
 
         assert!(csv.starts_with(HEADER));
-        assert!(csv.contains("7, 1,\"ảnh, \"\"gốc\"\".png\",2000,1500,12345,true,reference"));
-        assert!(csv.contains("7, 2,\"bản sao\nảnh.jpg\",1000,750,6789,false,near"));
+        assert!(csv.contains("7,1,\"ảnh, \"\"gốc\"\".png\",2000,1500,12345,true,reference"));
+        assert!(csv.contains("7,2,\"bản sao\nảnh.jpg\",1000,750,6789,false,near"));
     }
 
     #[test]
