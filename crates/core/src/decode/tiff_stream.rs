@@ -52,8 +52,14 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<(Raw, ExifMet
     let chunk_h = nominal_h.min(height);
 
     let samples = layout.channels() as u64;
-    let native_bytes =
-        (u64::from(chunk_w) * samples * u64::from(bits)).div_ceil(8) * u64::from(chunk_h);
+    let native_row_bits = u64::from(chunk_w)
+        .checked_mul(samples)
+        .and_then(|n| n.checked_mul(u64::from(bits)))
+        .ok_or_else(|| too_large("TIFF strip/tile"))?;
+    let native_bytes = native_row_bits
+        .div_ceil(8)
+        .checked_mul(u64::from(chunk_h))
+        .ok_or_else(|| too_large("TIFF strip/tile"))?;
     // A strip can be converted and pushed row by row. Tiles need one complete
     // tile-row buffer so horizontal pieces can be assembled before resampling.
     let gray_rows = match &chunk_type {
