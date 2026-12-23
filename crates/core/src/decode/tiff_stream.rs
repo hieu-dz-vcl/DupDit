@@ -34,17 +34,6 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<(Raw, ExifMet
     let (width, height) = decoder.dimensions().map_err(tiff_error)?;
     let (layout, bits) = sample_layout(decoder.colortype().map_err(tiff_error)?)?;
 
-    let planar = decoder
-        .find_tag_unsigned::<u16>(Tag::PlanarConfiguration)
-        .map_err(tiff_error)?;
-    if layout.channels() > 1 && planar == Some(PLANAR_SEPARATE) {
-        return Err(DecodeError::Unsupported(
-            "TIFF tách mặt phẳng màu (planar) chưa được hỗ trợ".into(),
-        ));
-    }
-
-    let meta = read_meta(&mut decoder);
-
     let chunk_type = decoder.get_chunk_type();
     let (nominal_w, nominal_h) = decoder.chunk_dimensions();
     // A file may declare one strip of "infinite" height; clip to the real image.
@@ -78,6 +67,17 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<(Raw, ExifMet
         .max(limits.decoding_buffer_size);
     limits.ifd_value_size = IFD_VALUE_LIMIT_BYTES;
     let mut decoder = decoder.with_limits(limits);
+
+    // Apply the IFD value limit before reading optional tags or EXIF sub-IFDs.
+    let planar = decoder
+        .find_tag_unsigned::<u16>(Tag::PlanarConfiguration)
+        .map_err(tiff_error)?;
+    if layout.channels() > 1 && planar == Some(PLANAR_SEPARATE) {
+        return Err(DecodeError::Unsupported(
+            "TIFF tách mặt phẳng màu (planar) chưa được hỗ trợ".into(),
+        ));
+    }
+    let meta = read_meta(&mut decoder);
 
     let _permit = budget.acquire(FIXED_OVERHEAD_BYTES + native_bytes + gray_bytes + scratch_bytes);
 
