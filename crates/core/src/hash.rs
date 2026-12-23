@@ -47,9 +47,7 @@ pub fn dhash256(gray256: &[u8; 256 * 256]) -> [u8; 32] {
 }
 
 fn resize_gray(gray256: &[u8; 256 * 256], width: u32, height: u32) -> GrayImage {
-    let source = GrayImage::from_fn(256, 256, |x, y| {
-        Luma([gray256[(y * 256 + x) as usize]])
-    });
+    let source = GrayImage::from_fn(256, 256, |x, y| Luma([gray256[(y * 256 + x) as usize]]));
     imageops::resize(&source, width, height, FilterType::Triangle)
 }
 
