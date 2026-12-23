@@ -41,13 +41,3 @@ jobs:
           name: dupdit-app-windows-x64
           path: target/release/dupdit-app.exe
           if-no-files-found: error
-
-  m1c-memory-benchmark:
-    name: M1c (139 MP streaming PNG benchmark)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Measure decode/hash time and peak RSS
-        run: cargo test -p dupdit-core m1c_sparse_png_139mp_benchmark -- --ignored --nocapture
