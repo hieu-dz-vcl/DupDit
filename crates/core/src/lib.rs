@@ -16,4 +16,5 @@ pub mod pixel;
 pub mod platform;
 pub mod rank;
 pub mod types;
+pub mod validation;
 pub mod walk;
