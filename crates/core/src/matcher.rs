@@ -100,9 +100,11 @@ impl MutableCandidateIndex {
         if self.max_dist >= 64 {
             return !self.active_counts.is_empty();
         }
-        self.tree
-            .find(&hash, self.max_dist)
-            .any(|(_, matched)| self.active_counts.get(matched).is_some_and(|count| *count > 0))
+        self.tree.find(&hash, self.max_dist).any(|(_, matched)| {
+            self.active_counts
+                .get(matched)
+                .is_some_and(|count| *count > 0)
+        })
     }
 }
 
