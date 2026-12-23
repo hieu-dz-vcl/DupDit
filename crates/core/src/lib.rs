@@ -8,6 +8,7 @@ pub mod cache;
 pub mod config;
 pub mod decode;
 pub mod exact;
+pub mod export;
 pub mod group;
 pub mod hash;
 pub mod matcher;
