@@ -93,7 +93,12 @@ pub fn run(args: &[String]) -> ExitCode {
         .collect();
 
     if let Some(path) = csv_path {
-        match OpenOptions::new().write(true).create_new(true).open(&path).and_then(|file| write_groups_csv(file, &groups, &files)) {
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .and_then(|file| write_groups_csv(file, &groups, &files))
+        {
             Ok(()) => println!("Đã xuất CSV: {}", path.display()),
             Err(error) => {
                 eprintln!("Không xuất được CSV {}: {error}", path.display());
