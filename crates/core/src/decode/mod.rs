@@ -172,3 +172,62 @@ mod allocation_tests {
         ));
     }
 }
+
+
+#[cfg(test)]
+mod format_hash_acceptance_tests {
+    use super::*;
+    use crate::hash::{dhash64, dhash256};
+    use dupdit_testkit::synth::{
+        generate_gray16, generate_photo, save_bmp, save_jpeg, save_png, save_tiff_gray16,
+        save_webp,
+    };
+    use tempfile::tempdir;
+
+    #[test]
+    fn supported_raster_formats_decode_and_hash_deterministically() {
+        let dir = tempdir().unwrap();
+        let photo = generate_photo(640, 480, 0xD0_01);
+        let gray16 = generate_gray16(640, 480, 0xD0_02);
+
+        let jpeg = dir.path().join("sample.jpg");
+        let png = dir.path().join("sample.png");
+        let webp = dir.path().join("sample.webp");
+        let bmp = dir.path().join("sample.bmp");
+        let tiff = dir.path().join("sample.tif");
+        save_jpeg(&jpeg, &photo, 92);
+        save_png(&png, &photo);
+        save_webp(&webp, &photo);
+        save_bmp(&bmp, &photo);
+        save_tiff_gray16(&tiff, &gray16);
+
+        let budget = MemoryBudget::new(64 * 1024 * 1024);
+        for path in [&jpeg, &png, &webp, &bmp, &tiff] {
+            let first = decode_file(path, &budget)
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            assert_eq!((first.width, first.height), (640, 480), "{}", path.display());
+
+            let hash64 = dhash64(&first.gray256[..]);
+            let hash256 = dhash256(&first.gray256[..]);
+            let second = decode_file(path, &budget)
+                .unwrap_or_else(|error| panic!("second decode {}: {error}", path.display()));
+            assert_eq!(hash64, dhash64(&second.gray256[..]), "{}", path.display());
+            assert_eq!(hash256, dhash256(&second.gray256[..]), "{}", path.display());
+            assert_eq!(budget.used_bytes(), 0, "permit leaked for {}", path.display());
+        }
+    }
+
+    #[test]
+    fn truncated_and_unrecognized_images_return_errors_without_panicking() {
+        let dir = tempdir().unwrap();
+        let truncated = dir.path().join("truncated.jpg");
+        let unknown = dir.path().join("unknown.bin");
+        std::fs::write(&truncated, [0xFF, 0xD8, 0xFF, 0xE0, 0x00]).unwrap();
+        std::fs::write(&unknown, b"not an image").unwrap();
+
+        let budget = MemoryBudget::new(8 * 1024 * 1024);
+        assert!(decode_file(&truncated, &budget).is_err());
+        assert!(decode_file(&unknown, &budget).is_err());
+        assert_eq!(budget.used_bytes(), 0);
+    }
+}
