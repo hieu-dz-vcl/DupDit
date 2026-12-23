@@ -173,7 +173,6 @@ mod allocation_tests {
     }
 }
 
-
 #[cfg(test)]
 mod format_hash_acceptance_tests {
     use super::*;
