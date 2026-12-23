@@ -1,4 +1,6 @@
-use std::path::PathBuf;
+use std::fs::OpenOptions;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 /// Stable file identifier (maps to cache SQLite rowid once cached).
@@ -93,4 +95,46 @@ pub enum ScanEvent {
     GroupRemoved(GroupId),
     Skipped(SkippedFile),
     Finished(Summary),
+}
+
+/// Appends skipped-file diagnostics to an agent/user-visible text log.
+/// Existing entries are preserved; paths and reasons are kept on one line.
+pub fn append_skipped_log(path: &Path, skipped: &[SkippedFile]) -> io::Result<()> {
+    if skipped.is_empty() {
+        return Ok(());
+    }
+
+    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+    for item in skipped {
+        let file_path = item.path.to_string_lossy().replace(['\\r', '\\n', '\\t'], " ");
+        let reason = item.reason.replace(['\\r', '\\n', '\\t'], " ");
+        writeln!(file, "{file_path}\\t{reason}")?;
+    }
+    file.flush()
+}
+
+#[cfg(test)]
+mod skipped_log_tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn appends_skipped_entries_without_truncating_existing_log() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("skipped.txt");
+        std::fs::write(&path, "previous entry\\n").unwrap();
+
+        append_skipped_log(
+            &path,
+            &[SkippedFile {
+                path: PathBuf::from("ảnh lớn.jpg"),
+                reason: "exceeds 200 MiB".to_owned(),
+            }],
+        )
+        .unwrap();
+
+        let contents = std::fs::read_to_string(path).unwrap();
+        assert!(contents.starts_with("previous entry\\n"));
+        assert!(contents.contains("ảnh lớn.jpg\\texceeds 200 MiB"));
+    }
 }
