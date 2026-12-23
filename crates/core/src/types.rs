@@ -106,9 +106,18 @@ pub fn append_skipped_log(path: &Path, skipped: &[SkippedFile]) -> io::Result<()
 
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     for item in skipped {
-        let file_path = item.path.to_string_lossy().replace(['\\r', '\\n', '\\t'], " ");
-        let reason = item.reason.replace(['\\r', '\\n', '\\t'], " ");
-        writeln!(file, "{file_path}\\t{reason}")?;
+        let file_path = item
+            .path
+            .to_string_lossy()
+            .replace('\r', " ")
+            .replace('\n', " ")
+            .replace('\t', " ");
+        let reason = item
+            .reason
+            .replace('\r', " ")
+            .replace('\n', " ")
+            .replace('\t', " ");
+        writeln!(file, "{file_path}\t{reason}")?;
     }
     file.flush()
 }
@@ -122,7 +131,7 @@ mod skipped_log_tests {
     fn appends_skipped_entries_without_truncating_existing_log() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("skipped.txt");
-        std::fs::write(&path, "previous entry\\n").unwrap();
+        std::fs::write(&path, "previous entry\n").unwrap();
 
         append_skipped_log(
             &path,
@@ -134,7 +143,7 @@ mod skipped_log_tests {
         .unwrap();
 
         let contents = std::fs::read_to_string(path).unwrap();
-        assert!(contents.starts_with("previous entry\\n"));
-        assert!(contents.contains("ảnh lớn.jpg\\texceeds 200 MiB"));
+        assert!(contents.starts_with("previous entry\n"));
+        assert!(contents.contains("ảnh lớn.jpg\texceeds 200 MiB"));
     }
 }
