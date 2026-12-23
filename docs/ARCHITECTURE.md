@@ -101,6 +101,8 @@ impl Scanner { pub fn start(cfg: ScanConfig, platform: Arc<dyn Platform>) -> Res
 
 ## 5. Giải mã ra ảnh xám 256×256 (`decode`)
 
+**Giới hạn bắt buộc:** chỉ nhận file ảnh có kích thước không quá `MAX_IMAGE_FILE_BYTES` (200 MiB). `walk_roots` loại file quá giới hạn trước exact hashing; `decode_file` kiểm tra lại metadata để bảo vệ caller trực tiếp. File vượt giới hạn được ghi `SkippedFile` với lý do, sau đó append vào `skipped.txt` ở vị trí log của CLI/app. Không đặt giới hạn megapixel riêng. Không mở rộng decoder streaming/BigTIFF đặc biệt chỉ để xử lý file nhiều GB.
+
 Mục tiêu duy nhất của `decode` cho mỗi file: trả về `{ width, height, orientation, has_exif, gray256: [u8; 65536] }` mà **không giữ cả ảnh trong bộ nhớ** khi có thể tránh.
 
 - **Chọn bộ giải mã theo magic bytes**, không theo đuôi file.
