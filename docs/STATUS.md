@@ -12,6 +12,12 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #3.
 - Buffer lớn được xin ngân sách trước khi cấp phát; lỗi cấp phát được trả về thay vì panic. Chốt an toàn hiện tại là 2 GiB cho một buffer lớn.
 - Artifact Windows `dupdit-app-windows-x64` được tạo từ CI run #51280592985; hết hạn 2027-03-23.
 
+## Nhánh M2 font Windows
+
+- Nhánh `feat/windows-segoe-font`: dùng Segoe UI từ `C:\Windows\Fonts\segoeui.ttf`; nếu không đọc được thì giữ fallback mặc định của egui. Đã thêm hộp thoại chọn thư mục bằng `rfd`, kéo thả, danh sách thư mục có thể bỏ từng mục và bỏ qua đường dẫn trùng chính xác mà không canonicalize, tránh vô tình đi theo symlink/junction; có unit test cho đường dẫn trùng và trường hợp chọn nhầm file.
+- Checklist nghiệm thu thủ công Windows: `docs/WINDOWS-UI-CHECKLIST.md`.
+- Chưa xác nhận Windows CI, hộp thoại thư mục và hiển thị Telex/tên file tiếng Việt trên máy Windows thực tế. `rfd` được khai báo trong workspace; `Cargo.lock` chưa được tái tạo trong nhánh này vì môi trường GitHub connector không chạy được Cargo. Cần cập nhật lockfile trước khi merge.
+
 ## Việc tiếp theo
 
 1. Hoàn tất nghiệm thu M1c bằng benchmark RAM/thời gian trên ảnh thật, đặc biệt ảnh 172 triệu pixel.

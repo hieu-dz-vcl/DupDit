@@ -71,8 +71,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 - [x] `app`: cửa sổ egui, danh sách dòng **ảo hóa** với dữ liệu giả hàng chục nghìn nhóm, mỗi dòng nhiều cột ảnh, ô tick
 - [ ] Thử gõ tiếng Việt Telex trong một ô nhập và hiển thị tên file có dấu (ADR-002 có thể đảo ở đây)
-- [ ] Nạp font hệ thống (Segoe UI) làm dự phòng
-- [ ] Hộp thoại chọn thư mục (`rfd`) và kéo thả thư mục
+- [x] Dùng Segoe UI trên Windows; nếu không đọc được thì dùng fallback mặc định của egui
+- [x] Hộp thoại chọn thư mục (`rfd`) và kéo thả thư mục
 
 **Xong khi**: người dùng xác nhận trên Windows: cuộn mượt 50.000 dòng giả, gõ Telex và tên file có dấu hiển thị đúng. Nếu egui không đạt, ghi ADR và chuyển sang Slint hoặc Tauri **trước khi** làm M3.
 
