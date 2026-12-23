@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use dupdit_core::config::ScanConfig;
 use dupdit_core::decode::{MemoryBudget, decode_file};
 use dupdit_core::exact::find_exact_groups;
-use dupdit_core::hash::dhash64;
+use dupdit_core::hash::{dhash64, dhash256};
 use dupdit_core::matcher::count_candidate_pairs_from_hashes;
 use dupdit_core::platform::Platform;
 use dupdit_core::walk::walk_roots;
@@ -46,6 +46,7 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
 
     let budget = MemoryBudget::new(config.mem_budget_bytes);
     let mut hashes = Vec::with_capacity(walked.files.len());
+    let mut hashes256 = Vec::with_capacity(walked.files.len());
     let mut decoded_count = 0usize;
     let mut short_images = 0usize;
     let mut decode_errors = Vec::new();
@@ -66,6 +67,7 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
 
                 let hash_started = Instant::now();
                 hashes.push(dhash64(&decoded.gray256));
+                hashes256.push(dhash256(&decoded.gray256));
                 hash_elapsed += hash_started.elapsed();
                 decoded_count += 1;
             }
@@ -99,6 +101,7 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
     println!("Byte đọc ở lượt đo riêng:   {}", format_bytes(bytes_read));
     println!("Nhóm trùng tuyệt đối:       {}", exact.groups.len());
     println!("Ảnh giải mã và hash:        {decoded_count}");
+    println!("dHash256 đã tính:           {}", hashes256.len());
     println!("Ảnh dưới cạnh ngắn tối thiểu: {short_images}");
     println!("Cặp ứng viên dHash64:       {}", candidate_pair_count);
     println!("Mục bị bỏ qua/lỗi đọc:      {skipped_count}");
