@@ -6,7 +6,7 @@ use eframe::egui;
 
 const MOCK_GROUPS: usize = 50_000;
 const ROW_HEIGHT: f32 = 126.0;
-const THUMB_SIZE: egui::Vec2 = egui::vec2(112.0, 66.0);
+const THUMB_SIZE: egui::Vec2 = egui::Vec2::new(112.0, 66.0);
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -24,18 +24,10 @@ fn main() -> eframe::Result {
     )
 }
 
+#[derive(Default)]
 struct DupDitApp {
     selected: HashSet<(usize, usize)>,
     filter: String,
-}
-
-impl Default for DupDitApp {
-    fn default() -> Self {
-        Self {
-            selected: HashSet::new(),
-            filter: String::new(),
-        }
-    }
 }
 
 impl eframe::App for DupDitApp {
