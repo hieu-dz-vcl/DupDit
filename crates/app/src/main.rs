@@ -2,12 +2,12 @@
 
 mod scan_worker;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
 use eframe::egui;
-use scan_worker::{DuplicateGroup, ScanMessage, start_scan};
+use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan};
 
 const ROW_HEIGHT: f32 = 112.0;
 const CARD_WIDTH: f32 = 310.0;
@@ -61,6 +61,7 @@ struct DupDitApp {
     receiver: Option<Receiver<ScanMessage>>,
     groups: Vec<DuplicateGroup>,
     selected: HashSet<PathBuf>,
+    textures: HashMap<PathBuf, egui::TextureHandle>,
     summary: String,
 }
 impl Default for DupDitApp {
@@ -73,6 +74,7 @@ impl Default for DupDitApp {
             receiver: None,
             groups: Vec::new(),
             selected: HashSet::new(),
+            textures: HashMap::new(),
             summary: String::new(),
         }
     }
@@ -244,7 +246,27 @@ impl DupDitApp {
         }
     }
     fn group_row(&mut self, ui: &mut egui::Ui, index: usize) {
-        let group = &self.groups[index];
+        // Clone only the visible row's small metadata/preview buffers. The list
+        // itself remains virtualized, so off-screen groups allocate no textures.
+        let images = self.groups[index].images.clone();
+        let ctx = ui.ctx().clone();
+        let mut cards: Vec<(ImageRow, Option<egui::TextureId>)> = Vec::with_capacity(images.len());
+        for image in images {
+            let texture_id = image.thumbnail.as_ref().map(|pixels| {
+                self.textures
+                    .entry(image.path.clone())
+                    .or_insert_with(|| {
+                        ctx.load_texture(
+                            format!("preview:{}", image.path.display()),
+                            egui::ColorImage::from_gray([64, 64], pixels.as_ref()),
+                            egui::TextureOptions::LINEAR,
+                        )
+                    })
+                    .id()
+            });
+            cards.push((image, texture_id));
+        }
+
         ui.horizontal(|ui| {
             ui.allocate_ui_with_layout(
                 egui::vec2(ui.available_width(), ROW_HEIGHT - 6.0),
@@ -256,43 +278,42 @@ impl DupDitApp {
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                for (image_index, image) in group.images.iter().enumerate() {
+                                for (image_index, (image, texture_id)) in cards.iter().enumerate() {
                                     ui.allocate_ui_with_layout(
                                         egui::vec2(CARD_WIDTH, ROW_HEIGHT - 12.0),
-                                        egui::Layout::top_down(egui::Align::Min),
+                                        egui::Layout::left_to_right(egui::Align::Center),
                                         |ui| {
-                                            ui.horizontal(|ui| {
-                                                let mut checked =
-                                                    self.selected.contains(&image.path);
-                                                if ui.checkbox(&mut checked, "").changed() {
-                                                    if checked {
-                                                        self.selected.insert(image.path.clone());
-                                                    } else {
-                                                        self.selected.remove(&image.path);
-                                                    }
+                                            let mut checked = self.selected.contains(&image.path);
+                                            if ui.checkbox(&mut checked, "").changed() {
+                                                if checked {
+                                                    self.selected.insert(image.path.clone());
+                                                } else {
+                                                    self.selected.remove(&image.path);
                                                 }
-                                                ui.strong(if image_index == 0 {
+                                            }
+                                            if let Some(texture_id) = texture_id {
+                                                ui.image((*texture_id, egui::vec2(64.0, 64.0)));
+                                            } else {
+                                                ui.allocate_ui(egui::vec2(64.0, 64.0), |ui| {
+                                                    ui.centered_and_justified(|ui| {
+                                                        ui.weak("No preview");
+                                                    });
+                                                });
+                                            }
+                                            ui.vertical(|ui| {
+                                                ui.strong(if *image_index == 0 {
                                                     "BẢN TRÙNG 1"
                                                 } else {
                                                     "BẢN TRÙNG"
                                                 });
                                                 ui.label(format_bytes(image.size));
+                                                ui.label(
+                                                    image.path.file_name().unwrap_or_default().to_string_lossy(),
+                                                );
+                                                ui.small(
+                                                    image.path.parent().unwrap_or(&image.path).display().to_string(),
+                                                );
                                             });
-                                            ui.label(
-                                                image
-                                                    .path
-                                                    .file_name()
-                                                    .unwrap_or_default()
-                                                    .to_string_lossy(),
-                                            );
-                                            ui.small(
-                                                image
-                                                    .path
-                                                    .parent()
-                                                    .unwrap_or(&image.path)
-                                                    .display()
-                                                    .to_string(),
-                                            );
                                         },
                                     );
                                     ui.separator();
