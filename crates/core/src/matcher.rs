@@ -173,6 +173,120 @@ pub fn candidate_pairs(files: &[CachedFile], max_dist: u32) -> Vec<(usize, usize
     pairs
 }
 
+/// Counts dHash64 candidate pairs without allocating the pair list.
+///
+/// This is used by the benchmark so a dense hash bucket cannot consume memory
+/// proportional to the number of candidate pairs.
+pub fn count_candidate_pairs_from_hashes(hashes: &[u64], max_dist: u32) -> u64 {
+    if hashes.len() < 2 {
+        return 0;
+    }
+    if max_dist >= 64 {
+        let count = hashes.len() as u64;
+        return count.saturating_mul(count.saturating_sub(1)) / 2;
+    }
+
+    let mut indices_by_hash: BTreeMap<u64, usize> = BTreeMap::new();
+    let mut insertion_order = Vec::new();
+    for hash in hashes.iter().copied() {
+        match indices_by_hash.entry(hash) {
+            Entry::Vacant(entry) => {
+                insertion_order.push(hash);
+                entry.insert(1);
+            }
+            Entry::Occupied(mut entry) => *entry.get_mut() += 1,
+        }
+    }
+
+    let mut tree = BKTree::new(Hamming64);
+    tree.extend(insertion_order);
+
+    let mut count = 0u64;
+    for (hash, &bucket_size) in &indices_by_hash {
+        for (_, matched_hash) in tree.find(hash, max_dist) {
+            if matched_hash < hash {
+                continue;
+            }
+            let Some(&matched_size) = indices_by_hash.get(matched_hash) else {
+                continue;
+            };
+            let pairs = if matched_hash == hash {
+                let size = bucket_size as u64;
+                size.saturating_mul(size.saturating_sub(1)) / 2
+            } else {
+                (bucket_size as u64).saturating_mul(matched_size as u64)
+            };
+            count = count.saturating_add(pairs);
+        }
+    }
+
+    count
+}
+
+/// Generates all candidate pairs from a compact dHash64 array.
+///
+/// This variant is intended for benchmarks and callers that do not need to
+/// materialize decoded grayscale images. It uses the same recall-safe BK-tree
+/// search as `candidate_pairs`.
+pub fn candidate_pairs_from_hashes(hashes: &[u64], max_dist: u32) -> Vec<(usize, usize)> {
+    if hashes.len() < 2 {
+        return Vec::new();
+    }
+    if max_dist >= 64 {
+        return (0..hashes.len())
+            .flat_map(|left| ((left + 1)..hashes.len()).map(move |right| (left, right)))
+            .collect();
+    }
+
+    let mut indices_by_hash: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
+    let mut insertion_order = Vec::new();
+    for (index, hash) in hashes.iter().copied().enumerate() {
+        match indices_by_hash.entry(hash) {
+            Entry::Vacant(entry) => {
+                insertion_order.push(hash);
+                entry.insert(vec![index]);
+            }
+            Entry::Occupied(mut entry) => entry.get_mut().push(index),
+        }
+    }
+
+    let mut tree = BKTree::new(Hamming64);
+    tree.extend(insertion_order);
+
+    let mut pairs = Vec::new();
+    for (hash, indices) in &indices_by_hash {
+        for (_, matched_hash) in tree.find(hash, max_dist) {
+            if matched_hash < hash {
+                continue;
+            }
+            let Some(matched_indices) = indices_by_hash.get(matched_hash) else {
+                continue;
+            };
+
+            if matched_hash == hash {
+                for (left_pos, &left) in indices.iter().enumerate() {
+                    for &right in &indices[(left_pos + 1)..] {
+                        pairs.push((left, right));
+                    }
+                }
+            } else {
+                for &left in indices {
+                    for &right in matched_indices {
+                        pairs.push(if left < right {
+                            (left, right)
+                        } else {
+                            (right, left)
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    pairs.sort_unstable();
+    pairs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,6 +391,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn compact_hash_candidate_search_matches_brute_force() {
+        let hashes = [0u64, 1, 1, 0b1011, 0x8000_0000_0000_0000, u64::MAX];
+
+        for radius in [0, 1, 2, 4, 10, 63, 64] {
+            let actual = candidate_pairs_from_hashes(&hashes, radius)
+                .into_iter()
+                .collect::<std::collections::HashSet<_>>();
+            let expected = (0..hashes.len())
+                .flat_map(|left| ((left + 1)..hashes.len()).map(move |right| (left, right)))
+                .filter(|(left, right)| (hashes[*left] ^ hashes[*right]).count_ones() <= radius)
+                .collect::<std::collections::HashSet<_>>();
+            assert_eq!(actual, expected, "radius {radius}");
+        }
+    }
+
+    #[test]
+    fn compact_hash_candidate_count_matches_materialized_pairs() {
+        let hashes = [0u64, 1, 1, 0b1011, u64::MAX];
+        for radius in [0, 1, 2, 4, 10, 63, 64] {
+            assert_eq!(
+                count_candidate_pairs_from_hashes(&hashes, radius) as usize,
+                candidate_pairs_from_hashes(&hashes, radius).len(),
+                "radius {radius}"
+            );
+        }
+    }
+
+    #[test]
+    fn compact_hash_count_handles_dense_buckets_without_pair_storage() {
+        let hashes = vec![0u64; 40_000];
+        assert_eq!(count_candidate_pairs_from_hashes(&hashes, 0), 799_980_000);
     }
 
     #[test]
