@@ -1,68 +1,58 @@
 # Trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-23, session tiếp tục trên nhánh Gehihi.
+Cập nhật lần cuối: 2026-12-23, nhánh làm việc `m2-ui-foundation`.
 
 ## Đang ở đâu
 
-- **Đã xong M0 (Khởi tạo), M1a (`testkit`), M1b (`walk`, `exact`, `rank`).**
-- Đã bổ sung `hash` với dHash64 và dHash256 từ `gray256`, có unit test cho ảnh phẳng và gradient.
-- Đã sửa integration test Windows: chuẩn hóa đường dẫn kỳ vọng bằng `canonicalize` để khớp dạng long path/8.3 alias mà Windows trả về.
-- Đã sửa lỗi định dạng Rust trong `hash.rs` sau khi CI Linux dừng ở bước `cargo fmt`.
-- Bắt đầu M1c: thêm `decode::memory::MemoryBudget` (semaphore theo byte, cho phép ảnh lớn chạy độc quyền khi vượt ngân sách) và `decode::resample::AreaResizer` (nhận từng dòng xám, thu nhỏ/trải rộng theo trung bình diện tích về 256×256).
-- Hai module M1c có unit tests, nhưng **chưa được CI xác nhận**; hiện chưa có kết quả build/test cho các commit mới nhất.
-- Đang ở nhánh `Gehihi`. Các thay đổi đã được commit/push trực tiếp lên nhánh.
-- CI run gần nhất đã kiểm tra: Windows test + release build + artifact đều xanh; Linux thất bại riêng ở bước formatting, khiến Clippy/test bị bỏ qua. Các commit mới sau đó chưa trả về workflow run.
+- **Đã xong M0, M1a, M1b**: workspace, testkit, duyệt file, nhận diện trùng tuyệt đối, xếp hạng ảnh.
+- Đã có `hash`: dHash64 và dHash256 từ `gray256`, kèm unit tests.
+- M1c mới có khung `decode::memory::MemoryBudget` và `decode::resample::AreaResizer`; chưa có bộ giải mã ảnh hoàn chỉnh. Chưa được xác nhận CI cho toàn bộ M1c.
+- Người dùng đã gộp nhánh phát triển trước vào `main`. Commit nền mới: `a561913` (`merge: complete M1 testkit, walk, exact, and decode foundations`).
+- Đã tạo nhánh riêng `m2-ui-foundation` từ commit nền trên; không làm việc trực tiếp trên `main`.
+- Đã bắt đầu khung giao diện egui trong `crates/app/src/main.rs`: 50.000 dòng nhóm giả, mỗi dòng có nhiều cột ảnh giả, ô tick, cuộn ngang riêng theo dòng và thanh công cụ chỉ hiển thị các thao tác chưa bật.
+- Đây mới là prototype giao diện. Chưa kết nối dữ liệu quét thật, chọn thư mục, ảnh thumbnail thật, thao tác file, font hệ thống hoặc kiểm tra Telex trên Windows.
+- Commit prototype: `c26e0eb`; commit chỉnh nhỏ tiếp theo: `f7ba66a`.
+- CI hiện có run #26 đang chạy trên commit nền `a561913`, **không phải** commit giao diện mới. Chưa có kết quả build/test cho `f7ba66a`.
 
+## Việc tiếp theo
 
-## Việc tiếp theo (làm theo thứ tự)
-
-1. **Chạy/xác nhận CI** cho các commit mới nhất (định dạng, Clippy, test Linux; test và build Windows).
-2. **Tiếp tục M1c (`decode` + ngân sách bộ nhớ)**:
-   - Giải mã theo luồng: JPEG (thu nhỏ DCT), PNG (từng dòng), TIFF (strip/tile, 16-bit, BigTIFF), WebP, BMP; đọc EXIF Orientation và `has_exif` (gồm `DateTimeOriginal` ở Exif sub-IFD `0x8769`).
-   - Thu nhỏ trung bình theo vùng về 256×256, ghép alpha nền trắng, 16-bit → 8-bit.
-   - `hash`: dHash64 và dHash256 từ `gray256` (đã có module, cần CI xác nhận).
-   - Bộ đếm ngân sách bộ nhớ toàn cục (semaphore theo byte) — đã có khung `MemoryBudget`, chờ CI xác nhận.
-   - Bộ thu nhỏ trung bình theo vùng — đã có `AreaResizer` nhận từng dòng, chờ CI xác nhận.
-   - Đo kích thước `gray256` nén thật và thời gian giải mã trên bộ mẫu; kiểm tra khả năng build AVIF (ADR-011).
-3. Sau M1c, sang **M1d** (`cache` SQLite + `skipped.txt`), **M1e** (`matcher`, `verify`, `group`), **M1f** (`Scanner`, CLI `scan`/`bench`).
+1. Xác nhận CI run #26 của commit nền hoàn tất; kiểm tra cả Linux và Windows.
+2. Xác nhận build Windows cho commit giao diện mới bằng một lần CI chạy đúng head `f7ba66a`. Không coi prototype là đạt trước khi có kết quả.
+3. Tiếp tục M1c theo ROADMAP: decoder JPEG/PNG/TIFF/WebP/BMP, EXIF Orientation và camera EXIF, alpha nền trắng, TIFF 16-bit, kiểm thử ảnh lớn, đo bộ nhớ và thời gian; quyết định AVIF theo ADR-011.
+4. Sau khi hoàn tất M1d–M1f, quay lại hoàn thiện M2: Telex, font Segoe UI, hộp thoại chọn thư mục và kéo thả. Người dùng phải thử trên Windows trước khi kết luận egui đạt.
 
 ## Việc cần người dùng
 
-- Khi CI Windows xanh, tải artifact `dupdit-app.exe` từ GitHub Actions (job `Windows (build, test, artifact)`) và xác nhận mở ra cửa sổ trống trên Windows (không lỗi DLL, chữ tiếng Việt hiển thị ổn).
-- Xác nhận có muốn gộp/đẩy nhánh `Gehihi` vào `main` hay giữ làm nhánh chính.
-- Các câu hỏi mở chưa gấp: repo public hay private, giấy phép (ADR-015); mặc định Move/Copy ở SPEC mục 6; có cần HEIC không.
+- Khi có artifact Windows từ đúng commit giao diện, tải và thử mở cửa sổ; kiểm tra cuộn 50.000 dòng, hiển thị tên tiếng Việt và gõ Telex.
+- Các câu hỏi mở trước M6: dùng cá nhân hay phát cho người khác, giấy phép; mặc định Move/Copy; có cần HEIC không.
 
-## Cách chạy lại
+## Cách chạy và kiểm tra
 
 ```bash
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo run -p dupdit-cli -- exact <thư_mục...>
+cargo run -p dupdit-app
 ```
 
-## Môi trường cloud đã kiểm tra
+## Môi trường và giới hạn
 
-- Session 2: `rustc`/`cargo` **1.100.0 stable**, máy x86_64 **4 nhân**, 15GB RAM, ~85GB đĩa trống. `crates.io` truy cập bình thường.
-- Có sẵn `libsqlite3-dev`, `libxcb1-dev`, `libwayland-*`, `pkg-config`, `cmake`, `gcc`, `clang`.
-- `dupdit-app` biên dịch sạch với `eframe 0.38.1` (backend `glow`, `system_fonts`, `wayland`, `x11`). Lưu ý `eframe 0.38` dùng `App::ui(&mut self, ui: &mut egui::Ui, frame: &mut Frame)` thay cho `App::update`.
-- Không cài được target Windows trong môi trường cloud (`static.rust-lang.org` bị chặn ở session 1); code `cfg(windows)` được kiểm tra trên GitHub Actions `windows-latest`.
+- Workspace dùng Rust stable và eframe 0.38.1, backend glow.
+- Cloud không cài được Windows target; code Windows phải được xác nhận bằng GitHub Actions.
+- Cloud không thể mở cửa sổ GUI. Các tương tác, IME Telex và hiệu năng thực tế phải được người dùng thử trên Windows.
+- Không dùng dữ liệu thật hoặc đường dẫn riêng tư trong test/commit.
 
-## Vấn đề, rủi ro đang treo
+## Vấn đề còn treo
 
-- **Code `cfg(windows)`** (`crates/core/src/platform/windows.rs`) chưa được biên dịch thử trên máy Windows — sẽ kiểm tra ngay khi CI chạy.
-- **Dung lượng cache `gray256`**: chưa biết thực tế; cần đo ngay ở M1c (ARCHITECTURE mục 6).
-- **Case 2 trong `testkit`** (WebP 2000×1500 nhẹ hơn JPG 1200×900): chưa kiểm tra chặt rằng file WebP luôn nhẹ hơn JPG trên mọi kích thước/nội dung; cần rà soát khi kiểm thử M1e.
-- **Gõ tiếng Việt trong egui trên Windows** chưa kiểm chứng; có thể buộc đổi thư viện giao diện (ADR-002). Thử sớm ở M2.
-- **AVIF** có thể khó build trên Windows (ADR-011).
-- **Gom nhóm gia tăng và `group_batch`** cần kiểm chứng và quyết định bước "settle" ở M1e (ARCHITECTURE mục 7).
-- **Ngưỡng so khớp** (10, 4×, 8.5) cần dữ liệu thật ở M7.
+- M1c chưa có decoder thực tế; `MemoryBudget` và `AreaResizer` mới là primitives.
+- Dung lượng ảnh xám 256×256 nén và thời gian decode chưa đo.
+- AVIF cần kiểm tra khả năng build Windows.
+- Telex/IME và font tiếng Việt trên Windows chưa kiểm chứng.
+- M2 prototype chưa được CI build trên commit mới nhất; các nút thao tác file đang disabled có chủ đích.
 
 ## Nhật ký session
 
 | Session | Ngày | Việc đã làm |
 |---|---|---|
-| 1 | 2026-12-22/23 | Tạo repo, kiểm tra truy cập/push. Đọc `DupScanner_SPEC.html`. Viết toàn bộ tài liệu định hướng (CLAUDE.md, SPEC, ARCHITECTURE, ROADMAP, DECISIONS, STATUS). Kiểm tra môi trường Rust trên cloud. |
-| 2 | 2026-12-23 | Dựng workspace, testkit, walk/exact/rank (M0, M1a, M1b). Linux fmt/clippy/test xanh; CI Windows phát hiện sai khác chuẩn hóa đường dẫn trong integration test. |
-| 3 | 2026-12-23 | Sửa test path cho Windows; thêm module dHash64/dHash256 và unit test. CI xác nhận Windows test/build thành công; Linux gặp lỗi rustfmt. |
-| 4 | 2026-12-23 | Sửa rustfmt; bắt đầu M1c với bộ quản lý ngân sách bộ nhớ và bộ thu nhỏ ảnh theo luồng. Chờ CI xác nhận các commit mới. |
+| 1–4 | 2026-12-22/23 | Tạo repo, tài liệu, workspace, testkit, walk/exact/rank, hash và primitives đầu tiên của M1c. |
+| 5 | 2026-12-23 | Người dùng gộp nhánh trước vào main; tạo `m2-ui-foundation`; thêm prototype danh sách nhóm ảo hóa 50.000 dòng. CI của commit nền đang chạy; prototype chưa được CI xác nhận. |
