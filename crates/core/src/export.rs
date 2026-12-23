@@ -31,12 +31,7 @@ pub fn write_groups_csv<W: Write>(
                 MatchKind::Near => "near",
             };
 
-            write!(
-                writer,
-                "{},{},",
-                group.id.0,
-                rank + 1
-            )?;
+            write!(writer, "{}, {},", group.id.0, rank + 1)?;
             write_csv_field(&mut writer, &info.path.to_string_lossy())?;
             writeln!(
                 writer,
@@ -54,18 +49,23 @@ pub fn write_groups_csv<W: Write>(
 }
 
 fn write_csv_field<W: Write>(writer: &mut W, value: &str) -> io::Result<()> {
-    if value.contains([',', '"', '\n', '\r']) {
-        writer.write_all(b"\"")?;
-        for part in value.split('"') {
-            if part.as_ptr() != value.as_ptr() {
-                writer.write_all(b"\"\"")?;
-            }
-            writer.write_all(part.as_bytes())?;
-        }
-        writer.write_all(b"\"")
-    } else {
-        writer.write_all(value.as_bytes())
+    let needs_quotes = value
+        .chars()
+        .any(|ch| matches!(ch, ',' | '"' | '\n' | '\r'));
+    if !needs_quotes {
+        return writer.write_all(value.as_bytes());
     }
+
+    writer.write_all(b"\"")?;
+    for ch in value.chars() {
+        if ch == '"' {
+            writer.write_all(b"\"\"")?;
+        } else {
+            let mut encoded = [0u8; 4];
+            writer.write_all(ch.encode_utf8(&mut encoded).as_bytes())?;
+        }
+    }
+    writer.write_all(b"\"")
 }
 
 #[cfg(test)]
@@ -121,8 +121,8 @@ mod tests {
         let csv = String::from_utf8(csv).unwrap();
 
         assert!(csv.starts_with(HEADER));
-        assert!(csv.contains("7,1,\"ảnh, \"\"gốc\"\".png\",2000,1500,12345,true,reference"));
-        assert!(csv.contains("7,2,\"bản sao\nảnh.jpg\",1000,750,6789,false,near"));
+        assert!(csv.contains("7, 1,\"ảnh, \"\"gốc\"\".png\",2000,1500,12345,true,reference"));
+        assert!(csv.contains("7, 2,\"bản sao\nảnh.jpg\",1000,750,6789,false,near"));
     }
 
     #[test]
