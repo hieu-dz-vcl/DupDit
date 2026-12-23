@@ -23,10 +23,11 @@ pub struct GroupStore {
 impl GroupStore {
     /// Creates an empty store using the scan's matching and ranking settings.
     pub fn new(config: ScanConfig) -> Self {
+        let max_dist = config.max_dist;
         Self {
             config,
             files: BTreeMap::new(),
-            groups: Vec::new(),\n            candidate_index: MutableCandidateIndex::new(config.max_dist),\n            exact_counts: BTreeMap::new(),
+            groups: Vec::new(),\n            candidate_index: MutableCandidateIndex::new(max_dist),\n            exact_counts: BTreeMap::new(),
         }
     }
 
