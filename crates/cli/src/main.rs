@@ -1,4 +1,5 @@
 mod bench;
+mod scan;
 
 use std::env;
 use std::path::PathBuf;
@@ -19,6 +20,9 @@ fn main() -> ExitCode {
     }
 
     let command = args[0].as_str();
+    if command == "scan" {
+        return scan::run(&args[1..]);
+    }
     let roots = match parse_roots(&args[1..]) {
         Ok(roots) => roots,
         Err(message) => {
@@ -159,6 +163,7 @@ fn print_help() {
     println!("Cách dùng:");
     println!("  dupdit exact <thư_mục...>   Tìm file giống hệt từng byte");
     println!("  dupdit bench <thư_mục...>   Đo thời gian đọc, decode, hash và tìm ứng viên");
+    println!("  dupdit scan <thư_mục...> [--csv <file.csv>]  Tìm ảnh trùng và xuất CSV");
     println!("  dupdit --help               Hiện hướng dẫn");
     println!();
     println!("Có thể truyền nhiều thư mục; ảnh được so sánh chéo giữa các thư mục.");
