@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use eframe::egui;
 
@@ -14,6 +15,7 @@ fn main() -> eframe::Result {
             .with_title("DupDit")
             .with_inner_size([1180.0, 760.0])
             .with_min_inner_size([760.0, 480.0]),
+        system_font_fallback: true,
         ..Default::default()
     };
 
@@ -24,19 +26,65 @@ fn main() -> eframe::Result {
     )
 }
 
-#[derive(Default)]
 struct DupDitApp {
     selected: HashSet<(usize, usize)>,
+    folders: Vec<PathBuf>,
+    folder_input: String,
+    folder_status: String,
+    telex_input: String,
+}
+
+impl Default for DupDitApp {
+    fn default() -> Self {
+        Self {
+            selected: HashSet::default(),
+            folders: Vec::new(),
+            folder_input: String::new(),
+            folder_status: String::from("Kéo thả thư mục vào cửa sổ hoặc nhập đường dẫn."),
+            telex_input: String::from("Gõ thử Telex: tieengs Vieetj"),
+        }
+    }
 }
 
 impl eframe::App for DupDitApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let dropped_paths = ui.ctx().input(|input| {
+            input
+                .raw
+                .dropped_files
+                .iter()
+                .map(|file| file.path().to_path_buf())
+                .collect::<Vec<_>>()
+        });
+        for path in dropped_paths {
+            self.add_folder(path);
+        }
+
+        let dragging_files = ui.ctx().input(|input| !input.raw.hovered_files.is_empty());
+
         ui.horizontal_wrapped(|ui| {
             ui.heading("DupDit");
             ui.separator();
-            ui.label("Thư mục: chưa chọn");
-            ui.add_enabled(false, egui::Button::new("Chọn thư mục"));
+            ui.label(format!("Thư mục đã thêm: {}", self.folders.len()));
+            ui.label(&self.folder_status);
         });
+
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Thư mục");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.folder_input)
+                    .desired_width(360.0)
+                    .hint_text(r"C:\Ảnh cần quét"),
+            );
+            if ui.button("Thêm thư mục").clicked() {
+                self.add_folder(PathBuf::from(&self.folder_input));
+            }
+        });
+
+        if let Some(folder) = self.folders.last() {
+            ui.small(format!("Đường dẫn: {}", folder.display()));
+        }
+
         ui.horizontal_wrapped(|ui| {
             ui.add_enabled(false, egui::Button::new("Delete selected"));
             ui.add_enabled(false, egui::Button::new("Move selected"));
@@ -44,16 +92,22 @@ impl eframe::App for DupDitApp {
             ui.separator();
             ui.add_enabled(false, egui::Button::new("Chọn tất cả trừ cột trái"));
             ui.separator();
-            ui.label(format!(
-                "Bản xem thử: {MOCK_GROUPS} nhóm · {} ảnh đã tick",
-                self.selected.len()
-            ));
+            ui.label(format!("{} ảnh đã tick", self.selected.len()));
+        });
+
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Thử gõ tiếng Việt (Telex):");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.telex_input)
+                    .desired_width(360.0)
+                    .hint_text("Gõ tiếng Việt có dấu"),
+            );
+            ui.separator();
+            ui.label(format!("Bản xem thử: {MOCK_GROUPS} nhóm"));
         });
 
         ui.separator();
-        ui.label(
-            "Dữ liệu minh họa để kiểm tra cuộn danh sách lớn. Các nút xử lý file chưa được bật.",
-        );
+        ui.label("Kéo thả thư mục vào cửa sổ hoặc nhập đường dẫn phía trên. Chưa bắt đầu quét.");
         ui.separator();
 
         egui::ScrollArea::vertical()
@@ -64,10 +118,41 @@ impl eframe::App for DupDitApp {
                     self.group_row(ui, group_index);
                 }
             });
+
+        if dragging_files {
+            let rect = ui.max_rect();
+            ui.painter().rect_filled(
+                rect,
+                0.0,
+                egui::Color32::from_rgba_unmultiplied(30, 120, 210, 36),
+            );
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "Thả thư mục để thêm",
+                egui::FontId::proportional(24.0),
+                ui.visuals().text_color(),
+            );
+        }
     }
 }
 
 impl DupDitApp {
+    fn add_folder(&mut self, path: PathBuf) {
+        if !path.is_dir() {
+            self.folder_status = format!(
+                "Không phải thư mục hoặc không truy cập được: {}",
+                path.display()
+            );
+            return;
+        }
+
+        if !self.folders.contains(&path) {
+            self.folders.push(path);
+        }
+        self.folder_status = String::from("Thư mục đã thêm; chưa bắt đầu quét.");
+    }
+
     fn group_row(&mut self, ui: &mut egui::Ui, group_index: usize) {
         let image_count = 2 + group_index % 4;
 
@@ -119,8 +204,8 @@ impl DupDitApp {
                         ui.label(format!("{} KB", 820 / (image_index + 1)));
                     }
                 });
-                ui.label(format!("Anh_mau_{group_index:05}_{image_index}.jpg"));
-                ui.small(format!("E:\\AnhMau\\Nhom_{group_index:05}"));
+                ui.label(format!("Ảnh_có_dấu_{group_index:05}_{image_index}.jpg"));
+                ui.small(format!("E:\\Ảnh mẫu\\Nhóm_{group_index:05}"));
             },
         );
     }
