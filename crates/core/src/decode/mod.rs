@@ -172,3 +172,150 @@ mod allocation_tests {
         ));
     }
 }
+
+#[cfg(test)]
+mod format_hash_acceptance_tests {
+    use super::*;
+    use crate::hash::{dhash64, dhash256};
+    use dupdit_testkit::synth::{
+        generate_gray16, generate_photo, save_bmp, save_jpeg, save_png, save_tiff_gray16, save_webp,
+    };
+    use tempfile::tempdir;
+
+    #[test]
+    fn supported_raster_formats_decode_and_hash_deterministically() {
+        let dir = tempdir().unwrap();
+        let photo = generate_photo(640, 480, 0xD0_01);
+        let gray16 = generate_gray16(640, 480, 0xD0_02);
+
+        let jpeg = dir.path().join("sample.jpg");
+        let png = dir.path().join("sample.png");
+        let webp = dir.path().join("sample.webp");
+        let bmp = dir.path().join("sample.bmp");
+        let tiff = dir.path().join("sample.tif");
+        save_jpeg(&jpeg, &photo, 92);
+        save_png(&png, &photo);
+        save_webp(&webp, &photo);
+        save_bmp(&bmp, &photo);
+        save_tiff_gray16(&tiff, &gray16);
+
+        let budget = MemoryBudget::new(64 * 1024 * 1024);
+        for path in [&jpeg, &png, &webp, &bmp, &tiff] {
+            let first = decode_file(path, &budget)
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            assert_eq!(
+                (first.width, first.height),
+                (640, 480),
+                "{}",
+                path.display()
+            );
+
+            let hash64 = dhash64(&first.gray256);
+            let hash256 = dhash256(&first.gray256);
+            let second = decode_file(path, &budget)
+                .unwrap_or_else(|error| panic!("second decode {}: {error}", path.display()));
+            assert_eq!(hash64, dhash64(&second.gray256), "{}", path.display());
+            assert_eq!(hash256, dhash256(&second.gray256), "{}", path.display());
+            assert_eq!(
+                budget.used_bytes(),
+                0,
+                "permit leaked for {}",
+                path.display()
+            );
+        }
+    }
+
+    #[test]
+    fn truncated_and_unrecognized_images_return_errors_without_panicking() {
+        let dir = tempdir().unwrap();
+        let truncated = dir.path().join("truncated.jpg");
+        let unknown = dir.path().join("unknown.bin");
+        std::fs::write(&truncated, [0xFF, 0xD8, 0xFF, 0xE0, 0x00]).unwrap();
+        std::fs::write(&unknown, b"not an image").unwrap();
+
+        let budget = MemoryBudget::new(8 * 1024 * 1024);
+        assert!(decode_file(&truncated, &budget).is_err());
+        assert!(decode_file(&unknown, &budget).is_err());
+        assert_eq!(budget.used_bytes(), 0);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "139 MP timing and RSS benchmark"]
+    fn m1c_sparse_png_139mp_benchmark() {
+        const BENCH_PATH_ENV: &str = "DUPDIT_M1C_BENCH_PATH";
+        const BENCH_GENERATION_MS_ENV: &str = "DUPDIT_M1C_BENCH_GENERATION_MS";
+
+        use std::time::Instant;
+
+        use dupdit_testkit::synth::save_huge_sparse_png;
+
+        fn peak_rss_kib() -> Option<u64> {
+            let status = std::fs::read_to_string("/proc/self/status").ok()?;
+            status.lines().find_map(|line| {
+                let value = line.strip_prefix("VmHWM:")?.split_whitespace().next()?;
+                value.parse().ok()
+            })
+        }
+
+        if let Some(path) = std::env::var_os(BENCH_PATH_ENV) {
+            let path = std::path::PathBuf::from(path);
+            let generation_ms = std::env::var(BENCH_GENERATION_MS_ENV)
+                .unwrap()
+                .parse::<u128>()
+                .unwrap();
+            let budget = MemoryBudget::new(256 * 1024 * 1024);
+            let decode_started = Instant::now();
+            let decoded = decode_file(&path, &budget).unwrap();
+            let decode_time = decode_started.elapsed();
+            let hash_started = Instant::now();
+            let hash64 = dhash64(&decoded.gray256);
+            let hash256 = dhash256(&decoded.gray256);
+            let hash_time = hash_started.elapsed();
+
+            assert_eq!((decoded.width, decoded.height), (11_800, 11_800));
+            assert_eq!(budget.used_bytes(), 0);
+            eprintln!(
+                "M1C_BENCH width=11800 height=11800 pixels=139240000 generation_ms={generation_ms} decode_ms={} hash_ms={} peak_rss_kib={:?} budget_limit_bytes={} dhash64={hash64:016x} dhash256={}",
+                decode_time.as_millis(),
+                hash_time.as_millis(),
+                peak_rss_kib(),
+                budget.limit_bytes(),
+                hash256
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect::<String>(),
+            );
+            return;
+        }
+
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("synthetic-139mp.png");
+        let started = Instant::now();
+        save_huge_sparse_png(&path, 11_800, 11_800).unwrap();
+        let generation = started.elapsed();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "decode::format_hash_acceptance_tests::m1c_sparse_png_139mp_benchmark",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(BENCH_PATH_ENV, &path)
+            .env(BENCH_GENERATION_MS_ENV, generation.as_millis().to_string())
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let output_text = format!("{stdout}{stderr}");
+        assert!(
+            output.status.success(),
+            "benchmark subprocess failed:\n{output_text}"
+        );
+        assert!(
+            output_text.contains("M1C_BENCH"),
+            "benchmark result missing:\n{output_text}"
+        );
+        eprintln!("{output_text}");
+    }
+}

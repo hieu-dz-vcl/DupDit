@@ -35,6 +35,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] WebP/BMP giải mã qua `image`; EXIF Orientation, `has_exif`, alpha nền trắng, 16-bit → 8-bit, area average về 256×256.
 - [ ] TIFF planar-separated; AVIF (ADR-011); JPEG grayscale 16-bit/lossless.
 - [x] `hash`: dHash64 và dHash256 từ `gray256`
+- [x] Test hồi quy decode/hash cho JPEG, PNG, TIFF Gray16, WebP, BMP; test file lỗi và kiểm tra MemoryBudget được nhả
 - [x] Ngân sách bộ nhớ dùng chung (semaphore theo byte), RAII và cấp phát bộ đệm có báo lỗi
 - [ ] Đo đỉnh RAM thật cho JPEG progressive, PNG Adam7, TIFF một strip lớn và WebP/BMP; rà lại chốt 2 GiB
 - [ ] **Đo** kích thước `gray256` nén thật và thời gian giải mã trên bộ mẫu; ghi vào STATUS/DECISIONS
@@ -50,11 +51,13 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 **Xong khi**: chạy lần hai trên thư mục không đổi không giải mã lại file nào (đếm được); đổi một file thì chỉ file đó được xử lý lại.
 
 ### M1e. So khớp và gom nhóm
-- [ ] `matcher`: chỉ mục dHash64, tìm ứng viên vét cạn popcount
-- [ ] `verify` 3 bước, hàm thuần, test từng bước riêng (tỉ lệ, dHash256, khối 64×64)
-- [ ] `group_batch` (bản chuẩn đối chiếu) rồi `GroupStore` gia tăng (đổi ảnh chuẩn, tách thành viên)
+- [x] `matcher`: chỉ mục dHash64 recall-safe (BK-tree), test không bỏ sót so với vét cạn popcount
+- [x] `verify`: hàm thuần kiểm tra ba điều kiện (tỉ lệ, dHash256, khối 64×64)
+- [ ] Test riêng từng cổng verify (tỉ lệ, dHash256, khối 64×64)
+- [x] `group_batch`: gom theo ảnh tham chiếu, không ghép bắc cầu
+- [ ] `GroupStore` gia tăng (đổi ảnh chuẩn, tách thành viên)
 - [ ] Test thuộc tính: các bất biến 2 đến 5 của kiến trúc mục 9; gia tăng == batch trên dữ liệu ngẫu nhiên; quyết định có cần bước "settle" hay không (ADR mới)
-- [ ] Cờ `SamePixels` cho nhóm khác định dạng (xác nhận pixel bằng nhau)
+- [x] Cờ `SamePixels` cho nhóm khác định dạng (xác nhận pixel bằng nhau)
 
 **Xong khi**: toàn bộ bảng nghiệm thu SPEC mục 8 đạt trên bộ mẫu; chuỗi A, B, C không ghép bắc cầu; hai bản vẽ chung khung tên không cùng nhóm.
 
@@ -71,8 +74,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 - [x] `app`: cửa sổ egui, danh sách dòng **ảo hóa** với dữ liệu giả hàng chục nghìn nhóm, mỗi dòng nhiều cột ảnh, ô tick
 - [ ] Thử gõ tiếng Việt Telex trong một ô nhập và hiển thị tên file có dấu (ADR-002 có thể đảo ở đây)
-- [ ] Nạp font hệ thống (Segoe UI) làm dự phòng
-- [ ] Hộp thoại chọn thư mục (`rfd`) và kéo thả thư mục
+- [x] Dùng Segoe UI trên Windows; nếu không đọc được thì dùng fallback mặc định của egui
+- [x] Hộp thoại chọn thư mục (`rfd`) và kéo thả thư mục
 
 **Xong khi**: người dùng xác nhận trên Windows: cuộn mượt 50.000 dòng giả, gõ Telex và tên file có dấu hiển thị đúng. Nếu egui không đạt, ghi ADR và chuyển sang Slint hoặc Tauri **trước khi** làm M3.
 
