@@ -31,8 +31,9 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 ### M1c. Giải mã theo luồng và hash
 - [x] JPEG (thu nhỏ DCT 1/2, 1/4, 1/8), giữ kích thước gốc và EXIF Orientation
-- [ ] PNG (theo dòng), TIFF (strip/tile, 16-bit, BigTIFF), WebP, BMP; EXIF Orientation, `has_exif`
-- [ ] Thu nhỏ trung bình theo vùng về 256×256, chuyển xám, ghép nền trắng, 16-bit → 8-bit
+- [x] PNG đọc theo dòng; Adam7 có full-frame fallback. TIFF strips/tile, TIFF 16-bit; strip chuyển từng hàng xám, tile giữ một tile-row buffer.
+- [x] WebP/BMP giải mã qua `image`; EXIF Orientation, `has_exif`, alpha nền trắng, 16-bit → 8-bit, area average về 256×256.
+- [ ] TIFF planar-separated; AVIF (ADR-011); JPEG grayscale 16-bit/lossless.
 - [x] `hash`: dHash64 và dHash256 từ `gray256`
 - [x] Ngân sách bộ nhớ dùng chung (semaphore theo byte), RAII và cấp phát bộ đệm có báo lỗi
 - [ ] Đo đỉnh RAM thật cho JPEG progressive, PNG Adam7, TIFF một strip lớn và WebP/BMP; rà lại chốt 2 GiB
