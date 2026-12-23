@@ -9,6 +9,7 @@ use std::thread;
 use std::time::Instant;
 
 use dupdit_core::config::ScanConfig;
+use dupdit_core::decode::{MemoryBudget, decode_file};
 use dupdit_core::exact::find_exact_groups;
 use dupdit_core::platform::default_platform;
 use dupdit_core::validation::validate_config;
@@ -18,6 +19,8 @@ use dupdit_core::walk::walk_roots;
 pub struct ImageRow {
     pub path: PathBuf,
     pub size: u64,
+    /// Bounded 64×64 grayscale preview; absent when decoding fails or the cap is reached.
+    pub thumbnail: Option<Box<[u8; 64 * 64]>>,
 }
 
 #[derive(Debug, Clone)]
@@ -83,7 +86,7 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
     let exact = find_exact_groups(&walked.files);
     skipped.extend(exact.skipped);
 
-    let groups: Vec<DuplicateGroup> = exact
+    let mut groups: Vec<DuplicateGroup> = exact
         .groups
         .iter()
         .map(|group| DuplicateGroup {
@@ -93,10 +96,31 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
                 .map(|member| ImageRow {
                     path: member.path.clone(),
                     size: member.size,
+                    thumbnail: None,
                 })
                 .collect(),
         })
         .collect();
+
+    // Decode only confirmed duplicate members, not the entire library. Retained
+    // previews are capped to keep UI memory bounded even for pathological sets.
+    const MAX_PREVIEWS: usize = 4_096;
+    let budget = MemoryBudget::new(128 * 1024 * 1024);
+    let mut previews = 0usize;
+    for group in &mut groups {
+        for image in &mut group.images {
+            if previews >= MAX_PREVIEWS {
+                break;
+            }
+            if let Ok(decoded) = decode_file(&image.path, &budget) {
+                image.thumbnail = Some(Box::new(downsample_gray64(&decoded.gray256)));
+                previews += 1;
+            }
+        }
+        if previews >= MAX_PREVIEWS {
+            break;
+        }
+    }
 
     let duplicate_files: usize = groups.iter().map(|group| group.images.len()).sum();
     let reclaimable_bytes: u64 = groups
@@ -122,6 +146,17 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
         skipped: skipped.len(),
         elapsed_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
     });
+}
+
+/// Reduces the normalized 256×256 grayscale buffer to a 64×64 nearest-neighbor preview.
+fn downsample_gray64(source: &[u8; 256 * 256]) -> [u8; 64 * 64] {
+    let mut output = [0u8; 64 * 64];
+    for y in 0..64 {
+        for x in 0..64 {
+            output[y * 64 + x] = source[(y * 4) * 256 + (x * 4)];
+        }
+    }
+    output
 }
 
 #[cfg(test)]
@@ -176,6 +211,18 @@ mod tests {
         assert_eq!(summary, (3, 1, 2));
 
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn thumbnail_downsampling_keeps_expected_corner_samples() {
+        let mut source = [0u8; 256 * 256];
+        source[0] = 10;
+        source[4 * 256 + 4] = 20;
+        source[252 * 256 + 252] = 30;
+        let thumb = downsample_gray64(&source);
+        assert_eq!(thumb[0], 10);
+        assert_eq!(thumb[65], 20);
+        assert_eq!(thumb[63 * 64 + 63], 30);
     }
 
     #[test]
