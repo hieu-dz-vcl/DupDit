@@ -178,8 +178,7 @@ mod format_hash_acceptance_tests {
     use super::*;
     use crate::hash::{dhash64, dhash256};
     use dupdit_testkit::synth::{
-        generate_gray16, generate_photo, save_bmp, save_jpeg, save_png, save_tiff_gray16,
-        save_webp,
+        generate_gray16, generate_photo, save_bmp, save_jpeg, save_png, save_tiff_gray16, save_webp,
     };
     use tempfile::tempdir;
 
@@ -204,7 +203,12 @@ mod format_hash_acceptance_tests {
         for path in [&jpeg, &png, &webp, &bmp, &tiff] {
             let first = decode_file(path, &budget)
                 .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-            assert_eq!((first.width, first.height), (640, 480), "{}", path.display());
+            assert_eq!(
+                (first.width, first.height),
+                (640, 480),
+                "{}",
+                path.display()
+            );
 
             let hash64 = dhash64(&*first.gray256);
             let hash256 = dhash256(&*first.gray256);
@@ -212,7 +216,12 @@ mod format_hash_acceptance_tests {
                 .unwrap_or_else(|error| panic!("second decode {}: {error}", path.display()));
             assert_eq!(hash64, dhash64(&*second.gray256), "{}", path.display());
             assert_eq!(hash256, dhash256(&*second.gray256), "{}", path.display());
-            assert_eq!(budget.used_bytes(), 0, "permit leaked for {}", path.display());
+            assert_eq!(
+                budget.used_bytes(),
+                0,
+                "permit leaked for {}",
+                path.display()
+            );
         }
     }
 
@@ -269,7 +278,10 @@ mod format_hash_acceptance_tests {
             hash_time.as_millis(),
             peak_rss_kib(),
             budget.limit_bytes(),
-            hash256.iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
+            hash256
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>(),
         );
     }
 }
