@@ -395,14 +395,7 @@ mod tests {
 
     #[test]
     fn compact_hash_candidate_search_matches_brute_force() {
-        let hashes = [
-            0u64,
-            1,
-            1,
-            0b1011,
-            0x8000_0000_0000_0000,
-            u64::MAX,
-        ];
+        let hashes = [0u64, 1, 1, 0b1011, 0x8000_0000_0000_0000, u64::MAX];
 
         for radius in [0, 1, 2, 4, 10, 63, 64] {
             let actual = candidate_pairs_from_hashes(&hashes, radius)
