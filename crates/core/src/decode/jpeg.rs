@@ -155,5 +155,6 @@ mod tests {
         assert_eq!(scaled(320, 240), (320, 240));
         assert_eq!(scaled(1200, 800), (600, 400));
         assert_eq!(scaled(2048, 1536), (512, 384));
+        assert_eq!(scaled(2048, 2048), (256, 256));
     }
 }
