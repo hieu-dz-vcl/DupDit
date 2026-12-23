@@ -5,6 +5,7 @@
 
 pub mod config;
 pub mod exact;
+pub mod hash;
 pub mod platform;
 pub mod rank;
 pub mod types;
