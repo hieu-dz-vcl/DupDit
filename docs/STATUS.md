@@ -1,8 +1,10 @@
 # Trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
+Cập nhật lần cuối: 2026-12-23, đang triển khai giới hạn ảnh 200 MiB trên nhánh `fix/image-size-limit-200mib`.
 
 ## Đang ở đâu
+
+- Quyết định mới: file ảnh tối đa 200 MiB. Nhánh `fix/image-size-limit-200mib` đang triển khai lọc ở bước duyệt, guard tại decoder, log `skipped.txt` và test biên; chưa merge.
 
 - **Đã có trên main: M0, M1a, M1b, cache M1d và prototype M2**: workspace, testkit, duyệt file, nhận diện trùng tuyệt đối, xếp hạng ảnh; prototype egui ảo hóa 50.000 dòng đã gộp qua PR #2.
 - **PR #3 đã squash-merge vào main** tại commit `7f3862a966780c3140047349706c57c95ec9fd4a`.
@@ -46,10 +48,11 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
 
 ## Việc tiếp theo
 
-1. Hoàn tất nghiệm thu M1c bằng benchmark RAM/thời gian trên ảnh 172 MP và bộ mẫu JPEG progressive/CMYK/YCCK.
-2. Hoàn tất M1e: property tests, kiểm tra `GroupStore` gia tăng so với batch, rồi nghiệm thu trên toàn bộ bảng SPEC.
-3. Rà các đường còn cần buffer lớn: PNG Adam7, TIFF một strip lớn, WebP/BMP; đánh giá chốt an toàn 2 GiB.
-4. Tiếp tục M1f: Scanner pipeline, `dupdit scan`, CSV và benchmark đủ giai đoạn.
+1. Hoàn tất nhánh `fix/image-size-limit-200mib`: CI xanh, xác nhận file >200 MiB không bị exact-hash/decode và được append vào `skipped.txt`; sau đó mở PR để merge.
+2. Rà lại backlog M1c theo giới hạn 200 MiB; bỏ yêu cầu nghiệm thu ảnh 172 MP nếu file mẫu vượt giới hạn, chỉ giữ benchmark trong phạm vi dung lượng được hỗ trợ.
+3. Hoàn tất M1e: property tests, kiểm tra `GroupStore` gia tăng so với batch, rồi nghiệm thu trên toàn bộ bảng SPEC.
+4. Rà các đường còn cần buffer lớn: PNG Adam7, TIFF một strip lớn, WebP/BMP; đánh giá chốt an toàn 2 GiB trong phạm vi file ≤200 MiB.
+5. Tiếp tục M1f: Scanner pipeline, `dupdit scan`, CSV và benchmark đủ giai đoạn.
 5. Giữ backlog rõ ràng: TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless chưa hỗ trợ.
 
 ## Việc cần người dùng
