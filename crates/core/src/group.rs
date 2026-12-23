@@ -301,4 +301,112 @@ mod tests {
         assert_eq!(groups[0].members[0].file, FileId(1));
         assert_eq!(groups[0].members[1].file, FileId(2));
     }
+
+    #[test]
+    fn generated_groupings_preserve_invariants_and_ignore_input_order() {
+        let mut state = 0x7a31_9d2b_5c84_e601u64;
+        let mut cfg = ScanConfig::new(vec![]);
+        cfg.max_dist = 4;
+        cfg.dist256_mult = 4;
+        cfg.block_max = 8.5;
+
+        for case in 0..8u64 {
+            let mut files = Vec::new();
+            let cluster_hashes = (0..4).map(|_| next_random(&mut state)).collect::<Vec<_>>();
+            for cluster in 0..4u64 {
+                for variant in 0..4u64 {
+                    let id = case * 100 + cluster * 10 + variant + 1;
+                    let mut candidate = file(
+                        id,
+                        2000 + cluster as u32 * 100,
+                        1500,
+                        (64 + cluster * 32) as u8,
+                    );
+                    candidate.dhash64 =
+                        cluster_hashes[cluster as usize] ^ random_mask(&mut state, 2, 64);
+                    candidate.dhash256 = random_hash256(&mut state, 2);
+                    candidate.info.size = 50_000 + next_random(&mut state) % 500_000;
+                    candidate.info.has_exif = next_random(&mut state) & 1 == 1;
+                    candidate.info.mtime =
+                        UNIX_EPOCH + Duration::from_secs(next_random(&mut state) % 10_000);
+                    files.push(candidate);
+                }
+            }
+
+            let expected = build_groups(&files, &cfg);
+            assert_eq!(expected.len(), 4, "case {case}");
+            assert!(expected.iter().all(|group| group.members.len() == 4));
+            assert_group_invariants(&files, &expected, &cfg);
+
+            for rotation in [1, 5, 9] {
+                let mut permuted = files.clone();
+                let offset = rotation % permuted.len();
+                permuted.rotate_left(offset);
+                assert_eq!(
+                    build_groups(&permuted, &cfg),
+                    expected,
+                    "case {case} changed after rotation by {offset}"
+                );
+            }
+            let mut reversed = files.clone();
+            reversed.reverse();
+            assert_eq!(build_groups(&reversed, &cfg), expected, "case {case}");
+        }
+    }
+
+    fn assert_group_invariants(files: &[CachedFile], groups: &[Group], cfg: &ScanConfig) {
+        let by_id = files
+            .iter()
+            .map(|file| (file.info.id, file))
+            .collect::<std::collections::HashMap<_, _>>();
+        let mut grouped = HashSet::new();
+
+        for group in groups {
+            assert!(group.members.len() >= 2);
+            let reference = by_id[&group.members[0].file];
+            assert!(grouped.insert(reference.info.id));
+
+            for member in group.members.iter().skip(1) {
+                let candidate = by_id[&member.file];
+                assert!(
+                    grouped.insert(candidate.info.id),
+                    "file appears in two groups"
+                );
+                assert!(
+                    cmp_quality_with(&reference.info, &candidate.info, cfg.mtime_tie_break).is_lt(),
+                    "group reference is not the highest-quality member"
+                );
+                assert!(
+                    verify_near(reference, candidate, cfg),
+                    "member {:?} does not match reference {:?}",
+                    member.file,
+                    group.members[0].file
+                );
+            }
+        }
+    }
+
+    fn next_random(state: &mut u64) -> u64 {
+        *state ^= *state << 7;
+        *state ^= *state >> 9;
+        *state ^= *state << 8;
+        *state
+    }
+
+    fn random_mask(state: &mut u64, bits: u32, width: u32) -> u64 {
+        let mut mask = 0u64;
+        for _ in 0..bits {
+            mask |= 1u64 << (next_random(state) as u32 % width);
+        }
+        mask
+    }
+
+    fn random_hash256(state: &mut u64, bits: u32) -> [u8; 32] {
+        let mut hash = [0u8; 32];
+        for _ in 0..bits {
+            let bit = next_random(state) as usize % 256;
+            hash[bit / 8] ^= 1 << (bit % 8);
+        }
+        hash
+    }
 }

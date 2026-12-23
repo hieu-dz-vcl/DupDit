@@ -1,10 +1,11 @@
 # Trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
+Cập nhật lần cuối: 2026-12-23, sau PR #14 và bổ sung test M1e trên nhánh riêng.
 
 ## Đang ở đâu
 
 - **Đã có trên main: M0, M1a, M1b, cache M1d và prototype M2**: workspace, testkit, duyệt file, nhận diện trùng tuyệt đối, xếp hạng ảnh; prototype egui ảo hóa 50.000 dòng đã gộp qua PR #2.
+- PR #14 bổ sung benchmark CLI tách thời gian đọc, giải mã, hash và tìm ứng viên; có đo peak RSS trên Linux.
 - **PR #3 đã squash-merge vào main** tại commit `7f3862a966780c3140047349706c57c95ec9fd4a`.
 - PR #8 đã merge SQLite cache; PR #7 đã merge test decode/hash và benchmark cô lập tiến trình. CI Linux/Windows xanh trên các head trước khi merge.
 - CI của PR #3 xanh trên head `877e9abc`: Linux fmt/Clippy/tests; Windows tests, Release build và upload artifact đều thành công.
@@ -31,12 +32,13 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
 ## M1e. So khớp và gom nhóm
 
 - PR #10 đã merge matcher BK-tree recall-safe, gom nhóm theo ảnh tham chiếu không bắc cầu và xác nhận `SamePixels`; CI Linux/Windows và test workspace xanh trên head đã merge.
-- M1e chưa hoàn tất: còn `GroupStore` gia tăng, property tests, test riêng từng cổng verify và nghiệm thu toàn bộ bảng SPEC.
+- Test riêng từng cổng verify đã có. Nhánh `feat/m1e-grouping-property-tests` bổ sung test dữ liệu sinh để kiểm tra bất biến nhóm và tính ổn định theo thứ tự đầu vào.
+- M1e chưa hoàn tất: còn `GroupStore` gia tăng, property test cho gia tăng so với batch, quyết định settle và nghiệm thu toàn bộ bảng SPEC.
 
 ## M1f. CLI và benchmark bước đầu
 
-- PR #11 đã merge `dupdit exact` và `dupdit bench`; đầu vào được kiểm tra, mục bị bỏ qua có lý do, chỉ đọc nguồn.
-- Benchmark hiện đo riêng thời gian duyệt và băm/gom nhóm exact; chưa đo decode/near-match hoặc peak RSS. Đã thử với hai PNG giống nhau trong thư mục tạm và xác nhận nội dung/ngày sửa không đổi.
+- PR #11 đã merge `dupdit exact` và `dupdit bench`; PR #14 mở rộng bench để đo riêng thời gian đọc, giải mã, hash, tìm ứng viên và peak RSS trên Linux. Đầu vào được kiểm tra, mục bị bỏ qua có lý do, chỉ đọc nguồn.
+- `dupdit scan`, xuất CSV và Scanner pipeline vẫn chưa có.
 - M1f chưa hoàn tất: còn Scanner pipeline, lệnh `scan`/CSV, benchmark đủ giai đoạn và test bất biến không ghi.
 
 ## Các nhánh sau
