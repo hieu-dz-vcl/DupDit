@@ -7,19 +7,22 @@ Cập nhật lần cuối: 2026-12-23, session tiếp tục trên nhánh Gehihi.
 - **Đã xong M0 (Khởi tạo), M1a (`testkit`), M1b (`walk`, `exact`, `rank`).**
 - Đã bổ sung `hash` với dHash64 và dHash256 từ `gray256`, có unit test cho ảnh phẳng và gradient.
 - Đã sửa integration test Windows: chuẩn hóa đường dẫn kỳ vọng bằng `canonicalize` để khớp dạng long path/8.3 alias mà Windows trả về.
-- Trước phần hash: Linux `fmt`, `clippy -D warnings`, `cargo test --workspace` đều xanh (17 test). Bốn test hash mới đang chờ CI xác nhận.
+- Đã sửa lỗi định dạng Rust trong `hash.rs` sau khi CI Linux dừng ở bước `cargo fmt`.
+- Bắt đầu M1c: thêm `decode::memory::MemoryBudget` (semaphore theo byte, cho phép ảnh lớn chạy độc quyền khi vượt ngân sách) và `decode::resample::AreaResizer` (nhận từng dòng xám, thu nhỏ/trải rộng theo trung bình diện tích về 256×256).
+- Hai module M1c có unit tests, nhưng **chưa được CI xác nhận**; hiện chưa có kết quả build/test cho các commit mới nhất.
 - Đang ở nhánh `Gehihi`. Các thay đổi đã được commit/push trực tiếp lên nhánh.
-- CI run #1: Linux xanh; Windows thất bại do test so sánh đường dẫn không chuẩn hóa. Đã sửa ở commit `719bcc9`; CI cho các commit sửa và hash đang chờ kiểm tra.
+- CI run gần nhất đã kiểm tra: Windows test + release build + artifact đều xanh; Linux thất bại riêng ở bước formatting, khiến Clippy/test bị bỏ qua. Các commit mới sau đó chưa trả về workflow run.
 
 
 ## Việc tiếp theo (làm theo thứ tự)
 
-1. **Xác nhận CI xanh** sau sửa đường dẫn và bổ sung hash; kiểm tra artifact `.exe` trên Windows.
+1. **Chạy/xác nhận CI** cho các commit mới nhất (định dạng, Clippy, test Linux; test và build Windows).
 2. **Tiếp tục M1c (`decode` + ngân sách bộ nhớ)**:
    - Giải mã theo luồng: JPEG (thu nhỏ DCT), PNG (từng dòng), TIFF (strip/tile, 16-bit, BigTIFF), WebP, BMP; đọc EXIF Orientation và `has_exif` (gồm `DateTimeOriginal` ở Exif sub-IFD `0x8769`).
    - Thu nhỏ trung bình theo vùng về 256×256, ghép alpha nền trắng, 16-bit → 8-bit.
    - `hash`: dHash64 và dHash256 từ `gray256` (đã có module, cần CI xác nhận).
-   - Bộ đếm ngân sách bộ nhớ toàn cục (semaphore theo byte).
+   - Bộ đếm ngân sách bộ nhớ toàn cục (semaphore theo byte) — đã có khung `MemoryBudget`, chờ CI xác nhận.
+   - Bộ thu nhỏ trung bình theo vùng — đã có `AreaResizer` nhận từng dòng, chờ CI xác nhận.
    - Đo kích thước `gray256` nén thật và thời gian giải mã trên bộ mẫu; kiểm tra khả năng build AVIF (ADR-011).
 3. Sau M1c, sang **M1d** (`cache` SQLite + `skipped.txt`), **M1e** (`matcher`, `verify`, `group`), **M1f** (`Scanner`, CLI `scan`/`bench`).
 
@@ -61,4 +64,5 @@ cargo run -p dupdit-cli -- exact <thư_mục...>
 |---|---|---|
 | 1 | 2026-12-22/23 | Tạo repo, kiểm tra truy cập/push. Đọc `DupScanner_SPEC.html`. Viết toàn bộ tài liệu định hướng (CLAUDE.md, SPEC, ARCHITECTURE, ROADMAP, DECISIONS, STATUS). Kiểm tra môi trường Rust trên cloud. |
 | 2 | 2026-12-23 | Dựng workspace, testkit, walk/exact/rank (M0, M1a, M1b). Linux fmt/clippy/test xanh; CI Windows phát hiện sai khác chuẩn hóa đường dẫn trong integration test. |
-| 3 | 2026-12-23 | Sửa test path cho Windows; thêm module dHash64/dHash256 và unit test. CI sau các commit mới đang chờ xác nhận. |
+| 3 | 2026-12-23 | Sửa test path cho Windows; thêm module dHash64/dHash256 và unit test. CI xác nhận Windows test/build thành công; Linux gặp lỗi rustfmt. |
+| 4 | 2026-12-23 | Sửa rustfmt; bắt đầu M1c với bộ quản lý ngân sách bộ nhớ và bộ thu nhỏ ảnh theo luồng. Chờ CI xác nhận các commit mới. |
