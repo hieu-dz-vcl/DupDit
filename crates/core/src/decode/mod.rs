@@ -22,9 +22,11 @@ mod raster;
 pub mod resample;
 mod tiff_stream;
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
+
+use crate::config::MAX_IMAGE_FILE_BYTES;
 
 use thiserror::Error;
 
@@ -94,6 +96,13 @@ impl Raw {
 }
 
 pub fn decode_file(path: &Path, budget: &MemoryBudget) -> Result<Decoded, DecodeError> {
+    let size = fs::metadata(path)?.len();
+    if size > MAX_IMAGE_FILE_BYTES {
+        return Err(DecodeError::Unsupported(format!(
+            "file size {size} bytes exceeds the 200 MiB limit ({MAX_IMAGE_FILE_BYTES} bytes)"
+        )));
+    }
+
     let format = detect_format(path)?;
 
     let (raw, exif) = match format {
@@ -223,6 +232,21 @@ mod format_hash_acceptance_tests {
                 path.display()
             );
         }
+    }
+
+    #[test]
+    fn rejects_files_over_200_mib_before_sniffing_or_decoding() {
+        use std::fs::OpenOptions;
+
+        let dir = tempdir().unwrap();
+        let oversized = dir.path().join("oversized.jpg");
+        let file = OpenOptions::new().write(true).create_new(true).open(&oversized).unwrap();
+        file.set_len(MAX_IMAGE_FILE_BYTES + 1).unwrap();
+
+        let budget = MemoryBudget::new(8 * 1024 * 1024);
+        let error = decode_file(&oversized, &budget).unwrap_err();
+        assert!(error.to_string().contains("200 MiB"));
+        assert_eq!(budget.used_bytes(), 0);
     }
 
     #[test]
