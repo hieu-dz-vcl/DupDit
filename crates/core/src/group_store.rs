@@ -6,18 +6,18 @@
 //! identifiers always follow the same rules as the batch implementation.
 //! This deliberately favors correctness; a later optimization can update only
 //! affected groups without changing this API.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::cache::CachedFile;
 use crate::config::ScanConfig;
-use crate::group::build_groups;
+use crate::group::build_groups;\nuse crate::matcher::MutableCandidateIndex;
 use crate::types::{FileId, Group};
 
 /// Owns the current scan snapshot and its derived duplicate groups.
 pub struct GroupStore {
     config: ScanConfig,
     files: BTreeMap<FileId, CachedFile>,
-    groups: Vec<Group>,
+    groups: Vec<Group>,\n    candidate_index: MutableCandidateIndex,\n    exact_counts: BTreeMap<(u64, [u8; 32]), usize>,
 }
 
 impl GroupStore {
@@ -26,7 +26,7 @@ impl GroupStore {
         Self {
             config,
             files: BTreeMap::new(),
-            groups: Vec::new(),
+            groups: Vec::new(),\n            candidate_index: MutableCandidateIndex::new(config.max_dist),\n            exact_counts: BTreeMap::new(),
         }
     }
 
@@ -35,8 +35,7 @@ impl GroupStore {
     /// Returns the current groups. The returned slice is valid until the next
     /// mutation of this store.
     pub fn upsert(&mut self, file: CachedFile) -> &[Group] {
-        self.files.insert(file.info.id, file);
-        self.rebuild();
+        self.upsert_many(std::iter::once(file));
         &self.groups
     }
 
@@ -49,11 +48,20 @@ impl GroupStore {
         I: IntoIterator<Item = CachedFile>,
     {
         let mut changed = false;
+        let mut affects_groups = false;
         for file in files {
-            self.files.insert(file.info.id, file);
+            let id = file.info.id;
+            if let Some(previous) = self.files.remove(&id) {
+                affects_groups |= self.group_contains(id);
+                self.remove_from_indexes(&previous);
+            }
+
+            affects_groups |= self.may_match_existing(&file);
+            self.add_to_indexes(&file);
+            self.files.insert(id, file);
             changed = true;
         }
-        if changed {
+        if changed && affects_groups {
             self.rebuild();
         }
         &self.groups
@@ -64,10 +72,14 @@ impl GroupStore {
     /// Returns true if the ID existed. Groups are recomputed only when a file
     /// was actually removed.
     pub fn remove(&mut self, id: FileId) -> bool {
-        if self.files.remove(&id).is_none() {
+        let Some(file) = self.files.remove(&id) else {
             return false;
+        };
+        let affects_groups = self.group_contains(id);
+        self.remove_from_indexes(&file);
+        if affects_groups {
+            self.rebuild();
         }
-        self.rebuild();
         true
     }
 
@@ -79,12 +91,15 @@ impl GroupStore {
         I: IntoIterator<Item = FileId>,
     {
         let mut removed = 0;
+        let mut affects_groups = false;
         for id in ids {
-            if self.files.remove(&id).is_some() {
+            if let Some(file) = self.files.remove(&id) {
                 removed += 1;
+                affects_groups |= self.group_contains(id);
+                self.remove_from_indexes(&file);
             }
         }
-        if removed > 0 {
+        if affects_groups {
             self.rebuild();
         }
         removed
@@ -103,6 +118,44 @@ impl GroupStore {
     /// Whether the store currently contains no files.
     pub fn is_empty(&self) -> bool {
         self.files.is_empty()
+    }
+
+    fn group_contains(&self, id: FileId) -> bool {
+        self.groups
+            .iter()
+            .any(|group| group.members.iter().any(|member| member.file == id))
+    }
+
+    fn may_match_existing(&self, file: &CachedFile) -> bool {
+        if self.candidate_index.has_candidate(file.dhash64) {
+            return true;
+        }
+        file.full_hash.is_some_and(|hash| {
+            self.exact_counts
+                .get(&(file.info.size, hash))
+                .is_some_and(|count| *count > 0)
+        })
+    }
+
+    fn add_to_indexes(&mut self, file: &CachedFile) {
+        self.candidate_index.insert(file.dhash64);
+        if let Some(hash) = file.full_hash {
+            *self.exact_counts.entry((file.info.size, hash)).or_insert(0) += 1;
+        }
+    }
+
+    fn remove_from_indexes(&mut self, file: &CachedFile) {
+        self.candidate_index.remove(file.dhash64);
+        if let Some(hash) = file.full_hash {
+            let key = (file.info.size, hash);
+            if let Entry::Occupied(mut entry) = self.exact_counts.entry(key) {
+                let count = entry.get_mut();
+                *count -= 1;
+                if *count == 0 {
+                    entry.remove();
+                }
+            }
+        }
     }
 
     fn rebuild(&mut self) {
