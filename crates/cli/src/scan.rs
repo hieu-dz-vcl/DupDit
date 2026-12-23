@@ -1,8 +1,7 @@
 //! End-to-end read-only scan command: decode, hash, group, and optionally export CSV.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs::File;
-use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -10,7 +9,7 @@ use std::time::Instant;
 use dupdit_core::cache::CachedFile;
 use dupdit_core::config::ScanConfig;
 use dupdit_core::decode::{MemoryBudget, decode_file};
-use dupdit_core::exact::{blake3_file, find_exact_groups};
+use dupdit_core::exact::find_exact_groups;
 use dupdit_core::export::write_groups_csv;
 use dupdit_core::group::build_groups;
 use dupdit_core::hash::{dhash64, dhash256};
@@ -29,7 +28,7 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     };
 
-    let mut config = ScanConfig::new(roots);
+    let config = ScanConfig::new(roots);
     if let Err(issues) = validate_config(&config) {
         for issue in issues {
             eprintln!("Cấu hình không hợp lệ ({}): {}", issue.field, issue.message);
