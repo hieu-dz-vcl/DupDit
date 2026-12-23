@@ -80,7 +80,9 @@ impl GroupStore {
     {
         let mut removed = 0;
         for id in ids {
-            removed += usize::from(self.files.remove(&id).is_some());
+            if self.files.remove(&id).is_some() {
+                removed += 1;
+            }
         }
         if removed > 0 {
             self.rebuild();
