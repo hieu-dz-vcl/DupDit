@@ -18,7 +18,8 @@ use super::gray::{Layout, narrow_row16, row_to_gray};
 use super::meta::ExifMeta;
 use super::orient;
 use super::{
-    AreaResizer, DecodeError, FIXED_OVERHEAD_BYTES, MAX_BUFFER_BYTES, MemoryBudget, Raw, too_large,
+    AreaResizer, DecodeError, FIXED_OVERHEAD_BYTES, MAX_BUFFER_BYTES, MemoryBudget, Raw,
+    too_large, zeroed_buffer,
 };
 
 /// EXIF `DateTimeOriginal`, stored in the Exif sub-IFD.
@@ -68,9 +69,13 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<(Raw, ExifMet
 
     let _permit = budget.acquire(FIXED_OVERHEAD_BYTES + native_bytes + gray_bytes + scratch_bytes);
 
+    let gray_len = usize::try_from(gray_bytes).map_err(|_| too_large("TIFF buffer xám"))?;
+    let row8_len = (width as usize)
+        .checked_mul(layout.channels())
+        .ok_or_else(|| too_large("TIFF dòng giải mã"))?;
     let mut resizer = AreaResizer::new(width, height)?;
-    let mut gray = vec![0u8; gray_bytes as usize];
-    let mut row8 = vec![0u8; (width as usize) * layout.channels()];
+    let mut gray = zeroed_buffer(gray_len, "TIFF buffer xám")?;
+    let mut row8 = zeroed_buffer(row8_len, "TIFF dòng giải mã")?;
     let format = ChunkFormat { layout, bits };
 
     match chunk_type {

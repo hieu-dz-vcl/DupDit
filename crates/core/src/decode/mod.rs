@@ -147,3 +147,16 @@ fn detect_format(path: &Path) -> Result<ImageFormat, DecodeError> {
 fn too_large(what: &str) -> DecodeError {
     DecodeError::Unsupported(format!("{what} quá lớn để giải mã"))
 }
+
+/// Allocates a zero-filled buffer without panicking on allocation failure.
+pub(crate) fn zeroed_buffer(len: usize, what: &str) -> Result<Vec<u8>, DecodeError> {
+    let mut buffer = Vec::new();
+    buffer.try_reserve_exact(len).map_err(|error| {
+        DecodeError::Unsupported(format!(
+            "{what}: không cấp phát được bộ đệm {len} byte ({error})"
+        ))
+    })?;
+    buffer.resize(len, 0);
+    Ok(buffer)
+}
+
