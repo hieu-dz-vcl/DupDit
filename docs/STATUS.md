@@ -1,6 +1,6 @@
 # Trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-23, sau khi merge PR #10.
+Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
 
 ## Đang ở đâu
 
@@ -33,16 +33,23 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #10.
 - PR #10 đã merge matcher BK-tree recall-safe, gom nhóm theo ảnh tham chiếu không bắc cầu và xác nhận `SamePixels`; CI Linux/Windows và test workspace xanh trên head đã merge.
 - M1e chưa hoàn tất: còn `GroupStore` gia tăng, property tests, test riêng từng cổng verify và nghiệm thu toàn bộ bảng SPEC.
 
+## M1f. CLI và benchmark bước đầu
+
+- PR #11 đã merge `dupdit exact` và `dupdit bench`; đầu vào được kiểm tra, mục bị bỏ qua có lý do, chỉ đọc nguồn.
+- Benchmark hiện đo riêng thời gian duyệt và băm/gom nhóm exact; chưa đo decode/near-match hoặc peak RSS. Đã thử với hai PNG giống nhau trong thư mục tạm và xác nhận nội dung/ngày sửa không đổi.
+- M1f chưa hoàn tất: còn Scanner pipeline, lệnh `scan`/CSV, benchmark đủ giai đoạn và test bất biến không ghi.
+
 ## Các nhánh sau
 
-- Các nhánh M1f, M3, M4, M5, M6 và M7 hiện chỉ có placeholder `.gitkeep`, chưa có thay đổi triển khai để merge.
+- Các nhánh M3, M4, M5, M6 và M7 chỉ có placeholder `.gitkeep`, chưa có thay đổi triển khai để merge.
+- Nhánh M1f cũ cũng chỉ là placeholder; phần CLI mới đã được merge qua PR #11.
 
 ## Việc tiếp theo
 
 1. Hoàn tất nghiệm thu M1c bằng benchmark RAM/thời gian trên ảnh 172 MP và bộ mẫu JPEG progressive/CMYK/YCCK.
 2. Hoàn tất M1e: property tests, kiểm tra `GroupStore` gia tăng so với batch, rồi nghiệm thu trên toàn bộ bảng SPEC.
 3. Rà các đường còn cần buffer lớn: PNG Adam7, TIFF một strip lớn, WebP/BMP; đánh giá chốt an toàn 2 GiB.
-4. Tiếp tục M1f (Scanner/CLI/benchmark); các nhánh M1f/M3–M7 hiện chỉ là placeholder.
+4. Tiếp tục M1f: Scanner pipeline, `dupdit scan`, CSV và benchmark đủ giai đoạn.
 5. Giữ backlog rõ ràng: TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless chưa hỗ trợ.
 
 ## Việc cần người dùng
@@ -81,4 +88,4 @@ cargo build --release -p dupdit-app
 | 1–4 | 2026-12-22/23 | Tạo repo, tài liệu, workspace, testkit, walk/exact/rank, hash và primitives đầu tiên của M1c. |
 | 5 | 2026-12-23 | Gộp prototype giao diện ảo hóa 50.000 dòng vào `main`; CI sau merge xanh Linux/Windows. |
 | 6 | 2026-12-23 | Review decoder, sửa CI, thêm JPEG reduced-IDCT, cải thiện cấp phát/budget PNG-TIFF, merge PR #3; CI Linux/Windows xanh. |
-| 7 | 2026-12-23 | Merge PR #8 (SQLite cache), PR #7 (decode/hash benchmark), PR #9 (M2 Windows UI) và PR #10 (M1e matcher/group batch); xác nhận CI Linux/Windows. |
+| 7 | 2026-12-23 | Merge PR #8 (SQLite cache), PR #7 (decode/hash benchmark), PR #9 (M2 Windows UI), PR #10 (M1e matcher/group batch) và PR #11 (M1f CLI bước đầu); xác nhận CI Linux/Windows. |
