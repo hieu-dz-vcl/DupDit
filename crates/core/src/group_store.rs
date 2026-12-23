@@ -101,7 +101,8 @@ mod tests {
 
     fn assert_matches_batch(store: &GroupStore) {
         let snapshot: Vec<_> = store.files.values().cloned().collect();
-        assert_eq!(store.groups(), build_groups(&snapshot, &store.config));
+        let expected = build_groups(&snapshot, &store.config);
+        assert_eq!(store.groups(), expected.as_slice());
     }
 
     #[test]
