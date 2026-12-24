@@ -356,7 +356,11 @@ mod tests {
     fn traversal_stops_when_control_callback_cancels() {
         let dir = TempDir::new().unwrap();
         for index in 0..20 {
-            write_bytes(&dir.path().join(format!("image-{index}.jpg")), 12_000, index as u8);
+            write_bytes(
+                &dir.path().join(format!("image-{index}.jpg")),
+                12_000,
+                index as u8,
+            );
         }
 
         let cfg = ScanConfig::new(vec![dir.path().to_path_buf()]);
