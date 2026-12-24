@@ -229,6 +229,12 @@ fn run_scan(
             })
             .or_else(|| match decode_file(&file.path, &budget) {
                 Ok(decoded) => {
+                    // Decoding is currently synchronous; honor Stop immediately when
+                    // the active image finishes, before hashing or storing its result.
+                    control.wait_if_paused();
+                    if control.is_stopped() {
+                        return None;
+                    }
                     if decoded.width.min(decoded.height) < config.min_short_side {
                         skipped += 1;
                         let item = crate::types::SkippedFile {
@@ -295,6 +301,10 @@ fn run_scan(
                     None
                 }
             });
+
+        if control.is_stopped() {
+            break;
+        }
 
         if let Some(cached) = cached {
             hashed += 1;
