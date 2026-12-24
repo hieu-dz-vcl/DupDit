@@ -33,7 +33,7 @@ fn main() -> eframe::Result {
 }
 
 fn install_readable_beige_theme(ctx: &egui::Context) {
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.style_of(egui::Theme::Light)).clone();
     style.visuals = egui::Visuals::light();
     style.visuals.panel_fill = egui::Color32::from_rgb(246, 240, 228);
     style.visuals.window_fill = egui::Color32::from_rgb(246, 240, 228);
@@ -49,7 +49,7 @@ fn install_readable_beige_theme(ctx: &egui::Context) {
         font.size *= 1.5;
     }
     style.spacing.item_spacing = egui::vec2(10.0, 8.0);
-    ctx.set_style(style);
+    ctx.set_style_of(egui::Theme::Light, style);
 }
 
 #[cfg(target_os = "windows")]
@@ -357,7 +357,10 @@ impl DupDitApp {
         });
         let line_y = ui.cursor().min.y + 4.0;
         ui.painter().line_segment(
-            [egui::pos2(line_left, line_y), egui::pos2(line_right, line_y)],
+            [
+                egui::pos2(line_left, line_y),
+                egui::pos2(line_right, line_y),
+            ],
             egui::Stroke::new(1.0, egui::Color32::from_rgb(190, 177, 153)),
         );
         ui.add_space(10.0);
