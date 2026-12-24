@@ -287,7 +287,10 @@ pub fn count_candidate_pairs_from_fingerprints(
         let mut order = Vec::new();
         for (index, hash) in hashes.iter().copied().enumerate() {
             match buckets.entry(hash) {
-                Entry::Vacant(entry) => { order.push(hash); entry.insert(vec![index]); }
+                Entry::Vacant(entry) => {
+                    order.push(hash);
+                    entry.insert(vec![index]);
+                }
                 Entry::Occupied(mut entry) => entry.get_mut().push(index),
             }
         }
@@ -308,14 +311,19 @@ pub fn count_candidate_pairs_from_fingerprints(
     for left in 0..dhashes.len() {
         let mut candidates = Vec::new();
         for (_, hash) in d_tree.find(&dhashes[left], max_dist) {
-            if let Some(indices) = d_buckets.get(hash) { candidates.extend(indices.iter().copied()); }
+            if let Some(indices) = d_buckets.get(hash) {
+                candidates.extend(indices.iter().copied());
+            }
         }
         for (_, hash) in p_tree.find(&phashes[left], max_dist) {
-            if let Some(indices) = p_buckets.get(hash) { candidates.extend(indices.iter().copied()); }
+            if let Some(indices) = p_buckets.get(hash) {
+                candidates.extend(indices.iter().copied());
+            }
         }
         candidates.sort_unstable();
         candidates.dedup();
-        count = count.saturating_add(candidates.iter().filter(|&&right| right > left).count() as u64);
+        count =
+            count.saturating_add(candidates.iter().filter(|&&right| right > left).count() as u64);
     }
     Some(count)
 }
@@ -605,7 +613,10 @@ mod tests {
                 "radius {radius}"
             );
         }
-        assert_eq!(count_candidate_pairs_from_fingerprints(&[1, 2], &[1], 1), None);
+        assert_eq!(
+            count_candidate_pairs_from_fingerprints(&[1, 2], &[1], 1),
+            None
+        );
     }
 
     #[test]
