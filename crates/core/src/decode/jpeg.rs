@@ -7,7 +7,7 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
 
-use jpeg_decoder::{Decoder, PixelFormat};
+use jpeg_decoder::{CodingProcess, Decoder, PixelFormat};
 
 use super::gray::luma601;
 use super::{
@@ -50,11 +50,24 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
         return Err(too_large("JPEG sau thu nhỏ DCT"));
     }
 
-    // Progressive JPEG keeps coefficient planes as well as decoded component
-    // planes and the final raster. Reserve five times the output size so those
-    // simultaneous buffers are represented in the shared worker budget.
+    // Decoded component planes and the final raster follow the (reduced) output
+    // size, so reserve five times it for those simultaneous buffers.
+    //
+    // A progressive JPEG additionally keeps DCT coefficients for the whole
+    // *source* frame: jpeg-decoder allocates them at full resolution whatever
+    // the IDCT scale, so they must be reserved from the source dimensions.
+    let coefficient_bytes = if info.coding_process == CodingProcess::DctProgressive {
+        progressive_coefficient_bytes(source_width, source_height, pixel_bytes)
+            .ok_or_else(|| too_large("JPEG progressive"))?
+    } else {
+        0
+    };
+    if coefficient_bytes > MAX_BUFFER_BYTES {
+        return Err(too_large("JPEG progressive"));
+    }
     let reservation = FIXED_OVERHEAD_BYTES
         .checked_add(frame_bytes.saturating_mul(5))
+        .and_then(|bytes| bytes.checked_add(coefficient_bytes))
         .ok_or_else(|| too_large("JPEG"))?;
     let _permit = budget.acquire(reservation);
 
@@ -112,6 +125,19 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
     Raw::from_resizer(resizer, u32::from(source_width), u32::from(source_height))
 }
 
+/// Upper bound for the `i16` coefficient planes of a progressive JPEG: 64
+/// coefficients per 8×8 block for every component (chroma subsampling only
+/// lowers the real figure). `None` on arithmetic overflow.
+fn progressive_coefficient_bytes(width: u16, height: u16, components: usize) -> Option<u64> {
+    const BYTES_PER_BLOCK: u64 = 64 * std::mem::size_of::<i16>() as u64;
+    let blocks = u64::from(width)
+        .div_ceil(8)
+        .checked_mul(u64::from(height).div_ceil(8))?;
+    blocks
+        .checked_mul(BYTES_PER_BLOCK)?
+        .checked_mul(u64::try_from(components).ok()?)
+}
+
 fn requested_axis(width: u16, height: u16) -> (u16, u16) {
     if width <= height {
         (256, height)
@@ -135,6 +161,24 @@ mod tests {
         // The original long edge forces full resolution when the short edge
         // is already below 256, instead of accidentally selecting 1/8.
         assert_eq!(requested_axis(320, 240), (320, 256));
+    }
+
+    #[test]
+    fn progressive_coefficients_are_sized_from_the_source_frame() {
+        // 8000×6000 → 1000×750 blocks × 128 bytes × 3 components.
+        assert_eq!(
+            progressive_coefficient_bytes(8000, 6000, 3),
+            Some(1000 * 750 * 128 * 3)
+        );
+        // Partial edge blocks round up.
+        assert_eq!(progressive_coefficient_bytes(9, 9, 1), Some(4 * 128));
+        // Far above the reduced-frame estimate that was reserved before.
+        let reduced_frame = (8000u64 / 8) * (6000 / 8) * 3;
+        assert!(progressive_coefficient_bytes(8000, 6000, 3).unwrap() > reduced_frame * 5);
+        assert_eq!(
+            progressive_coefficient_bytes(u16::MAX, u16::MAX, 4),
+            Some(8192 * 8192 * 128 * 4)
+        );
     }
 
     #[test]
