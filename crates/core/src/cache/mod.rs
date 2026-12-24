@@ -601,6 +601,37 @@ mod tests {
     }
 
     #[test]
+    fn p_hash_schema_migration_preserves_action_history() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("cache.db");
+        let cache = Cache::open(&db_path).unwrap();
+        cache.connection.execute(
+            "INSERT INTO action_log(id, at, op, src, dst, size, mtime_ns, result)
+             VALUES (1, 1, 'delete', X'01', X'02', 1, 1, 'ok')",
+            [],
+        ).unwrap();
+        cache.connection.execute("ALTER TABLE files DROP COLUMN phash64", []).unwrap();
+        cache.connection.execute(
+            "UPDATE meta SET value = '1' WHERE key = 'schema_version'",
+            [],
+        ).unwrap();
+        drop(cache);
+
+        let cache = Cache::open(&db_path).unwrap();
+        let count: u32 = cache.connection.query_row(
+            "SELECT COUNT(*) FROM action_log",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(count, 1);
+
+        let columns: Vec<String> = cache.connection.prepare("PRAGMA table_info(files)").unwrap()
+            .query_map([], |row| row.get(1)).unwrap()
+            .collect::<Result<_, _>>().unwrap();
+        assert!(columns.iter().any(|column| column == "phash64"));
+    }
+
+    #[test]
     fn failed_batch_rolls_back_prior_rows_in_the_same_transaction() {
         let dir = tempdir().unwrap();
         let db_path = dir.path().join("cache.db");
