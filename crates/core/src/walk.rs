@@ -353,6 +353,25 @@ mod tests {
     }
 
     #[test]
+    fn traversal_stops_when_control_callback_cancels() {
+        let dir = TempDir::new().unwrap();
+        for index in 0..20 {
+            write_bytes(&dir.path().join(format!("image-{index}.jpg")), 12_000, index as u8);
+        }
+
+        let cfg = ScanConfig::new(vec![dir.path().to_path_buf()]);
+        let mut checks = 0;
+        let result = walk_roots_with_control(&cfg, default_platform().as_ref(), || {
+            checks += 1;
+            checks < 5
+        });
+
+        assert!(result.cancelled);
+        assert!(checks >= 5);
+        assert!(result.files.len() < 20);
+    }
+
+    #[test]
     fn records_missing_root_as_skipped_without_failing() {
         let dir = TempDir::new().unwrap();
         let missing = dir.path().join("does-not-exist");
