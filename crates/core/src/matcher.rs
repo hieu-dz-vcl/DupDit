@@ -84,21 +84,29 @@ impl MutableCandidateIndex {
 
     pub(crate) fn insert(&mut self, dhash: u64, phash: u64) {
         let count = self.active_counts.entry(dhash).or_insert(0);
-        if *count == 0 { self.tree.add(dhash); }
+        if *count == 0 {
+            self.tree.add(dhash);
+        }
         *count += 1;
         let count = self.active_phash_counts.entry(phash).or_insert(0);
-        if *count == 0 { self.phash_tree.add(phash); }
+        if *count == 0 {
+            self.phash_tree.add(phash);
+        }
         *count += 1;
     }
 
     pub(crate) fn remove(&mut self, dhash: u64, phash: u64) {
         if let Some(count) = self.active_counts.get_mut(&dhash) {
             *count -= 1;
-            if *count == 0 { self.active_counts.remove(&dhash); }
+            if *count == 0 {
+                self.active_counts.remove(&dhash);
+            }
         }
         if let Some(count) = self.active_phash_counts.get_mut(&phash) {
             *count -= 1;
-            if *count == 0 { self.active_phash_counts.remove(&phash); }
+            if *count == 0 {
+                self.active_phash_counts.remove(&phash);
+            }
         }
     }
 
@@ -107,8 +115,20 @@ impl MutableCandidateIndex {
         if self.max_dist >= 64 {
             return !self.active_counts.is_empty() || !self.active_phash_counts.is_empty();
         }
-        let dhash_match = self.tree.find(&dhash, self.max_dist).any(|(_, matched)| self.active_counts.get(matched).is_some_and(|count| *count > 0));
-        dhash_match || self.phash_tree.find(&phash, self.max_dist).any(|(_, matched)| self.active_phash_counts.get(matched).is_some_and(|count| *count > 0))
+        let dhash_match = self.tree.find(&dhash, self.max_dist).any(|(_, matched)| {
+            self.active_counts
+                .get(matched)
+                .is_some_and(|count| *count > 0)
+        });
+        dhash_match
+            || self
+                .phash_tree
+                .find(&phash, self.max_dist)
+                .any(|(_, matched)| {
+                    self.active_phash_counts
+                        .get(matched)
+                        .is_some_and(|count| *count > 0)
+                })
     }
 }
 
@@ -149,7 +169,10 @@ impl CandidateIndex {
                 Entry::Occupied(mut entry) => entry.get_mut().push(index),
             }
             match indices_by_phash.entry(file.phash64) {
-                Entry::Vacant(entry) => { phash_insertion_order.push(file.phash64); entry.insert(vec![index]); }
+                Entry::Vacant(entry) => {
+                    phash_insertion_order.push(file.phash64);
+                    entry.insert(vec![index]);
+                }
                 Entry::Occupied(mut entry) => entry.get_mut().push(index),
             }
         }
@@ -178,10 +201,14 @@ impl CandidateIndex {
 
         let mut matches = Vec::new();
         for (_, matched_hash) in self.tree.find(&dhash, max_dist) {
-            if let Some(indices) = self.indices_by_hash.get(matched_hash) { matches.extend(indices.iter().copied()); }
+            if let Some(indices) = self.indices_by_hash.get(matched_hash) {
+                matches.extend(indices.iter().copied());
+            }
         }
         for (_, matched_hash) in self.phash_tree.find(&phash, max_dist) {
-            if let Some(indices) = self.indices_by_phash.get(matched_hash) { matches.extend(indices.iter().copied()); }
+            if let Some(indices) = self.indices_by_phash.get(matched_hash) {
+                matches.extend(indices.iter().copied());
+            }
         }
         matches.sort_unstable();
         matches.dedup();
