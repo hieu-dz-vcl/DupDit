@@ -127,13 +127,13 @@ pub fn phash64(gray256: &[u8; 256 * 256]) -> u64 {
     let mut rows = [[0.0f64; N]; LOW];
 
     // First DCT pass: transform rows and retain only the low eight frequencies.
-    for y in 0..N {
-        for frequency in 0..LOW {
+    for frequency_row in &mut rows {
+        for (y, output) in frequency_row.iter_mut().enumerate() {
             let mut sum = 0.0;
             for x in 0..N {
-                sum += f64::from(small.get_pixel(x as u32, y as u32)[0]) * basis[frequency][x];
+                sum += f64::from(small.get_pixel(x as u32, y as u32)[0]) * basis[frequency_row as *const _ as usize % LOW][x];
             }
-            rows[frequency][y] = sum;
+            *output = sum;
         }
     }
 
