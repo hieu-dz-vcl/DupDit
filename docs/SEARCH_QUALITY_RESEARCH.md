@@ -70,9 +70,19 @@ Adding pHash to candidate generation alone cannot recover a pair that the curren
 - image_dups_rust: no license identified in the inspected Cargo manifest; do not copy code unless its repository license is verified.
 
 
-## Prototype status (branch `research/search-quality-multihash`)
+## Implementation status (branch `research/search-quality-multihash`)
 
-- Added `hash::phash64` in `crates/core/src/hash.rs`. It consumes the existing normalized 256×256 grayscale buffer, downsamples to 32×32, computes the low 8×8 DCT coefficients, and median-thresholds them into a 64-bit fingerprint.
-- Added unit tests for determinism, uniform brightness-offset invariance, and a simple structural difference.
-- This is an isolated primitive only. It is intentionally not wired into `CachedFile`, SQLite, `CandidateIndex`, `GroupStore`, or the near-match verifier yet. That avoids silently changing cache compatibility or production match results before a labelled benchmark exists.
-- The GitHub connector can write commits but cannot run the repository's Rust test suite in this session. The new code therefore still needs `cargo fmt --all -- --check` and `cargo test -p dupdit-core` in CI or a local checkout before it should be merged.
+- [x] Implemented `hash::phash64`: 32×32 downsample, separable low-frequency DCT, median threshold; deterministic/brightness/structure unit tests included.
+- [x] Added `phash64` to `CachedFile` and SQLite `files`; bumped `SCHEMA_VERSION` and `HASH_VERSION` to 2 so old cached rows are invalidated rather than misread.
+- [x] Added a second BK-tree candidate channel and union/deduplication with dHash64. `GroupStore` now tracks active dHash and pHash fingerprints, including removals/replacements.
+- [x] Kept the SPEC verifier unchanged: aspect ratio, dHash256, and local block difference remain mandatory. pHash is candidate generation only; it cannot independently accept a pair.
+- [x] Extended the CLI benchmark to compute pHash and count the deduplicated dHash64 OR pHash64 candidate union without retaining the full pair list.
+- [ ] Run `cargo fmt --all -- --check` and `cargo test --workspace` on CI; no successful test result has been confirmed yet.
+- [ ] Run the benchmark against labelled 40k and 200k real-image corpora. The CLI can now measure candidate counts and timings, but the required corpus is not available in this session.
+- [ ] Evaluate sparse architectural drawing positives/negatives and transformed-photo pairs. Existing verifier thresholds remain unchanged until this evaluation is complete.
+
+### Safety and interpretation
+
+This branch deliberately changes only candidate recall, not the acceptance rule. A pHash-only candidate still has to pass all three existing SPEC gates, including dHash256. This limits false-positive risk but also means pHash will not rescue pairs that fail the dHash256 verifier. The benchmark must report candidate recall separately from final accepted matches.
+
+The benchmark command must be run on the same labelled corpus for both the main branch and this branch. Record image count, format mix, candidate pair count, elapsed decode/hash/match time, peak RSS, and final accepted groups. Do not mark the change production-ready based on synthetic random hashes or a green compile alone.
