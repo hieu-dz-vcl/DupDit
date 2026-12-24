@@ -55,14 +55,20 @@ pub fn find_exact_groups(files: &[WalkedFile]) -> ExactResult {
 }
 
 /// Finds exact duplicates while allowing the caller to pause or cancel between files and read chunks.
-pub fn find_exact_groups_with_control<F>(files: &[WalkedFile], mut should_continue: F) -> ExactResult
+pub fn find_exact_groups_with_control<F>(
+    files: &[WalkedFile],
+    mut should_continue: F,
+) -> ExactResult
 where
     F: FnMut() -> bool,
 {
     let mut by_size: HashMap<u64, Vec<&WalkedFile>> = HashMap::new();
     for file in files {
         if !should_continue() {
-            return ExactResult { cancelled: true, ..ExactResult::default() };
+            return ExactResult {
+                cancelled: true,
+                ..ExactResult::default()
+            };
         }
         by_size.entry(file.size).or_default().push(file);
     }
