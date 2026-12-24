@@ -282,11 +282,18 @@ fn initialize_schema(connection: &Connection) -> Result<(), CacheError> {
                 supported: SCHEMA_VERSION,
             });
         }
-        if found < SCHEMA_VERSION {
+        if found == 1 && SCHEMA_VERSION == 2 {
+            // Version 2 adds pHash64. Keep the user's action history and skipped
+            // records; the hash-version check below invalidates stale image rows.
+            connection.execute_batch(
+                "ALTER TABLE files ADD COLUMN phash64 INTEGER NOT NULL DEFAULT 0;",
+            )?;
+        } else if found < SCHEMA_VERSION {
+            // Unknown older layouts cannot be trusted, but action_log is an
+            // audit trail and is deliberately retained across cache migrations.
             connection.execute_batch(
                 "DROP TABLE IF EXISTS files;
-                 DROP TABLE IF EXISTS skipped;
-                 DROP TABLE IF EXISTS action_log;",
+                 DROP TABLE IF EXISTS skipped;",
             )?;
         }
     }
