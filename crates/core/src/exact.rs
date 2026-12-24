@@ -25,10 +25,14 @@ pub struct ExactResult {
 
 /// Streams a file read-only and returns its 256-bit BLAKE3 digest.
 pub fn blake3_file(path: &Path) -> io::Result<[u8; 32]> {
-    blake3_file_with_control(path, || true).map(|hash| hash.expect("uncontrolled hash cannot cancel"))
+    blake3_file_with_control(path, || true)
+        .map(|hash| hash.expect("uncontrolled hash cannot cancel"))
 }
 
-fn blake3_file_with_control<F>(path: &Path, mut should_continue: F) -> io::Result<Option<[u8; 32]>>
+fn blake3_file_with_control<F>(
+    path: &Path,
+    mut should_continue: F,
+) -> io::Result<Option<[u8; 32]>>
 where
     F: FnMut() -> bool,
 {
@@ -54,7 +58,8 @@ pub fn find_exact_groups(files: &[WalkedFile]) -> ExactResult {
     find_exact_groups_with_control(files, || true)
 }
 
-/// Finds exact duplicates while allowing the caller to pause or cancel between files and read chunks.
+/// Finds exact duplicates while allowing the caller to pause or cancel
+/// between files and read chunks.
 pub fn find_exact_groups_with_control<F>(
     files: &[WalkedFile],
     mut should_continue: F,
