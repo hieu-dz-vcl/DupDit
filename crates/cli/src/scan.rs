@@ -12,7 +12,7 @@ use dupdit_core::decode::{MemoryBudget, decode_file};
 use dupdit_core::exact::find_exact_groups;
 use dupdit_core::export::write_groups_csv;
 use dupdit_core::group::build_groups;
-use dupdit_core::hash::{dhash64, dhash256};
+use dupdit_core::hash::{dhash64, dhash256, phash64};
 use dupdit_core::platform::default_platform;
 use dupdit_core::types::{FileId, FileInfo, SkippedFile};
 use dupdit_core::validation::validate_config;
@@ -78,6 +78,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 cached.push(CachedFile {
                     info,
                     dhash64: dhash64(&decoded.gray256),
+                    phash64: phash64(&decoded.gray256),
                     dhash256: dhash256(&decoded.gray256),
                     gray256: decoded.gray256,
                     full_hash: exact_hashes.get(&file.path).copied(),
