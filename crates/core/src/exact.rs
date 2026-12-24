@@ -177,6 +177,26 @@ mod tests {
     }
 
     #[test]
+    fn exact_hashing_stops_when_control_callback_cancels() {
+        let dir = TempDir::new().unwrap();
+        let mut files = Vec::new();
+        for index in 0..8 {
+            let path = dir.path().join(format!("same-size-{index}.bin"));
+            fs::write(&path, vec![index as u8; 256 * 1024]).unwrap();
+            files.push(walked(path));
+        }
+
+        let mut checks = 0;
+        let result = find_exact_groups_with_control(&files, || {
+            checks += 1;
+            checks < 5
+        });
+
+        assert!(result.cancelled);
+        assert!(result.groups.is_empty());
+    }
+
+    #[test]
     fn skips_missing_file_in_size_collision_bucket() {
         let dir = TempDir::new().unwrap();
         let a = dir.path().join("a.jpg");
