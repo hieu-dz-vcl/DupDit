@@ -357,7 +357,7 @@ fn emit_group_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::stub::StubPlatform;
+    use crate::platform::default_platform;
     use image::{DynamicImage, ImageBuffer, Rgb};
     use std::sync::Arc;
     use std::time::Duration;
@@ -378,7 +378,7 @@ mod tests {
 
         let mut config = ScanConfig::new(vec![dir.path().to_path_buf()]);
         config.min_bytes = 1;
-        let handle = Scanner::start(config, Arc::new(StubPlatform)).expect("scanner should start");
+        let handle = Scanner::start(config, default_platform()).expect("scanner should start");
 
         let mut saw_finished = false;
         for event in handle.events.iter() {
