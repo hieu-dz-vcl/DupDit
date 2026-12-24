@@ -14,7 +14,7 @@ use crate::hash::{dhash64, dhash256};
 use crate::platform::Platform;
 use crate::types::{FileId, FileInfo, Progress, ScanEvent, Summary};
 use crate::validation::validate_config;
-use crate::walk::walk_roots;
+use crate::walk::walk_roots_with_control;
 
 const EVENT_BUFFER_SIZE: usize = 256;
 
@@ -153,8 +153,25 @@ fn run_scan(
 ) {
     let started = Instant::now();
     let walk_started = Instant::now();
-    let walked = walk_roots(&config, platform);
+    let walked = walk_roots_with_control(&config, platform, || {
+        control.wait_if_paused();
+        !control.is_stopped()
+    });
     let _ = walk_started;
+
+    // A stop requested during traversal must not proceed into hashing/decoding.
+    if walked.cancelled || control.is_stopped() {
+        let summary = Summary {
+            walked: walked.files.len() as u64,
+            hashed: 0,
+            skipped: walked.skipped.len() as u64,
+            groups: 0,
+            reclaimable_bytes: 0,
+            elapsed_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+        };
+        let _ = send_event(sender, ScanEvent::Finished(summary));
+        return;
+    }
 
     let mut cache = config
         .cache_path
