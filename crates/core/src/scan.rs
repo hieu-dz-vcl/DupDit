@@ -17,6 +17,9 @@ use crate::validation::validate_config;
 use crate::walk::walk_roots_with_control;
 
 const EVENT_BUFFER_SIZE: usize = 256;
+/// GroupStore can rebuild its canonical snapshot for relevant candidates. Batch
+/// arrivals so that rebuild and UI diff costs are amortized across many files.
+const GROUP_INGEST_BATCH_SIZE: usize = 32;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ScanError {
@@ -210,6 +213,7 @@ fn run_scan(
     let budget = MemoryBudget::new(config.mem_budget_bytes);
     let mut store = GroupStore::new(config.clone());
     let mut batch_inputs = Vec::new();
+    let mut pending_groups = Vec::with_capacity(GROUP_INGEST_BATCH_SIZE);
     let mut hashed = 0u64;
 
     for (index, file) in walked.files.iter().enumerate() {
@@ -308,10 +312,12 @@ fn run_scan(
 
         if let Some(cached) = cached {
             hashed += 1;
-            let before = store.groups().to_vec();
-            store.upsert(cached);
-            let after = store.groups();
-            emit_group_changes(sender, &before, after);
+            pending_groups.push(cached);
+            if pending_groups.len() >= GROUP_INGEST_BATCH_SIZE
+                && !flush_group_batch(&mut store, &mut pending_groups, sender)
+            {
+                return;
+            }
         }
 
         let progress = Progress {
@@ -325,6 +331,10 @@ fn run_scan(
         if !send_event(sender, ScanEvent::Progress(progress)) {
             return;
         }
+    }
+
+    if !flush_group_batch(&mut store, &mut pending_groups, sender) {
+        return;
     }
 
     if !batch_inputs.is_empty()
@@ -344,11 +354,28 @@ fn run_scan(
     let _ = send_event(sender, ScanEvent::Finished(summary));
 }
 
+/// Applies a bounded batch to the single-owner GroupStore. The batch size
+/// amortizes canonical regrouping and event-diff work while bounding retained
+/// grayscale buffers to a small, predictable number.
+fn flush_group_batch(
+    store: &mut GroupStore,
+    pending: &mut Vec<crate::cache::CachedFile>,
+    sender: &mpsc::SyncSender<ScanEvent>,
+) -> bool {
+    if pending.is_empty() {
+        return true;
+    }
+
+    let before = store.groups().to_vec();
+    store.upsert_many(std::mem::take(pending));
+    emit_group_changes(sender, &before, store.groups())
+}
+
 fn emit_group_changes(
     sender: &mpsc::SyncSender<ScanEvent>,
     before: &[crate::types::Group],
     after: &[crate::types::Group],
-) {
+) -> bool {
     use std::collections::{HashMap, HashSet};
 
     let before_by_id: HashMap<_, _> = before.iter().map(|group| (group.id, group)).collect();
@@ -365,18 +392,19 @@ fn emit_group_changes(
                     },
                 )
             {
-                return;
+                return false;
             }
         } else if !send_event(sender, ScanEvent::GroupAdded(group.clone())) {
-            return;
+            return false;
         }
     }
     for group in before {
         if !after_ids.contains(&group.id) && !send_event(sender, ScanEvent::GroupRemoved(group.id))
         {
-            return;
+            return false;
         }
     }
+    true
 }
 
 #[cfg(test)]
