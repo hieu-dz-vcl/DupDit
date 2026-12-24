@@ -422,6 +422,56 @@ mod tests {
         DynamicImage::ImageRgb8(pixels).save(path).unwrap();
     }
 
+
+    #[test]
+    fn batched_group_update_emits_changed_snapshot_when_reference_improves() {
+        use crate::types::FileInfo;
+        use std::path::PathBuf;
+        use std::time::{Duration, UNIX_EPOCH};
+
+        fn cached(id: u64, hash: u64, width: u32) -> CachedFile {
+            CachedFile {
+                info: FileInfo {
+                    id: FileId(id),
+                    path: PathBuf::from(format!("{id}.png")),
+                    size: 10_000 + id,
+                    mtime: UNIX_EPOCH + Duration::from_secs(id),
+                    width,
+                    height: width,
+                    has_exif: false,
+                    ext: "png".into(),
+                },
+                dhash64: hash,
+                dhash256: [0; 32],
+                gray256: Box::new([100; 256 * 256]),
+                full_hash: None,
+            }
+        }
+
+        let mut config = ScanConfig::new(vec![]);
+        config.max_dist = 1;
+        let mut store = GroupStore::new(config);
+        store.upsert_many([cached(1, 0, 1_000), cached(2, 1, 800)]);
+        assert_eq!(store.groups().len(), 1);
+        let before = store.groups().to_vec();
+
+        // A higher-quality reference matches file 1 but not file 2. The
+        // canonical rebuild must split the old group and publish its new state.
+        store.upsert_many([cached(3, 2, 1_200)]);
+        let (sender, receiver) = mpsc::sync_channel(8);
+        assert!(emit_group_changes(&sender, &before, store.groups()));
+
+        let events = receiver.try_iter().collect::<Vec<_>>();
+        assert_eq!(events.len(), 1);
+        assert!(matches!(
+            &events[0],
+            ScanEvent::GroupChanged { id, group }
+                if *id == group.id && group.members[0].file == FileId(3)
+                    && group.members.iter().map(|member| member.file).collect::<Vec<_>>()
+                        == vec![FileId(3), FileId(1)]
+        ));
+    }
+
     #[test]
     fn scanner_emits_finished_for_a_real_png_directory() {
         let dir = tempdir().unwrap();
