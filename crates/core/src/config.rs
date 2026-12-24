@@ -7,6 +7,7 @@ pub const HASH_VERSION: u32 = 1;
 pub const DEFAULT_MIN_SHORT_SIDE: u32 = 200;
 pub const DEFAULT_MIN_BYTES: u64 = 10 * 1024;
 /// Hard input-file safety limit required by ADR-018 (200 MiB).
+/// The boundary is inclusive: exactly 200 MiB is accepted.
 pub const MAX_IMAGE_FILE_BYTES: u64 = 200 * 1024 * 1024;
 pub const DEFAULT_MAX_DIST: u32 = 10;
 pub const DEFAULT_RATIO_TOL: f64 = 0.02;
