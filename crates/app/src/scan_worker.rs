@@ -12,6 +12,7 @@ use dupdit_core::config::ScanConfig;
 use dupdit_core::decode::{MemoryBudget, decode_file};
 use dupdit_core::exact::find_exact_groups;
 use dupdit_core::platform::default_platform;
+use dupdit_core::types::append_skipped_log;
 use dupdit_core::validation::validate_config;
 use dupdit_core::walk::walk_roots;
 
@@ -85,7 +86,6 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
 
     let exact = find_exact_groups(&walked.files);
     skipped.extend(exact.skipped);
-
     let mut groups: Vec<DuplicateGroup> = exact
         .groups
         .iter()
@@ -120,6 +120,15 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
         if previews >= MAX_PREVIEWS {
             break;
         }
+    }
+
+    if let Ok(executable) = std::env::current_exe()
+        && let Some(directory) = executable.parent()
+        && let Err(error) = append_skipped_log(&directory.join("skipped.txt"), &skipped)
+    {
+        let _ = sender.send(ScanMessage::Status(format!(
+            "Không ghi được skipped.txt: {error}"
+        )));
     }
 
     let duplicate_files: usize = groups.iter().map(|group| group.images.len()).sum();
