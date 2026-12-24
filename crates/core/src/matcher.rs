@@ -9,7 +9,6 @@ use std::collections::{BTreeMap, btree_map::Entry};
 use crate::bk_tree::{BKTree, Metric};
 use crate::cache::CachedFile;
 use crate::config::ScanConfig;
-use crate::hash::phash64;
 
 /// Returns the Hamming distance between two 256-bit hashes.
 pub fn hamming256(a: &[u8; 32], b: &[u8; 32]) -> u32 {
@@ -55,9 +54,7 @@ pub fn verify_near(a: &CachedFile, b: &CachedFile, cfg: &ScanConfig) -> bool {
     if !aspect_ratio_matches(a, b, cfg.ratio_tol) {
         return false;
     }
-    let dhash_gate = hamming256(&a.dhash256, &b.dhash256) <= cfg.max_dist256();
-    let phash_gate = (a.phash64 ^ b.phash64).count_ones() <= cfg.max_dist;
-    if !dhash_gate && !phash_gate {
+    if hamming256(&a.dhash256, &b.dhash256) > cfg.max_dist256() {
         return false;
     }
     max_block_mean_difference(&a.gray256, &b.gray256) <= cfg.block_max
