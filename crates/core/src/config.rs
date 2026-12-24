@@ -6,6 +6,9 @@ pub const HASH_VERSION: u32 = 1;
 
 pub const DEFAULT_MIN_SHORT_SIDE: u32 = 200;
 pub const DEFAULT_MIN_BYTES: u64 = 10 * 1024;
+/// Largest image file that is read at all (ADR-018): 200 MiB. Bigger files are
+/// skipped before decoding and reported in `skipped.txt`.
+pub const DEFAULT_MAX_FILE_BYTES: u64 = 200 * 1024 * 1024;
 pub const DEFAULT_MAX_DIST: u32 = 10;
 pub const DEFAULT_RATIO_TOL: f64 = 0.02;
 pub const DEFAULT_DIST256_MULT: u32 = 4;
@@ -46,6 +49,8 @@ pub struct ScanConfig {
     pub roots: Vec<PathBuf>,
     pub min_short_side: u32,
     pub min_bytes: u64,
+    /// Files larger than this many bytes are skipped without being opened.
+    pub max_file_bytes: u64,
     pub excluded_dirs: Vec<String>,
     pub extensions: Vec<String>,
     pub max_dist: u32,
@@ -66,6 +71,7 @@ impl ScanConfig {
             roots,
             min_short_side: DEFAULT_MIN_SHORT_SIDE,
             min_bytes: DEFAULT_MIN_BYTES,
+            max_file_bytes: DEFAULT_MAX_FILE_BYTES,
             excluded_dirs: DEFAULT_EXCLUDED_DIRS
                 .iter()
                 .map(|s| (*s).to_string())
@@ -134,6 +140,7 @@ mod tests {
         let cfg = ScanConfig::new(vec![]);
         assert_eq!(cfg.min_short_side, 200);
         assert_eq!(cfg.min_bytes, 10 * 1024);
+        assert_eq!(cfg.max_file_bytes, 209_715_200, "ADR-018: 200 MiB");
         assert_eq!(cfg.max_dist, 10);
         assert_eq!(cfg.max_dist256(), 40);
         assert!((cfg.ratio_tol - 0.02).abs() < f64::EPSILON);

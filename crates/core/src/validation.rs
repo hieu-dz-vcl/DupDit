@@ -46,6 +46,12 @@ pub fn validate_config(config: &ScanConfig) -> Result<(), Vec<ConfigIssue>> {
             message: "must be finite and non-negative",
         });
     }
+    if config.max_file_bytes == 0 || config.max_file_bytes < config.min_bytes {
+        issues.push(ConfigIssue {
+            field: "max_file_bytes",
+            message: "must be greater than zero and not below min_bytes",
+        });
+    }
     if config.mem_budget_bytes == 0 {
         issues.push(ConfigIssue {
             field: "mem_budget_bytes",
@@ -185,6 +191,30 @@ mod tests {
                 ["block_max"]
             );
         }
+    }
+
+    #[test]
+    fn rejects_a_maximum_file_size_that_could_never_match_any_file() {
+        let mut config = ScanConfig::new(vec!["photos".into()]);
+        config.max_file_bytes = 0;
+        config.min_bytes = 0;
+        let issues = validate_config(&config).unwrap_err();
+        assert_eq!(
+            issues.iter().map(|i| i.field).collect::<Vec<_>>(),
+            ["max_file_bytes"]
+        );
+
+        let mut config = ScanConfig::new(vec!["photos".into()]);
+        config.min_bytes = 2_000;
+        config.max_file_bytes = 1_999;
+        let issues = validate_config(&config).unwrap_err();
+        assert_eq!(
+            issues.iter().map(|i| i.field).collect::<Vec<_>>(),
+            ["max_file_bytes"]
+        );
+
+        config.max_file_bytes = 2_000;
+        assert_eq!(validate_config(&config), Ok(()));
     }
 
     #[test]

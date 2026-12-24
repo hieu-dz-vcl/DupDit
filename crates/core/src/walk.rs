@@ -91,8 +91,10 @@ pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
                 if entry.depth() == 0 {
                     return true;
                 }
+                // On failure keep the entry: the traversal loop below hits the
+                // same error and records it in `skipped` instead of losing it silently.
                 let Ok(meta) = fs::symlink_metadata(entry.path()) else {
-                    return false;
+                    return true;
                 };
                 if platform.is_reparse_point(&meta) {
                     return false;
@@ -148,6 +150,17 @@ pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
 
             let size = meta.len();
             if size < cfg.min_bytes {
+                continue;
+            }
+            // ADR-018: never open files above the size limit; report them instead.
+            if size > cfg.max_file_bytes {
+                result.skipped.push(SkippedFile {
+                    path: path.to_path_buf(),
+                    reason: format!(
+                        "dung lượng {size} byte vượt giới hạn {} byte",
+                        cfg.max_file_bytes
+                    ),
+                });
                 continue;
             }
 
@@ -238,6 +251,54 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, vec!["good.webp", "ok.jpg", "ok_upper.PNG"]);
+    }
+
+    #[test]
+    fn files_over_the_size_limit_are_skipped_with_a_reason_and_files_at_the_limit_are_kept() {
+        let dir = TempDir::new().unwrap();
+        write_bytes(&dir.path().join("under.jpg"), 4095, 1);
+        write_bytes(&dir.path().join("at_limit.jpg"), 4096, 2);
+        write_bytes(&dir.path().join("over_limit.jpg"), 4097, 3);
+        // Not an image extension: never reported, however large it is.
+        write_bytes(&dir.path().join("huge.txt"), 9000, 4);
+
+        let mut cfg = ScanConfig::new(vec![dir.path().to_path_buf()]);
+        cfg.min_bytes = 1024;
+        cfg.max_file_bytes = 4096;
+        let res = walk_roots(&cfg, default_platform().as_ref());
+
+        let mut names: Vec<_> = res
+            .files
+            .iter()
+            .map(|f| f.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["at_limit.jpg", "under.jpg"]);
+
+        assert_eq!(res.skipped.len(), 1);
+        assert_eq!(res.skipped[0].path.file_name().unwrap(), "over_limit.jpg");
+        assert!(res.skipped[0].reason.contains("4097"));
+        assert!(res.skipped[0].reason.contains("4096"));
+    }
+
+    #[test]
+    fn default_limit_is_200_mib_and_a_sparse_file_just_above_it_is_skipped() {
+        let dir = TempDir::new().unwrap();
+        let limit = ScanConfig::new(vec![]).max_file_bytes;
+        assert_eq!(limit, 200 * 1024 * 1024);
+
+        // Sparse files: no real 200 MiB of data is written.
+        let at_limit = File::create(dir.path().join("at.png")).unwrap();
+        at_limit.set_len(limit).unwrap();
+        let over_limit = File::create(dir.path().join("over.png")).unwrap();
+        over_limit.set_len(limit + 1).unwrap();
+
+        let cfg = ScanConfig::new(vec![dir.path().to_path_buf()]);
+        let res = walk_roots(&cfg, default_platform().as_ref());
+        assert_eq!(res.files.len(), 1);
+        assert_eq!(res.files[0].path.file_name().unwrap(), "at.png");
+        assert_eq!(res.skipped.len(), 1);
+        assert_eq!(res.skipped[0].path.file_name().unwrap(), "over.png");
     }
 
     #[test]
