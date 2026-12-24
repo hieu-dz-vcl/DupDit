@@ -4,7 +4,7 @@ mod scan_worker;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 use eframe::egui;
 use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan};
@@ -198,17 +198,29 @@ impl DupDitApp {
     fn begin_scan(&mut self) {
         self.groups.clear();
         self.selected.clear();
+        // Previews are keyed by path: drop the previous scan's textures so they
+        // neither pile up across scans nor show stale pixels for changed files.
+        self.textures.clear();
         self.summary.clear();
         self.status = "Đang khởi động…".to_owned();
         self.scanning = true;
         self.receiver = Some(start_scan(self.folders.clone()));
     }
     fn receive_worker_messages(&mut self, ctx: &egui::Context) {
-        let messages = self
-            .receiver
-            .as_ref()
-            .map(|rx| rx.try_iter().collect::<Vec<_>>())
-            .unwrap_or_default();
+        let mut messages = Vec::new();
+        let mut worker_gone = false;
+        if let Some(rx) = &self.receiver {
+            loop {
+                match rx.try_recv() {
+                    Ok(message) => messages.push(message),
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        worker_gone = true;
+                        break;
+                    }
+                }
+            }
+        }
         for message in messages {
             match message {
                 ScanMessage::Status(s) => self.status = s,
@@ -240,6 +252,13 @@ impl DupDitApp {
                     self.status = format!("Quét thất bại: {error}");
                 }
             }
+        }
+        // The worker ended without `Finished`/`Failed` (e.g. it panicked): do not
+        // leave the UI waiting on a scan that can never complete.
+        if worker_gone && self.scanning {
+            self.scanning = false;
+            self.receiver = None;
+            self.status = "Quét thất bại: luồng quét đã dừng đột ngột.".to_owned();
         }
         if self.scanning {
             ctx.request_repaint_after(std::time::Duration::from_millis(80));
@@ -347,5 +366,89 @@ fn format_bytes(bytes: u64) -> String {
         format!("{bytes} B")
     } else {
         format!("{value:.2} {}", UNITS[unit])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    #[test]
+    fn a_vanished_worker_does_not_leave_the_ui_scanning_forever() {
+        let (sender, receiver) = mpsc::channel::<ScanMessage>();
+        let mut app = DupDitApp {
+            scanning: true,
+            receiver: Some(receiver),
+            ..DupDitApp::default()
+        };
+        drop(sender); // worker thread died without Finished/Failed
+
+        app.receive_worker_messages(&egui::Context::default());
+
+        assert!(!app.scanning);
+        assert!(app.receiver.is_none());
+        assert!(app.status.contains("thất bại"), "{}", app.status);
+    }
+
+    #[test]
+    fn a_normal_finish_is_not_reported_as_a_failure() {
+        let (sender, receiver) = mpsc::channel();
+        let mut app = DupDitApp {
+            scanning: true,
+            receiver: Some(receiver),
+            ..DupDitApp::default()
+        };
+        sender
+            .send(ScanMessage::Finished {
+                scanned: 3,
+                groups: 1,
+                duplicate_files: 2,
+                reclaimable_bytes: 10,
+                skipped: 0,
+                elapsed_ms: 5,
+            })
+            .unwrap();
+        drop(sender); // the worker thread exits right after Finished
+
+        app.receive_worker_messages(&egui::Context::default());
+
+        assert!(!app.scanning);
+        assert_eq!(app.status, "Quét hoàn tất.");
+    }
+
+    #[test]
+    fn starting_a_new_scan_drops_previous_preview_textures() {
+        // A private empty folder keeps this test away from real data.
+        let root = std::env::temp_dir().join(format!(
+            "dupdit-app-textures-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+
+        let ctx = egui::Context::default();
+        let mut app = DupDitApp::default();
+        app.textures.insert(
+            PathBuf::from("old.jpg"),
+            ctx.load_texture(
+                "preview:old",
+                egui::ColorImage::from_gray([1, 1], &[0]),
+                egui::TextureOptions::LINEAR,
+            ),
+        );
+        app.add_folder(root.clone());
+
+        app.begin_scan();
+        assert!(app.textures.is_empty());
+
+        // Let the worker finish before removing the folder it is scanning.
+        if let Some(receiver) = app.receiver.take() {
+            receiver.into_iter().for_each(drop);
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
