@@ -30,6 +30,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 **Xong khi**: test các cặp giống hệt (kể cả tên đặc biệt) ra đúng nhóm; thư mục lồng nhau không đếm hai lần.
 
 ### M1c. Giải mã theo luồng và hash
+- [x] Giới hạn 200 MiB/file (ADR-018): `ScanConfig::max_file_bytes`, `walk_roots` bỏ qua file lớn hơn và ghi lý do vào `skipped`; test hai biên
+- [x] Panic của decoder bên thứ ba được bắt và trả thành lỗi, không dừng lượt quét
 - [x] JPEG (thu nhỏ DCT 1/2, 1/4, 1/8), giữ kích thước gốc và EXIF Orientation
 - [x] PNG đọc theo dòng; Adam7 có full-frame fallback. TIFF strips/tile, TIFF 16-bit; strip chuyển từng hàng xám, tile giữ một tile-row buffer.
 - [x] WebP/BMP giải mã qua `image`; EXIF Orientation, `has_exif`, alpha nền trắng, 16-bit → 8-bit, area average về 256×256.

@@ -1,6 +1,6 @@
 # Trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
+Cập nhật lần cuối: 2026-12-24, session 8 (rà soát lỗi, nhánh `fix/review-2026-12-24`, chờ review và CI trước khi gộp).
 
 ## Đang ở đâu
 
@@ -12,6 +12,13 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
 - Đã giữ lại `MemoryBudget` RAII, `AreaResizer`, EXIF Orientation, alpha, TIFF 16-bit, BigTIFF theo khả năng crate, và testkit.
 - Buffer lớn được xin ngân sách trước khi cấp phát; lỗi cấp phát được trả về thay vì panic. Chốt an toàn hiện tại là 2 GiB cho một buffer lớn.
 - Artifact Windows `dupdit-app-windows-x64` được tạo từ CI run #51280592985; hết hạn 2027-03-23.
+- **Session 8, các lỗi đã sửa** (chưa gộp vào `main`):
+  - Giới hạn 200 MiB (ADR-018) trước đó **chưa được cài đặt**. Nay có `ScanConfig::max_file_bytes`; `walk_roots` bỏ qua file lớn hơn, không mở file, ghi đường dẫn và lý do vào `skipped`. Test hai biên (đúng bằng giới hạn thì xử lý, hơn 1 byte thì bỏ qua) và cấu hình được kiểm tra trong `validate_config`.
+  - `decode_file` và `compare_full_pixels` bắt panic của decoder bên thứ ba và trả lỗi, nên một file hỏng không làm sập cả lượt quét; permit bộ nhớ vẫn được nhả.
+  - JPEG progressive: giữ chỗ bộ nhớ trước đó chỉ tính theo ảnh đã thu nhỏ, trong khi `jpeg-decoder` cấp phát hệ số DCT theo kích thước nguồn đầy đủ. Nay cộng thêm phần hệ số và từ chối sớm nếu vượt 2 GiB.
+  - `walk_roots` không còn lặng lẽ bỏ mục khi `symlink_metadata` lỗi; mục đó được ghi vào `skipped`.
+  - GUI: nếu luồng quét chết đột ngột thì giao diện báo lỗi thay vì treo ở trạng thái đang quét; texture xem trước của lượt quét cũ được xóa khi bắt đầu quét mới.
+  - `Cargo.lock` đã lệch với `crates/app/Cargo.toml` (thiếu `dupdit-core`), nay đã đồng bộ.
 
 ## M1c. Decode/hash và benchmark
 
@@ -74,6 +81,11 @@ cargo build --release -p dupdit-app
 
 ## Vấn đề còn treo
 
+- **Cần kiểm chứng trên Windows**: `fs::canonicalize` trả đường dẫn dạng `\\?\E:\...`, mà `walk_roots` dùng làm gốc, nên đường dẫn trong CSV, `skipped.txt` và giao diện có thể mang tiền tố `\\?\`. Cần xem thực tế rồi quyết định bỏ tiền tố cho hiển thị (giữ nguyên bản đầy đủ khi truy cập file).
+- Bảng `skipped` trong cache giữ cả mục của các lượt quét cũ (file đã xóa, thư mục khác), và `write_skipped_txt` ghi hết; cần quyết định khi làm M1d `skipped.txt`: chỉ ghi mục của lượt quét hiện tại hay xóa mục cũ.
+- `build_groups` giải mã lại đầy đủ ảnh tham chiếu cho từng cặp (reference, candidate) khi kiểm `SamePixels`; với nhóm lớn có thể chậm. Cân nhắc cache kết quả giải mã trong một lượt dựng nhóm.
+- `aspect_ratio_matches` không đối xứng (mẫu số là ảnh tham chiếu theo SPEC §5.5), nên hai ảnh sát ngưỡng 2% có thể chỉ khớp khi ảnh kém hơn làm tham chiếu; đúng theo SPEC, ghi lại để biết.
+
 - M1c chưa nghiệm thu trên ảnh thật cỡ 172 MP; chưa có benchmark RAM/thời gian.
 - PNG Adam7, TIFF một strip lớn, WebP và BMP còn đường giải mã có bộ đệm phụ thuộc kích thước ảnh/chunk.
 - Một buffer đơn lớn hơn 2 GiB bị từ chối để tránh cấp phát không kiểm soát.
@@ -88,4 +100,5 @@ cargo build --release -p dupdit-app
 | 1–4 | 2026-12-22/23 | Tạo repo, tài liệu, workspace, testkit, walk/exact/rank, hash và primitives đầu tiên của M1c. |
 | 5 | 2026-12-23 | Gộp prototype giao diện ảo hóa 50.000 dòng vào `main`; CI sau merge xanh Linux/Windows. |
 | 6 | 2026-12-23 | Review decoder, sửa CI, thêm JPEG reduced-IDCT, cải thiện cấp phát/budget PNG-TIFF, merge PR #3; CI Linux/Windows xanh. |
+| 8 | 2026-12-24 | Rà soát toàn bộ `crates/*` bằng Graphify và đọc code; sửa giới hạn 200 MiB còn thiếu, bắt panic decoder, giữ chỗ RAM cho JPEG progressive, lỗi treo GUI, `Cargo.lock` lệch. fmt, clippy `-D warnings` và `cargo test --workspace` đều qua trên Linux. |
 | 7 | 2026-12-23 | Merge PR #8 (SQLite cache), PR #7 (decode/hash benchmark), PR #9 (M2 Windows UI), PR #10 (M1e matcher/group batch) và PR #11 (M1f CLI bước đầu); xác nhận CI Linux/Windows. |

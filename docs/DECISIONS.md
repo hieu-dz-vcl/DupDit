@@ -56,3 +56,5 @@ Trạng thái: **Tạm**. Trên crates.io, `jwalk 0.9.0` thông báo chuyển sa
 
 ## ADR-018. Giới hạn dung lượng ảnh 200 MiB
 Trạng thái: **Chốt theo yêu cầu người dùng ngày 2026-12-23**. DupDit chỉ xử lý file ảnh có dung lượng không vượt quá 200 MiB (209.715.200 byte). File lớn hơn phải được bỏ qua an toàn và ghi đường dẫn cùng lý do vào `skipped.txt`; lượt quét tiếp tục bình thường. Không đặt giới hạn megapixel cố định. Vẫn giữ ngân sách RAM cho worker và toàn ứng dụng, nhưng không đầu tư streaming decoder chuyên biệt hoặc hỗ trợ BigTIFF nhiều GB chỉ để xử lý ảnh cực lớn. Lý do: tập trung vào ảnh thực tế thường gặp, giảm độ phức tạp và rủi ro bộ nhớ.
+
+Cài đặt (2026-12-24): `ScanConfig::max_file_bytes` (mặc định `DEFAULT_MAX_FILE_BYTES` = 209.715.200 byte), kiểm tra trong `walk_roots` trước khi mở file nên mọi đường (CLI, bench, GUI) đều tuân thủ; mục bị bỏ qua nằm trong `WalkResult::skipped` kèm dung lượng và giới hạn.
