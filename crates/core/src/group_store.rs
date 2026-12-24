@@ -341,6 +341,34 @@ mod tests {
     }
 
     #[test]
+    fn membership_index_tracks_rebuilds_and_unrelated_mutations() {
+        let mut store = GroupStore::new(ScanConfig::new(vec![]));
+        store.upsert(file(1, 0, 900));
+        store.upsert(file(2, 0, 800));
+
+        assert!(store.group_members.contains(&FileId(1)));
+        assert!(store.group_members.contains(&FileId(2)));
+
+        // An unrelated insertion must not disturb the current membership index.
+        store.upsert(file(3, u64::MAX, 700));
+        assert!(store.group_members.contains(&FileId(1)));
+        assert!(store.group_members.contains(&FileId(2)));
+        assert!(!store.group_members.contains(&FileId(3)));
+
+        // Replacing a grouped file with an unrelated hash rebuilds and removes it.
+        store.upsert(file(2, u64::MAX, 800));
+        assert!(!store.group_members.contains(&FileId(1)));
+        assert!(!store.group_members.contains(&FileId(2)));
+        assert!(!store.group_members.contains(&FileId(3)));
+
+        store.upsert(file(4, u64::MAX, 600));
+        assert!(store.group_members.contains(&FileId(3)));
+        assert!(store.group_members.contains(&FileId(4)));
+        assert!(store.remove(FileId(3)));
+        assert!(store.group_members.is_empty());
+    }
+
+    #[test]
     fn empty_and_single_file_stores_have_no_duplicate_groups() {
         let mut store = GroupStore::new(ScanConfig::new(vec![]));
         assert!(store.is_empty());
