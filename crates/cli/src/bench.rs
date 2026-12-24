@@ -79,7 +79,9 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
     }
 
     let match_started = Instant::now();
-    let candidate_pair_count = count_candidate_pairs_from_fingerprints(&hashes, &phashes, config.max_dist).unwrap_or_default();
+    let candidate_pair_count =
+        count_candidate_pairs_from_fingerprints(&hashes, &phashes, config.max_dist)
+            .unwrap_or_default();
     let match_elapsed = match_started.elapsed();
 
     for skipped in &walked.skipped {
@@ -144,7 +146,9 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
         "Tổng thời gian:             {}",
         format_duration(total_started.elapsed())
     );
-    println!("Lưu ý: cặp dHash64 OR pHash64 là ứng viên; vẫn phải qua xác minh dHash256 + block + tỷ lệ theo SPEC §5.5.");
+    println!(
+        "Lưu ý: cặp dHash64 OR pHash64 là ứng viên; vẫn phải qua xác minh dHash256 + block + tỷ lệ theo SPEC §5.5."
+    );
 
     ExitCode::SUCCESS
 }
