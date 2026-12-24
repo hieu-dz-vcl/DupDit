@@ -95,7 +95,6 @@ mod tests {
     }
 }
 
-
 /// Computes a 64-bit DCT perceptual hash from the normalized 256×256 grayscale image.
 ///
 /// This is an additional fingerprint channel for experiments; it does not replace
@@ -116,10 +115,10 @@ pub fn phash64(gray256: &[u8; 256 * 256]) -> u64 {
                 } else {
                     (2.0 / N as f64).sqrt()
                 };
-                scale * (((std::f64::consts::PI * (2 * sample + 1) as f64
-                    * frequency as f64)
-                    / (2.0 * N as f64))
-                    .cos())
+                scale
+                    * (((std::f64::consts::PI * (2 * sample + 1) as f64 * frequency as f64)
+                        / (2.0 * N as f64))
+                        .cos())
             })
         })
     });
@@ -132,8 +131,7 @@ pub fn phash64(gray256: &[u8; 256 * 256]) -> u64 {
         for frequency in 0..LOW {
             let mut sum = 0.0;
             for x in 0..N {
-                sum += f64::from(small.get_pixel(x as u32, y as u32)[0])
-                    * basis[frequency][x];
+                sum += f64::from(small.get_pixel(x as u32, y as u32)[0]) * basis[frequency][x];
             }
             rows[frequency][y] = sum;
         }
@@ -155,15 +153,17 @@ pub fn phash64(gray256: &[u8; 256 * 256]) -> u64 {
     median_values.sort_unstable_by(f64::total_cmp);
     let median = median_values[median_values.len() / 2];
 
-    coefficients.iter().enumerate().fold(0u64, |hash, (index, value)| {
-        if index != 0 && *value >= median {
-            hash | (1u64 << (63 - index))
-        } else {
-            hash
-        }
-    })
+    coefficients
+        .iter()
+        .enumerate()
+        .fold(0u64, |hash, (index, value)| {
+            if index != 0 && *value >= median {
+                hash | (1u64 << (63 - index))
+            } else {
+                hash
+            }
+        })
 }
-
 
 #[cfg(test)]
 mod phash_tests {
