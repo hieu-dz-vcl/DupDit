@@ -25,6 +25,8 @@ pub struct WalkedFile {
 pub struct WalkResult {
     pub files: Vec<WalkedFile>,
     pub skipped: Vec<SkippedFile>,
+    /// True when traversal stopped early because the caller cancelled it.
+    pub cancelled: bool,
 }
 
 /// Canonicalizes roots and removes duplicates and roots nested inside another root.
@@ -76,12 +78,29 @@ fn deduplicate_roots(
 /// - Deduplicates overlapping/nested root directories so each file appears at most once.
 /// - Interleaves results round-robin across roots so duplicates in separate roots meet early.
 pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
+    walk_roots_with_control(cfg, platform, || true)
+}
+
+/// Walks roots while periodically asking the caller whether traversal should continue.
+/// The callback runs between directory entries and during result interleaving.
+pub fn walk_roots_with_control<F>(
+    cfg: &ScanConfig,
+    platform: &dyn Platform,
+    mut should_continue: F,
+) -> WalkResult
+where
+    F: FnMut() -> bool,
+{
     let mut result = WalkResult::default();
     let roots = deduplicate_roots(&cfg.roots, platform, &mut result.skipped);
     let mut seen_paths: HashSet<PathBuf> = HashSet::new();
     let mut per_root: Vec<Vec<WalkedFile>> = Vec::with_capacity(roots.len());
 
     for root in roots {
+        if !should_continue() {
+            result.cancelled = true;
+            break;
+        }
         let mut files_in_root: Vec<WalkedFile> = Vec::new();
         let walker = WalkDir::new(&root)
             .follow_links(false)
@@ -107,6 +126,10 @@ pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
             });
 
         for item in walker {
+            if !should_continue() {
+                result.cancelled = true;
+                break;
+            }
             let entry = match item {
                 Ok(e) => e,
                 Err(err) => {
@@ -176,6 +199,9 @@ pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
         }
 
         // Deterministic per-root order (helps HDD sequential reads and reproducible tests).
+        if result.cancelled {
+            break;
+        }
         files_in_root.sort_by(|a, b| a.path.cmp(&b.path));
         if !files_in_root.is_empty() {
             per_root.push(files_in_root);
@@ -186,8 +212,16 @@ pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
     let total: usize = per_root.iter().map(Vec::len).sum();
     result.files.reserve(total);
     let max_len = per_root.iter().map(Vec::len).max().unwrap_or(0);
-    for idx in 0..max_len {
+    'interleave: for idx in 0..max_len {
+        if !should_continue() {
+            result.cancelled = true;
+            break;
+        }
         for root_files in &per_root {
+            if !should_continue() {
+                result.cancelled = true;
+                break 'interleave;
+            }
             if let Some(file) = root_files.get(idx) {
                 result.files.push(file.clone());
             }
