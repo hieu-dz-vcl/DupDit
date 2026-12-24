@@ -400,6 +400,18 @@ mod tests {
     }
 
     #[test]
+    fn candidate_index_recovers_pairs_from_phash_when_dhash64_misses() {
+        let mut a = test_file(1);
+        let mut b = test_file(2);
+        a.dhash64 = 0;
+        b.dhash64 = u64::MAX;
+        a.phash64 = 0;
+        b.phash64 = 1;
+        let index = CandidateIndex::new(&[a, b]);
+        assert_eq!(index.matching_indices(0, 0, 1), vec![0, 1]);
+    }
+
+    #[test]
     fn radius_zero_finds_identical_hashes() {
         let mut a = test_file(1);
         let mut b = test_file(2);
