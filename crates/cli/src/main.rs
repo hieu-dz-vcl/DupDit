@@ -163,7 +163,9 @@ fn print_help() {
     println!("Cách dùng:");
     println!("  dupdit exact <thư_mục...>   Tìm file giống hệt từng byte");
     println!("  dupdit bench <thư_mục...>   Đo thời gian đọc, decode, hash và tìm ứng viên");
-    println!("  dupdit scan <thư_mục...> [--csv <file.csv>]  Tìm ảnh trùng và xuất CSV");
+    println!(
+        "  dupdit scan <thư_mục...> [--csv <file.csv>] [--min-bytes <byte>] [--max-dist <0-64>] [--cache <cache.sqlite>]"
+    );
     println!("  dupdit --help               Hiện hướng dẫn");
     println!();
     println!("Có thể truyền nhiều thư mục; ảnh được so sánh chéo giữa các thư mục.");

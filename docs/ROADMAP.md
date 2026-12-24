@@ -65,7 +65,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] `dupdit exact`: kiểm tra thư mục đầu vào, in nhóm exact, dung lượng thu hồi và lý do bỏ qua
 - [x] `dupdit bench` bước đầu: đo riêng duyệt thư mục và băm/gom nhóm exact; không ghi file nguồn
 - [x] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
-- [ ] `dupdit scan <thư_mục...>`: in nhóm, xuất CSV (SPEC mục 6), `--min-bytes`, `--max-dist`, `--cache`
+- [x] `dupdit scan <thư_mục...>`: in nhóm, xuất CSV (SPEC mục 6), `--min-bytes`, `--max-dist`, `--cache`
 - [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp; đo peak RSS
 - [ ] Test bất biến "quét không ghi" trên bộ mẫu, cả khi dừng giữa chừng
 - [x] `docs/BENCH.md`: số đo decode/hash đầu tiên
