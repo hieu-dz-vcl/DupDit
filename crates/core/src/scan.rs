@@ -10,7 +10,7 @@ use crate::config::ScanConfig;
 use crate::decode::{MemoryBudget, decode_file};
 use crate::exact::find_exact_groups;
 use crate::group_store::GroupStore;
-use crate::hash::{dhash64, dhash256};
+use crate::hash::{dhash64, dhash256, phash64};
 use crate::platform::Platform;
 use crate::types::{FileId, FileInfo, Progress, ScanEvent, Summary};
 use crate::validation::validate_config;
@@ -211,6 +211,7 @@ fn run_scan(
                     }
                     let dhash64 = dhash64(&decoded.gray256);
                     let dhash256 = dhash256(&decoded.gray256);
+                    let phash64 = phash64(&decoded.gray256);
                     let full_hash = exact_hashes.get(&file.path).copied();
                     let cached = CachedFile {
                         info: FileInfo {
@@ -224,6 +225,7 @@ fn run_scan(
                             ext: file.ext.clone(),
                         },
                         dhash64,
+                        phash64,
                         dhash256,
                         gray256: decoded.gray256,
                         full_hash,
