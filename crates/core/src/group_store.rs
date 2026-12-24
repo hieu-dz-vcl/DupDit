@@ -201,7 +201,7 @@ mod tests {
                 ext: "png".into(),
             },
             dhash64: hash,
-            phash64: 0,
+            phash64: hash,
             dhash256: [0; 32],
             gray256: Box::new([100; 256 * 256]),
             full_hash: None,
