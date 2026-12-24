@@ -8,7 +8,7 @@ use std::time::Instant;
 use crate::cache::{Cache, CacheInput, CachedFile};
 use crate::config::ScanConfig;
 use crate::decode::{MemoryBudget, decode_file};
-use crate::exact::find_exact_groups;
+use crate::exact::find_exact_groups_with_control;
 use crate::group_store::GroupStore;
 use crate::hash::{dhash64, dhash256};
 use crate::platform::Platform;
@@ -177,7 +177,22 @@ fn run_scan(
         .cache_path
         .as_ref()
         .and_then(|path| Cache::open(path).ok());
-    let exact = find_exact_groups(&walked.files);
+    let exact = find_exact_groups_with_control(&walked.files, || {
+        control.wait_if_paused();
+        !control.is_stopped()
+    });
+    if exact.cancelled || control.is_stopped() {
+        let summary = Summary {
+            walked: walked.files.len() as u64,
+            hashed: 0,
+            skipped: walked.skipped.len() as u64,
+            groups: 0,
+            reclaimable_bytes: 0,
+            elapsed_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+        };
+        let _ = send_event(sender, ScanEvent::Finished(summary));
+        return;
+    }
     let mut exact_hashes = std::collections::HashMap::new();
     for group in &exact.groups {
         for member in &group.members {
