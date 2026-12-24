@@ -22,6 +22,7 @@ fn cached_file(id: u64) -> CachedFile {
             ext: "png".into(),
         },
         dhash64: 0,
+        phash64: 0,
         dhash256: [0; 32],
         gray256: Box::new([127; 256 * 256]),
         full_hash: None,
