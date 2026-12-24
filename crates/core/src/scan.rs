@@ -422,7 +422,6 @@ mod tests {
         DynamicImage::ImageRgb8(pixels).save(path).unwrap();
     }
 
-
     #[test]
     fn batched_group_update_emits_changed_snapshot_when_reference_improves() {
         use crate::types::FileInfo;
