@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use thiserror::Error;
 
-#[cfg(not(windows))]
+#[cfg(any(not(windows), test))]
 pub mod stub;
 #[cfg(windows)]
 pub mod windows;
