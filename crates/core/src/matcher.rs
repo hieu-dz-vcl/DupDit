@@ -308,14 +308,14 @@ pub fn count_candidate_pairs_from_fingerprints(
     let (p_tree, p_buckets) = make_index(phashes);
     let mut count = 0u64;
 
-    for left in 0..dhashes.len() {
+    for (left, (&dhash, &phash)) in dhashes.iter().zip(phashes).enumerate() {
         let mut candidates = Vec::new();
-        for (_, hash) in d_tree.find(&dhashes[left], max_dist) {
+        for (_, hash) in d_tree.find(&dhash, max_dist) {
             if let Some(indices) = d_buckets.get(hash) {
                 candidates.extend(indices.iter().copied());
             }
         }
-        for (_, hash) in p_tree.find(&phashes[left], max_dist) {
+        for (_, hash) in p_tree.find(&phash, max_dist) {
             if let Some(indices) = p_buckets.get(hash) {
                 candidates.extend(indices.iter().copied());
             }
