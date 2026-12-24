@@ -44,9 +44,9 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 **Xong khi**: ảnh 139 triệu pixel giả lập quét được với bộ nhớ đỉnh không tăng theo kích thước (đo bằng test); các ca EXIF Orientation, TIFF 16-bit, PNG alpha ra hash đúng kỳ vọng.
 
 ### M1d. Cache và tiếp tục
-- [ ] `cache` SQLite theo lược đồ kiến trúc mục 6, ghi theo lô, WAL, kiểm `hash_version`
-- [ ] `skipped.txt` và bảng `skipped`
-- [ ] Test dừng giữa chừng (kill) rồi chạy lại cho kết quả như chạy một mạch
+- [x] `cache` SQLite theo lược đồ kiến trúc mục 6, ghi theo lô, WAL, kiểm `hash_version`
+- [x] `skipped.txt` và bảng `skipped`
+- [x] Test dừng giữa chừng (kill) rồi chạy lại cho kết quả như chạy một mạch
 
 **Xong khi**: chạy lần hai trên thư mục không đổi không giải mã lại file nào (đếm được); đổi một file thì chỉ file đó được xử lý lại.
 
@@ -55,8 +55,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] `verify`: hàm thuần kiểm tra ba điều kiện (tỉ lệ, dHash256, khối 64×64)
 - [ ] Test riêng từng cổng verify (tỉ lệ, dHash256, khối 64×64)
 - [x] `group_batch`: gom theo ảnh tham chiếu, không ghép bắc cầu
-- [ ] `GroupStore` gia tăng (đổi ảnh chuẩn, tách thành viên)
-- [ ] Test thuộc tính: các bất biến 2 đến 5 của kiến trúc mục 9; gia tăng == batch trên dữ liệu ngẫu nhiên; quyết định có cần bước "settle" hay không (ADR mới)
+- [x] `GroupStore` gia tăng (đổi ảnh chuẩn, tách thành viên)
+- [x] Test thuộc tính: các bất biến 2 đến 5 của kiến trúc mục 9; gia tăng == batch trên dữ liệu ngẫu nhiên; quyết định có cần bước "settle" hay không (ADR mới)
 - [x] Cờ `SamePixels` cho nhóm khác định dạng (xác nhận pixel bằng nhau)
 
 **Xong khi**: toàn bộ bảng nghiệm thu SPEC mục 8 đạt trên bộ mẫu; chuỗi A, B, C không ghép bắc cầu; hai bản vẽ chung khung tên không cùng nhóm.
@@ -64,7 +64,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 ### M1f. `Scanner`, CLI, benchmark
 - [x] `dupdit exact`: kiểm tra thư mục đầu vào, in nhóm exact, dung lượng thu hồi và lý do bỏ qua
 - [x] `dupdit bench` bước đầu: đo riêng duyệt thư mục và băm/gom nhóm exact; không ghi file nguồn
-- [ ] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
+- [x] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
 - [ ] `dupdit scan <thư_mục...>`: in nhóm, xuất CSV (SPEC mục 6), `--min-bytes`, `--max-dist`, `--cache`
 - [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp; đo peak RSS
 - [ ] Test bất biến "quét không ghi" trên bộ mẫu, cả khi dừng giữa chừng
