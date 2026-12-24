@@ -68,3 +68,11 @@ Adding pHash to candidate generation alone cannot recover a pair that the curren
 - imgdupe: MIT (per repository README).
 - image-dedup: MIT (per repository README).
 - image_dups_rust: no license identified in the inspected Cargo manifest; do not copy code unless its repository license is verified.
+
+
+## Prototype status (branch `research/search-quality-multihash`)
+
+- Added `hash::phash64` in `crates/core/src/hash.rs`. It consumes the existing normalized 256×256 grayscale buffer, downsamples to 32×32, computes the low 8×8 DCT coefficients, and median-thresholds them into a 64-bit fingerprint.
+- Added unit tests for determinism, uniform brightness-offset invariance, and a simple structural difference.
+- This is an isolated primitive only. It is intentionally not wired into `CachedFile`, SQLite, `CandidateIndex`, `GroupStore`, or the near-match verifier yet. That avoids silently changing cache compatibility or production match results before a labelled benchmark exists.
+- The GitHub connector can write commits but cannot run the repository's Rust test suite in this session. The new code therefore still needs `cargo fmt --all -- --check` and `cargo test -p dupdit-core` in CI or a local checkout before it should be merged.
