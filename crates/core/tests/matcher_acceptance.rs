@@ -70,6 +70,28 @@ fn verify_rejects_candidate_when_largest_block_difference_exceeds_limit() {
 }
 
 #[test]
+fn sparse_drawing_with_shared_title_block_but_different_content_is_rejected() {
+    let mut reference = cached_file(1, 2000, 1500, 255);
+    let mut candidate = cached_file(2, 2000, 1500, 255);
+
+    // Shared title-block stroke near the bottom-right corner.
+    for x in 208..248 {
+        reference.gray256[224 * 256 + x] = 0;
+        candidate.gray256[224 * 256 + x] = 0;
+    }
+    // Different sparse drawing content: one thin line moved by ten pixels.
+    for x in 24..180 {
+        reference.gray256[48 * 256 + x] = 0;
+        candidate.gray256[58 * 256 + x] = 0;
+    }
+
+    // Hold the dHash256 channel equal so this case specifically exercises
+    // the local-block safeguard against sparse drawing false positives.
+    candidate.dhash256 = reference.dhash256;
+    assert!(!verify_near(&reference, &candidate, &strict_config()));
+}
+
+#[test]
 fn verify_accepts_block_difference_at_the_configured_boundary() {
     let reference = cached_file(1, 2000, 1500, 100);
     let mut candidate = cached_file(2, 2000, 1500, 108);
