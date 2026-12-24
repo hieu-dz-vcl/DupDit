@@ -152,6 +152,23 @@ mod tests {
     }
 
     #[test]
+    fn phash_candidate_recovers_pair_outside_dhash64_radius() {
+        let mut reference = file(1, 2000, 1500, 80);
+        let mut candidate = file(2, 2000, 1500, 80);
+        reference.dhash64 = 0;
+        candidate.dhash64 = u64::MAX;
+        reference.phash64 = 0;
+        candidate.phash64 = 1;
+
+        let mut config = ScanConfig::new(vec![]);
+        config.max_dist = 1;
+        let groups = build_groups(&[reference, candidate], &config);
+
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].members.len(), 2);
+    }
+
+    #[test]
     fn exact_hash_group_and_highest_resolution_is_reference() {
         let mut low = file(1, 100, 100, 42);
         let mut high = file(2, 200, 200, 42);
