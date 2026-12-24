@@ -53,7 +53,7 @@ pub fn build_groups(files: &[CachedFile], cfg: &ScanConfig) -> Vec<Group> {
 
         let reference_file = &files[reference];
         let mut candidate_indices =
-            candidate_index.matching_indices(reference_file.dhash64, cfg.max_dist);
+            candidate_index.matching_indices(reference_file.dhash64, reference_file.phash64, cfg.max_dist);
         if let Some(hash) = reference_file.full_hash
             && let Some(exact) = exact_buckets.get(&(reference_file.info.size, hash))
         {
