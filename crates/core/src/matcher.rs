@@ -240,6 +240,59 @@ pub fn candidate_pairs(files: &[CachedFile], max_dist: u32) -> Vec<(usize, usize
     pairs
 }
 
+/// Counts the union of dHash64 and pHash64 candidate pairs without retaining
+/// the full pair list. Each left-hand image stores only its current candidate
+/// indices, which are sorted/deduplicated before counting.
+pub fn count_candidate_pairs_from_fingerprints(
+    dhashes: &[u64],
+    phashes: &[u64],
+    max_dist: u32,
+) -> Option<u64> {
+    if dhashes.len() != phashes.len() {
+        return None;
+    }
+    if dhashes.len() < 2 {
+        return Some(0);
+    }
+
+    fn make_index(hashes: &[u64]) -> (BKTree<u64, Hamming64>, BTreeMap<u64, Vec<usize>>) {
+        let mut buckets: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
+        let mut order = Vec::new();
+        for (index, hash) in hashes.iter().copied().enumerate() {
+            match buckets.entry(hash) {
+                Entry::Vacant(entry) => { order.push(hash); entry.insert(vec![index]); }
+                Entry::Occupied(mut entry) => entry.get_mut().push(index),
+            }
+        }
+        let mut tree = BKTree::new(Hamming64);
+        tree.extend(order);
+        (tree, buckets)
+    }
+
+    if max_dist >= 64 {
+        let n = dhashes.len() as u64;
+        return Some(n.saturating_mul(n.saturating_sub(1)) / 2);
+    }
+
+    let (d_tree, d_buckets) = make_index(dhashes);
+    let (p_tree, p_buckets) = make_index(phashes);
+    let mut count = 0u64;
+
+    for left in 0..dhashes.len() {
+        let mut candidates = Vec::new();
+        for (_, hash) in d_tree.find(&dhashes[left], max_dist) {
+            if let Some(indices) = d_buckets.get(hash) { candidates.extend(indices.iter().copied()); }
+        }
+        for (_, hash) in p_tree.find(&phashes[left], max_dist) {
+            if let Some(indices) = p_buckets.get(hash) { candidates.extend(indices.iter().copied()); }
+        }
+        candidates.sort_unstable();
+        candidates.dedup();
+        count = count.saturating_add(candidates.iter().filter(|&&right| right > left).count() as u64);
+    }
+    Some(count)
+}
+
 /// Counts dHash64 candidate pairs without allocating the pair list.
 ///
 /// This is used by the benchmark so a dense hash bucket cannot consume memory
@@ -505,6 +558,27 @@ mod tests {
                 .collect::<std::collections::HashSet<_>>();
             assert_eq!(actual, expected, "radius {radius}");
         }
+    }
+
+    #[test]
+    fn multihash_candidate_count_matches_brute_force_union() {
+        let dhashes = [0u64, 1, u64::MAX, 0, 0x8000_0000_0000_0000, 7];
+        let phashes = [u64::MAX, 0, u64::MAX, 1, 0, 6];
+        for radius in [0, 1, 2, 5, 10, 63, 64] {
+            let expected = (0..dhashes.len())
+                .flat_map(|left| ((left + 1)..dhashes.len()).map(move |right| (left, right)))
+                .filter(|(left, right)| {
+                    (dhashes[*left] ^ dhashes[*right]).count_ones() <= radius
+                        || (phashes[*left] ^ phashes[*right]).count_ones() <= radius
+                })
+                .count() as u64;
+            assert_eq!(
+                count_candidate_pairs_from_fingerprints(&dhashes, &phashes, radius),
+                Some(expected),
+                "radius {radius}"
+            );
+        }
+        assert_eq!(count_candidate_pairs_from_fingerprints(&[1, 2], &[1], 1), None);
     }
 
     #[test]
