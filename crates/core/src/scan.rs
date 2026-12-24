@@ -319,7 +319,7 @@ fn run_scan(
             hashed,
             skipped: skipped as u64,
             groups: store.groups().len() as u64,
-            reclaimable_bytes: 0,
+            reclaimable_bytes: store.reclaimable_bytes(),
             eta_seconds: None,
         };
         if !send_event(sender, ScanEvent::Progress(progress)) {
@@ -338,7 +338,7 @@ fn run_scan(
         hashed,
         skipped: skipped as u64,
         groups: store.groups().len() as u64,
-        reclaimable_bytes: 0,
+        reclaimable_bytes: store.reclaimable_bytes(),
         elapsed_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
     };
     let _ = send_event(sender, ScanEvent::Finished(summary));
