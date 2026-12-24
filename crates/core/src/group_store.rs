@@ -131,7 +131,7 @@ impl GroupStore {
     }
 
     fn may_match_existing(&self, file: &CachedFile) -> bool {
-        if self.candidate_index.has_candidate(file.dhash64) {
+        if self.candidate_index.has_candidate(file.dhash64, file.phash64) {
             return true;
         }
         file.full_hash.is_some_and(|hash| {
@@ -142,14 +142,14 @@ impl GroupStore {
     }
 
     fn add_to_indexes(&mut self, file: &CachedFile) {
-        self.candidate_index.insert(file.dhash64);
+        self.candidate_index.insert(file.dhash64, file.phash64);
         if let Some(hash) = file.full_hash {
             *self.exact_counts.entry((file.info.size, hash)).or_insert(0) += 1;
         }
     }
 
     fn remove_from_indexes(&mut self, file: &CachedFile) {
-        self.candidate_index.remove(file.dhash64);
+        self.candidate_index.remove(file.dhash64, file.phash64);
         if let Some(hash) = file.full_hash {
             let key = (file.info.size, hash);
             if let Entry::Occupied(mut entry) = self.exact_counts.entry(key) {
