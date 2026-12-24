@@ -94,3 +94,98 @@ mod tests {
         assert_eq!(dhash256(&gray), dhash256(&gray));
     }
 }
+
+
+/// Computes a 64-bit DCT perceptual hash from the normalized 256×256 grayscale image.
+///
+/// This is an additional fingerprint channel for experiments; it does not replace
+/// dHash64 and is not yet used as an acceptance rule by the matcher.
+/// The low-frequency 8×8 DCT coefficients are thresholded by their median.
+pub fn phash64(gray256: &[u8; 256 * 256]) -> u64 {
+    use std::sync::OnceLock;
+
+    const N: usize = 32;
+    const LOW: usize = 8;
+    static BASIS: OnceLock<[[f64; N]; LOW]> = OnceLock::new();
+
+    let basis = BASIS.get_or_init(|| {
+        std::array::from_fn(|frequency| {
+            std::array::from_fn(|sample| {
+                let scale = if frequency == 0 {
+                    (1.0 / N as f64).sqrt()
+                } else {
+                    (2.0 / N as f64).sqrt()
+                };
+                scale * (((std::f64::consts::PI * (2 * sample + 1) as f64
+                    * frequency as f64)
+                    / (2.0 * N as f64))
+                    .cos())
+            })
+        })
+    });
+
+    let small = resize_gray(gray256, N as u32, N as u32);
+    let mut rows = [[0.0f64; N]; LOW];
+
+    // First DCT pass: transform rows and retain only the low eight frequencies.
+    for y in 0..N {
+        for frequency in 0..LOW {
+            let mut sum = 0.0;
+            for x in 0..N {
+                sum += f64::from(small.get_pixel(x as u32, y as u32)[0])
+                    * basis[frequency][x];
+            }
+            rows[frequency][y] = sum;
+        }
+    }
+
+    // Second DCT pass: transform columns; exclude DC from the median and hash.
+    let mut coefficients = [0.0f64; LOW * LOW];
+    for fy in 0..LOW {
+        for fx in 0..LOW {
+            let mut sum = 0.0;
+            for y in 0..N {
+                sum += rows[fx][y] * basis[fy][y];
+            }
+            coefficients[fy * LOW + fx] = sum;
+        }
+    }
+
+    let mut median_values = coefficients[1..].to_vec();
+    median_values.sort_unstable_by(f64::total_cmp);
+    let median = median_values[median_values.len() / 2];
+
+    coefficients.iter().enumerate().fold(0u64, |hash, (index, value)| {
+        if index != 0 && *value >= median {
+            hash | (1u64 << (63 - index))
+        } else {
+            hash
+        }
+    })
+}
+
+
+#[cfg(test)]
+mod phash_tests {
+    use super::*;
+
+    #[test]
+    fn phash_is_deterministic() {
+        let gray = std::array::from_fn(|i| ((i * 13 + i / 256) % 256) as u8);
+        assert_eq!(phash64(&gray), phash64(&gray));
+    }
+
+    #[test]
+    fn phash_is_invariant_to_uniform_brightness_offset_without_clipping() {
+        let base = std::array::from_fn(|i| 40 + ((i * 7 + i / 256) % 120) as u8);
+        let shifted = std::array::from_fn(|i| base[i] + 30);
+        assert_eq!(phash64(&base), phash64(&shifted));
+    }
+
+    #[test]
+    fn phash_changes_for_structurally_different_images() {
+        let horizontal = std::array::from_fn(|i| (i % 256) as u8);
+        let vertical = std::array::from_fn(|i| (i / 256) as u8);
+        assert_ne!(phash64(&horizontal), phash64(&vertical));
+    }
+}
