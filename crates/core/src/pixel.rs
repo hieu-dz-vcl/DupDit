@@ -29,6 +29,8 @@ pub enum PixelCompareError {
     BudgetExceeded { required: u64, budget: u64 },
     #[error("kích thước ảnh vượt giới hạn tính toán")]
     SizeOverflow,
+    #[error("bộ giải mã gặp lỗi nội bộ khi so pixel")]
+    DecoderPanic,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -102,7 +104,21 @@ fn decode_rgba16(path: &Path, format: ImageFormat) -> Result<Rgba16Image, PixelC
 /// full-frame orientation copy, and fixed decoder overhead. If the estimate is
 /// above the caller's memory budget, the function returns an error without
 /// decoding either full image.
+///
+/// A panic inside a third-party decoder is reported as
+/// [`PixelCompareError::DecoderPanic`] instead of unwinding into grouping.
 pub fn compare_full_pixels(
+    left: &Path,
+    right: &Path,
+    memory_budget_bytes: u64,
+) -> Result<bool, PixelCompareError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        compare_full_pixels_unguarded(left, right, memory_budget_bytes)
+    }))
+    .unwrap_or(Err(PixelCompareError::DecoderPanic))
+}
+
+fn compare_full_pixels_unguarded(
     left: &Path,
     right: &Path,
     memory_budget_bytes: u64,

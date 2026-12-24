@@ -93,7 +93,31 @@ impl Raw {
     }
 }
 
+/// Decodes `path` into the normalized 256×256 grayscale matrix plus metadata.
+///
+/// Third-party decoders can panic on malformed files. A panic is converted into
+/// `DecodeError::Corrupt` so one bad file is skipped and never stops the scan.
+/// Memory permits are RAII values, so they are released while unwinding.
 pub fn decode_file(path: &Path, budget: &MemoryBudget) -> Result<Decoded, DecodeError> {
+    guard_decoder_panics(|| decode_file_unguarded(path, budget))
+}
+
+fn guard_decoder_panics<T>(
+    decode: impl FnOnce() -> Result<T, DecodeError>,
+) -> Result<T, DecodeError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(decode)).unwrap_or_else(|payload| {
+        let detail = payload
+            .downcast_ref::<&str>()
+            .map(|message| (*message).to_owned())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "không rõ nguyên nhân".to_owned());
+        Err(DecodeError::Corrupt(format!(
+            "bộ giải mã gặp lỗi nội bộ: {detail}"
+        )))
+    })
+}
+
+fn decode_file_unguarded(path: &Path, budget: &MemoryBudget) -> Result<Decoded, DecodeError> {
     let format = detect_format(path)?;
 
     let (raw, exif) = match format {
@@ -163,6 +187,25 @@ pub(crate) fn zeroed_buffer(len: usize, what: &str) -> Result<Vec<u8>, DecodeErr
 #[cfg(test)]
 mod allocation_tests {
     use super::*;
+
+    #[test]
+    fn decoder_panic_becomes_an_error_and_releases_the_memory_budget() {
+        let budget = MemoryBudget::new(1024);
+        let result: Result<(), DecodeError> = guard_decoder_panics(|| {
+            let _permit = budget.acquire(512);
+            panic!("giả lập decoder panic");
+        });
+        match result {
+            Err(DecodeError::Corrupt(message)) => {
+                assert!(message.contains("giả lập decoder panic"), "{message}");
+            }
+            other => panic!("expected Corrupt, got {other:?}"),
+        }
+        assert_eq!(budget.used_bytes(), 0, "permit leaked after panic");
+
+        // Normal results pass through untouched.
+        assert_eq!(guard_decoder_panics(|| Ok::<_, DecodeError>(7)).unwrap(), 7);
+    }
 
     #[test]
     fn allocation_failure_is_reported_instead_of_panicking() {
