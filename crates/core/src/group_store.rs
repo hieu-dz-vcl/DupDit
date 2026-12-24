@@ -241,6 +241,25 @@ mod tests {
     }
 
     #[test]
+    fn incremental_store_detects_phash_only_candidate() {
+        let mut config = ScanConfig::new(vec![]);
+        config.max_dist = 1;
+        let mut store = GroupStore::new(config);
+
+        let mut reference = file(1, 0, 900);
+        let mut candidate = file(2, u64::MAX, 800);
+        reference.phash64 = 0;
+        candidate.phash64 = 1;
+
+        store.upsert(reference);
+        store.upsert(candidate);
+
+        assert_eq!(store.groups().len(), 1);
+        assert_eq!(store.groups()[0].members.len(), 2);
+        assert_matches_batch(&store);
+    }
+
+    #[test]
     fn replacing_and_removing_files_matches_fresh_batch_grouping() {
         let mut store = GroupStore::new(ScanConfig::new(vec![]));
         store.upsert(file(1, 0, 900));
