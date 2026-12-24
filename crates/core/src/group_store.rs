@@ -374,7 +374,7 @@ mod randomized_invariant_tests {
                 ext: "png".into(),
             },
             dhash64: hash,
-            phash64: 0,
+            phash64: hash,
             dhash256: [((id.wrapping_mul(17)) & 0xff) as u8; 32],
             gray256: Box::new([((id * 13) % 256) as u8; 256 * 256]),
             full_hash: None,
