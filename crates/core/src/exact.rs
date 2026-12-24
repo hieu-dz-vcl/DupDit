@@ -29,10 +29,7 @@ pub fn blake3_file(path: &Path) -> io::Result<[u8; 32]> {
         .map(|hash| hash.expect("uncontrolled hash cannot cancel"))
 }
 
-fn blake3_file_with_control<F>(
-    path: &Path,
-    mut should_continue: F,
-) -> io::Result<Option<[u8; 32]>>
+fn blake3_file_with_control<F>(path: &Path, mut should_continue: F) -> io::Result<Option<[u8; 32]>>
 where
     F: FnMut() -> bool,
 {
