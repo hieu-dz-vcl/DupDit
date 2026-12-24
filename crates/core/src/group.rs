@@ -253,6 +253,7 @@ mod tests {
             for variant in 0..4u64 {
                 let mut candidate = file((cluster as u64) * 10 + variant + 1, 2000, 1500, 80);
                 candidate.dhash64 = base ^ (1u64 << variant);
+                candidate.phash64 = candidate.dhash64;
                 candidate.info.size = 100_000 + variant;
                 files.push(candidate);
             }
@@ -311,6 +312,9 @@ mod tests {
         a.dhash64 = 0;
         b.dhash64 = 1;
         c.dhash64 = 3;
+        a.phash64 = 0;
+        b.phash64 = 1;
+        c.phash64 = 3;
         b.dhash256[0] = 1;
         c.dhash256[0] = 3;
         let mut cfg = ScanConfig::new(vec![]);
