@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use dupdit_core::config::ScanConfig;
 use dupdit_core::decode::{MemoryBudget, decode_file};
 use dupdit_core::exact::find_exact_groups;
-use dupdit_core::hash::{dhash64, dhash256};
-use dupdit_core::matcher::count_candidate_pairs_from_hashes;
+use dupdit_core::hash::{dhash64, dhash256, phash64};
+use dupdit_core::matcher::count_candidate_pairs_from_fingerprints;
 use dupdit_core::platform::Platform;
 use dupdit_core::walk::walk_roots;
 
@@ -46,6 +46,7 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
 
     let budget = MemoryBudget::new(config.mem_budget_bytes);
     let mut hashes = Vec::with_capacity(walked.files.len());
+    let mut phashes = Vec::with_capacity(walked.files.len());
     let mut hashes256_count = 0usize;
     let mut decoded_count = 0usize;
     let mut short_images = 0usize;
@@ -67,6 +68,7 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
 
                 let hash_started = Instant::now();
                 hashes.push(dhash64(&decoded.gray256));
+                phashes.push(phash64(&decoded.gray256));
                 let _hash256 = dhash256(&decoded.gray256);
                 hashes256_count += 1;
                 hash_elapsed += hash_started.elapsed();
@@ -77,7 +79,7 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
     }
 
     let match_started = Instant::now();
-    let candidate_pair_count = count_candidate_pairs_from_hashes(&hashes, config.max_dist);
+    let candidate_pair_count = count_candidate_pairs_from_fingerprints(&hashes, &phashes, config.max_dist).unwrap_or_default();
     let match_elapsed = match_started.elapsed();
 
     for skipped in &walked.skipped {
@@ -104,7 +106,7 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
     println!("Ảnh giải mã và hash:        {decoded_count}");
     println!("dHash256 đã tính:           {hashes256_count}");
     println!("Ảnh dưới cạnh ngắn tối thiểu: {short_images}");
-    println!("Cặp ứng viên dHash64:       {}", candidate_pair_count);
+    println!("Cặp ứng viên dHash64 OR pHash64: {}", candidate_pair_count);
     println!("Mục bị bỏ qua/lỗi đọc:      {skipped_count}");
     println!();
     println!(
@@ -142,7 +144,7 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
         "Tổng thời gian:             {}",
         format_duration(total_started.elapsed())
     );
-    println!("Lưu ý: cặp dHash64 là ứng viên, chưa qua ba cổng xác minh SPEC §5.5.");
+    println!("Lưu ý: cặp dHash64 OR pHash64 là ứng viên; vẫn phải qua xác minh dHash256 + block + tỷ lệ theo SPEC §5.5.");
 
     ExitCode::SUCCESS
 }
