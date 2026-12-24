@@ -420,4 +420,76 @@ mod randomized_invariant_tests {
             assert_eq!(store.len(), live.len());
         }
     }
+    #[test]
+    fn randomized_batch_mutations_match_fresh_grouping() {
+        let mut config = ScanConfig::new(vec![]);
+        config.max_dist = 8;
+        let mut store = GroupStore::new(config.clone());
+        let mut live = BTreeMap::<FileId, CachedFile>::new();
+
+        // Exercise batch boundaries, duplicate IDs within one upsert batch,
+        // repeated removals, and replacements while comparing with the
+        // canonical batch builder after every operation.
+        let mut state = 0xA076_1D64_78BD_642F_u64;
+        for step in 0..120_u64 {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+
+            if state & 1 == 0 {
+                let batch_len = ((state >> 8) % 5 + 1) as usize;
+                let mut batch = Vec::with_capacity(batch_len);
+                for offset in 0..batch_len {
+                    state = state
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1_442_695_040_888_963_407);
+                    let id = (state >> 32) % 20 + 1;
+                    let hash = match (state >> 16) % 4 {
+                        0 => 0,
+                        1 => u64::MAX,
+                        2 => 0x0000_0000_0000_00ff,
+                        _ => state.rotate_left(9),
+                    };
+                    let width = 300 + ((state >> 12) % 1_700) as u32;
+                    let item = cached(id, hash, width);
+                    live.insert(FileId(id), item.clone());
+                    batch.push(item);
+                    // Keep this branch deliberately capable of inserting the
+                    // same FileId more than once in a single upsert_many call.
+                    if offset == 0 && batch_len > 1 && state & 4 == 0 {
+                        let replacement = cached(id, hash ^ 1, width + 1);
+                        live.insert(FileId(id), replacement.clone());
+                        batch.push(replacement);
+                    }
+                }
+                store.upsert_many(batch);
+            } else {
+                let count = ((state >> 20) % 6 + 1) as usize;
+                let ids: Vec<_> = (0..count)
+                    .map(|offset| FileId(((state >> (offset * 5)) % 20) + 1))
+                    .collect();
+                let expected_removed = ids
+                    .iter()
+                    .copied()
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .filter(|id| live.remove(id).is_some())
+                    .count();
+                assert_eq!(
+                    store.remove_many(ids),
+                    expected_removed,
+                    "remove_many count diverged at step {step}"
+                );
+            }
+
+            let snapshot: Vec<_> = live.values().cloned().collect();
+            let expected = build_groups(&snapshot, &config);
+            assert_eq!(
+                store.groups(),
+                expected.as_slice(),
+                "batch mutations diverged from fresh grouping at step {step}"
+            );
+            assert_eq!(store.len(), live.len());
+        }
+    }
 }
