@@ -8,13 +8,13 @@ use std::time::Instant;
 use crate::cache::{Cache, CacheInput, CachedFile};
 use crate::config::ScanConfig;
 use crate::decode::{MemoryBudget, decode_file};
-use crate::exact::find_exact_groups;
+use crate::exact::find_exact_groups_with_control;
 use crate::group_store::GroupStore;
 use crate::hash::{dhash64, dhash256};
 use crate::platform::Platform;
 use crate::types::{FileId, FileInfo, Progress, ScanEvent, Summary};
 use crate::validation::validate_config;
-use crate::walk::walk_roots;
+use crate::walk::walk_roots_with_control;
 
 const EVENT_BUFFER_SIZE: usize = 256;
 
@@ -153,14 +153,46 @@ fn run_scan(
 ) {
     let started = Instant::now();
     let walk_started = Instant::now();
-    let walked = walk_roots(&config, platform);
+    let walked = walk_roots_with_control(&config, platform, || {
+        control.wait_if_paused();
+        !control.is_stopped()
+    });
     let _ = walk_started;
+
+    // A stop requested during traversal must not proceed into hashing/decoding.
+    if walked.cancelled || control.is_stopped() {
+        let summary = Summary {
+            walked: walked.files.len() as u64,
+            hashed: 0,
+            skipped: walked.skipped.len() as u64,
+            groups: 0,
+            reclaimable_bytes: 0,
+            elapsed_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+        };
+        let _ = send_event(sender, ScanEvent::Finished(summary));
+        return;
+    }
 
     let mut cache = config
         .cache_path
         .as_ref()
         .and_then(|path| Cache::open(path).ok());
-    let exact = find_exact_groups(&walked.files);
+    let exact = find_exact_groups_with_control(&walked.files, || {
+        control.wait_if_paused();
+        !control.is_stopped()
+    });
+    if exact.cancelled || control.is_stopped() {
+        let summary = Summary {
+            walked: walked.files.len() as u64,
+            hashed: 0,
+            skipped: walked.skipped.len() as u64,
+            groups: 0,
+            reclaimable_bytes: 0,
+            elapsed_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+        };
+        let _ = send_event(sender, ScanEvent::Finished(summary));
+        return;
+    }
     let mut exact_hashes = std::collections::HashMap::new();
     for group in &exact.groups {
         for member in &group.members {
@@ -197,6 +229,12 @@ fn run_scan(
             })
             .or_else(|| match decode_file(&file.path, &budget) {
                 Ok(decoded) => {
+                    // Decoding is currently synchronous; honor Stop immediately when
+                    // the active image finishes, before hashing or storing its result.
+                    control.wait_if_paused();
+                    if control.is_stopped() {
+                        return None;
+                    }
                     if decoded.width.min(decoded.height) < config.min_short_side {
                         skipped += 1;
                         let item = crate::types::SkippedFile {
@@ -263,6 +301,10 @@ fn run_scan(
                     None
                 }
             });
+
+        if control.is_stopped() {
+            break;
+        }
 
         if let Some(cached) = cached {
             hashed += 1;
@@ -340,9 +382,8 @@ fn emit_group_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::stub::StubPlatform;
+    use crate::platform::default_platform;
     use image::{DynamicImage, ImageBuffer, Rgb};
-    use std::sync::Arc;
     use std::time::Duration;
     use tempfile::tempdir;
 
@@ -361,7 +402,7 @@ mod tests {
 
         let mut config = ScanConfig::new(vec![dir.path().to_path_buf()]);
         config.min_bytes = 1;
-        let handle = Scanner::start(config, Arc::new(StubPlatform)).expect("scanner should start");
+        let handle = Scanner::start(config, default_platform()).expect("scanner should start");
 
         let mut saw_finished = false;
         for event in handle.events.iter() {
@@ -381,7 +422,7 @@ mod tests {
         }
         let mut config = ScanConfig::new(vec![dir.path().to_path_buf()]);
         config.min_bytes = 1;
-        let handle = Scanner::start(config, Arc::new(StubPlatform)).expect("scanner should start");
+        let handle = Scanner::start(config, default_platform()).expect("scanner should start");
 
         handle.pause();
         assert!(handle.is_paused());
