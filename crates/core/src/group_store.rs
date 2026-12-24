@@ -131,7 +131,10 @@ impl GroupStore {
     }
 
     fn may_match_existing(&self, file: &CachedFile) -> bool {
-        if self.candidate_index.has_candidate(file.dhash64, file.phash64) {
+        if self
+            .candidate_index
+            .has_candidate(file.dhash64, file.phash64)
+        {
             return true;
         }
         file.full_hash.is_some_and(|hash| {
