@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, btree_map::Entry};
 use crate::bk_tree::{BKTree, Metric};
 use crate::cache::CachedFile;
 use crate::config::ScanConfig;
+use crate::hash::phash64;
 
 /// Returns the Hamming distance between two 256-bit hashes.
 pub fn hamming256(a: &[u8; 32], b: &[u8; 32]) -> u32 {
@@ -54,7 +55,9 @@ pub fn verify_near(a: &CachedFile, b: &CachedFile, cfg: &ScanConfig) -> bool {
     if !aspect_ratio_matches(a, b, cfg.ratio_tol) {
         return false;
     }
-    if hamming256(&a.dhash256, &b.dhash256) > cfg.max_dist256() {
+    let dhash_gate = hamming256(&a.dhash256, &b.dhash256) <= cfg.max_dist256();
+    let phash_gate = (a.phash64 ^ b.phash64).count_ones() <= cfg.max_dist;
+    if !dhash_gate && !phash_gate {
         return false;
     }
     max_block_mean_difference(&a.gray256, &b.gray256) <= cfg.block_max
@@ -65,7 +68,9 @@ pub fn verify_near(a: &CachedFile, b: &CachedFile, cfg: &ScanConfig) -> bool {
 /// BK-tree nodes; active counts filter those stale entries from query results.
 pub(crate) struct MutableCandidateIndex {
     tree: BKTree<u64, Hamming64>,
+    phash_tree: BKTree<u64, Hamming64>,
     active_counts: BTreeMap<u64, usize>,
+    active_phash_counts: BTreeMap<u64, usize>,
     max_dist: u32,
 }
 
@@ -73,38 +78,40 @@ impl MutableCandidateIndex {
     pub(crate) fn new(max_dist: u32) -> Self {
         Self {
             tree: BKTree::new(Hamming64),
+            phash_tree: BKTree::new(Hamming64),
             active_counts: BTreeMap::new(),
+            active_phash_counts: BTreeMap::new(),
             max_dist,
         }
     }
 
-    pub(crate) fn insert(&mut self, hash: u64) {
-        let count = self.active_counts.entry(hash).or_insert(0);
-        if *count == 0 {
-            self.tree.add(hash);
-        }
+    pub(crate) fn insert(&mut self, dhash: u64, phash: u64) {
+        let count = self.active_counts.entry(dhash).or_insert(0);
+        if *count == 0 { self.tree.add(dhash); }
+        *count += 1;
+        let count = self.active_phash_counts.entry(phash).or_insert(0);
+        if *count == 0 { self.phash_tree.add(phash); }
         *count += 1;
     }
 
-    pub(crate) fn remove(&mut self, hash: u64) {
-        if let Some(count) = self.active_counts.get_mut(&hash) {
+    pub(crate) fn remove(&mut self, dhash: u64, phash: u64) {
+        if let Some(count) = self.active_counts.get_mut(&dhash) {
             *count -= 1;
-            if *count == 0 {
-                self.active_counts.remove(&hash);
-            }
+            if *count == 0 { self.active_counts.remove(&dhash); }
+        }
+        if let Some(count) = self.active_phash_counts.get_mut(&phash) {
+            *count -= 1;
+            if *count == 0 { self.active_phash_counts.remove(&phash); }
         }
     }
 
     /// True if at least one currently active hash can be a dHash candidate.
-    pub(crate) fn has_candidate(&self, hash: u64) -> bool {
+    pub(crate) fn has_candidate(&self, dhash: u64, phash: u64) -> bool {
         if self.max_dist >= 64 {
-            return !self.active_counts.is_empty();
+            return !self.active_counts.is_empty() || !self.active_phash_counts.is_empty();
         }
-        self.tree.find(&hash, self.max_dist).any(|(_, matched)| {
-            self.active_counts
-                .get(matched)
-                .is_some_and(|count| *count > 0)
-        })
+        let dhash_match = self.tree.find(&dhash, self.max_dist).any(|(_, matched)| self.active_counts.get(matched).is_some_and(|count| *count > 0));
+        dhash_match || self.phash_tree.find(&phash, self.max_dist).any(|(_, matched)| self.active_phash_counts.get(matched).is_some_and(|count| *count > 0))
     }
 }
 
@@ -125,6 +132,8 @@ impl Metric<u64> for Hamming64 {
 pub(crate) struct CandidateIndex {
     tree: BKTree<u64, Hamming64>,
     indices_by_hash: BTreeMap<u64, Vec<usize>>,
+    phash_tree: BKTree<u64, Hamming64>,
+    indices_by_phash: BTreeMap<u64, Vec<usize>>,
     all_indices: Vec<usize>,
 }
 
@@ -132,6 +141,8 @@ impl CandidateIndex {
     pub(crate) fn new(files: &[CachedFile]) -> Self {
         let mut indices_by_hash: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
         let mut insertion_order = Vec::new();
+        let mut indices_by_phash: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
+        let mut phash_insertion_order = Vec::new();
         for (index, file) in files.iter().enumerate() {
             match indices_by_hash.entry(file.dhash64) {
                 Entry::Vacant(entry) => {
@@ -140,32 +151,43 @@ impl CandidateIndex {
                 }
                 Entry::Occupied(mut entry) => entry.get_mut().push(index),
             }
+            match indices_by_phash.entry(file.phash64) {
+                Entry::Vacant(entry) => { phash_insertion_order.push(file.phash64); entry.insert(vec![index]); }
+                Entry::Occupied(mut entry) => entry.get_mut().push(index),
+            }
         }
 
         // Preserve first-seen file order instead of sorted hash order; this avoids
         // building a needlessly skewed tree when neighbouring hashes are sorted.
         let mut tree = BKTree::new(Hamming64);
         tree.extend(insertion_order);
+        let mut phash_tree = BKTree::new(Hamming64);
+        phash_tree.extend(phash_insertion_order);
 
         Self {
             tree,
             indices_by_hash,
+            phash_tree,
+            indices_by_phash,
             all_indices: (0..files.len()).collect(),
         }
     }
 
     /// Returns all file indices whose dHash64 lies within the Hamming radius.
-    pub(crate) fn matching_indices(&self, hash: u64, max_dist: u32) -> Vec<usize> {
+    pub(crate) fn matching_indices(&self, dhash: u64, phash: u64, max_dist: u32) -> Vec<usize> {
         if max_dist >= 64 {
             return self.all_indices.clone();
         }
 
         let mut matches = Vec::new();
-        for (_, matched_hash) in self.tree.find(&hash, max_dist) {
-            if let Some(indices) = self.indices_by_hash.get(matched_hash) {
-                matches.extend(indices.iter().copied());
-            }
+        for (_, matched_hash) in self.tree.find(&dhash, max_dist) {
+            if let Some(indices) = self.indices_by_hash.get(matched_hash) { matches.extend(indices.iter().copied()); }
         }
+        for (_, matched_hash) in self.phash_tree.find(&phash, max_dist) {
+            if let Some(indices) = self.indices_by_phash.get(matched_hash) { matches.extend(indices.iter().copied()); }
+        }
+        matches.sort_unstable();
+        matches.dedup();
         matches
     }
 }
@@ -342,20 +364,20 @@ mod tests {
     #[test]
     fn mutable_candidate_index_tracks_active_duplicate_hashes() {
         let mut index = MutableCandidateIndex::new(1);
-        index.insert(0);
-        index.insert(0);
-        assert!(index.has_candidate(1));
+        index.insert(0, 0);
+        index.insert(0, 0);
+        assert!(index.has_candidate(1, 1));
 
-        index.remove(0);
-        assert!(index.has_candidate(1));
-        index.remove(0);
-        assert!(!index.has_candidate(1));
+        index.remove(0, 0);
+        assert!(index.has_candidate(1, 1));
+        index.remove(0, 0);
+        assert!(!index.has_candidate(1, 1));
 
         // Re-adding a previously removed hash reuses its BK-tree node.
-        index.insert(0);
-        assert!(index.has_candidate(1));
-        index.insert(u64::MAX);
-        assert!(index.has_candidate(1));
+        index.insert(0, 0);
+        assert!(index.has_candidate(1, 1));
+        index.insert(u64::MAX, u64::MAX);
+        assert!(index.has_candidate(1, 1));
     }
 
     #[test]
