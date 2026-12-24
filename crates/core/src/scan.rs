@@ -359,7 +359,6 @@ mod tests {
     use super::*;
     use crate::platform::default_platform;
     use image::{DynamicImage, ImageBuffer, Rgb};
-    use std::sync::Arc;
     use std::time::Duration;
     use tempfile::tempdir;
 
