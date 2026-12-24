@@ -398,7 +398,7 @@ mod tests {
         }
         let mut config = ScanConfig::new(vec![dir.path().to_path_buf()]);
         config.min_bytes = 1;
-        let handle = Scanner::start(config, Arc::new(StubPlatform)).expect("scanner should start");
+        let handle = Scanner::start(config, default_platform()).expect("scanner should start");
 
         handle.pause();
         assert!(handle.is_paused());
