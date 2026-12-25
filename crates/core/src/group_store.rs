@@ -577,6 +577,7 @@ mod randomized_invariant_tests {
                 "batch mutations diverged from fresh grouping at step {step}"
             );
             assert_eq!(store.len(), live.len());
+            assert_group_invariants(&store, &live);
         }
     }
 }
