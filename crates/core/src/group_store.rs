@@ -4,7 +4,7 @@
 //! cached records. A persistent candidate index detects mutations that cannot
 //! affect existing groups; potentially relevant mutations still use the
 //! canonical batch builder so reference ranking and split rules stay identical.
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::collections::{BTreeMap, HashSet, btree_map::Entry};
 
 use crate::cache::CachedFile;
 use crate::config::ScanConfig;
@@ -17,6 +17,7 @@ pub struct GroupStore {
     config: ScanConfig,
     files: BTreeMap<FileId, CachedFile>,
     groups: Vec<Group>,
+    group_members: HashSet<FileId>,
     candidate_index: MutableCandidateIndex,
     exact_counts: BTreeMap<(u64, [u8; 32]), usize>,
 }
@@ -29,6 +30,7 @@ impl GroupStore {
             config,
             files: BTreeMap::new(),
             groups: Vec::new(),
+            group_members: HashSet::new(),
             candidate_index: MutableCandidateIndex::new(max_dist),
             exact_counts: BTreeMap::new(),
         }
@@ -138,9 +140,7 @@ impl GroupStore {
     }
 
     fn group_contains(&self, id: FileId) -> bool {
-        self.groups
-            .iter()
-            .any(|group| group.members.iter().any(|member| member.file == id))
+        self.group_members.contains(&id)
     }
 
     fn may_match_existing(&self, file: &CachedFile) -> bool {
@@ -184,6 +184,11 @@ impl GroupStore {
         let files = std::mem::take(&mut self.files);
         let snapshot: Vec<CachedFile> = files.into_values().collect();
         self.groups = build_groups(&snapshot, &self.config);
+        self.group_members = self
+            .groups
+            .iter()
+            .flat_map(|group| group.members.iter().map(|member| member.file))
+            .collect();
         self.files = snapshot
             .into_iter()
             .map(|file| (file.info.id, file))
@@ -346,6 +351,36 @@ mod tests {
         stale.upsert(file(12, 1, 700));
         assert!(stale.groups().is_empty());
         assert_matches_batch(&stale);
+    }
+
+    #[test]
+    fn membership_index_tracks_rebuilds_and_unrelated_mutations() {
+        let mut store = GroupStore::new(ScanConfig::new(vec![]));
+        store.upsert(file(1, 0, 900));
+        store.upsert(file(2, 0, 800));
+
+        assert!(store.group_members.contains(&FileId(1)));
+        assert!(store.group_members.contains(&FileId(2)));
+
+        // An unrelated insertion must not disturb the current membership index.
+        store.upsert(file(3, u64::MAX, 700));
+        assert!(store.group_members.contains(&FileId(1)));
+        assert!(store.group_members.contains(&FileId(2)));
+        assert!(!store.group_members.contains(&FileId(3)));
+
+        // Replacing a grouped file with a hash far from every other file
+        // (Hamming distance 32 from both 0 and u64::MAX) rebuilds and removes
+        // it. Reusing u64::MAX here would match file 3 and form a new group.
+        store.upsert(file(2, 0x0000_0000_ffff_ffff, 800));
+        assert!(!store.group_members.contains(&FileId(1)));
+        assert!(!store.group_members.contains(&FileId(2)));
+        assert!(!store.group_members.contains(&FileId(3)));
+
+        store.upsert(file(4, u64::MAX, 600));
+        assert!(store.group_members.contains(&FileId(3)));
+        assert!(store.group_members.contains(&FileId(4)));
+        assert!(store.remove(FileId(3)));
+        assert!(store.group_members.is_empty());
     }
 
     #[test]
