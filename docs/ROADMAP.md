@@ -64,7 +64,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 ### M1f. `Scanner`, CLI, benchmark
 - [x] `dupdit exact`: kiểm tra thư mục đầu vào, in nhóm exact, dung lượng thu hồi và lý do bỏ qua
 - [x] `dupdit bench` bước đầu: đo riêng duyệt thư mục và băm/gom nhóm exact; không ghi file nguồn
-- [ ] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
+- [x] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
 - [ ] `dupdit scan <thư_mục...>`: in nhóm, xuất CSV (SPEC mục 6), `--min-bytes`, `--max-dist`, `--cache`
 - [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp; đo peak RSS
 - [ ] Test bất biến "quét không ghi" trên bộ mẫu, cả khi dừng giữa chừng
