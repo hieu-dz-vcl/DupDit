@@ -4,7 +4,7 @@ mod scan_worker;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 use eframe::egui;
 use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan};
@@ -219,17 +219,27 @@ impl DupDitApp {
     fn begin_scan(&mut self) {
         self.groups.clear();
         self.selected.clear();
+        self.textures.clear();
         self.summary.clear();
         self.status = "Đang khởi động…".to_owned();
         self.scanning = true;
         self.receiver = Some(start_scan(self.folders.clone()));
     }
     fn receive_worker_messages(&mut self, ctx: &egui::Context) {
-        let messages = self
-            .receiver
-            .as_ref()
-            .map(|rx| rx.try_iter().collect::<Vec<_>>())
-            .unwrap_or_default();
+        let mut messages = Vec::new();
+        let mut worker_gone = false;
+        if let Some(rx) = &self.receiver {
+            loop {
+                match rx.try_recv() {
+                    Ok(message) => messages.push(message),
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        worker_gone = true;
+                        break;
+                    }
+                }
+            }
+        }
         for message in messages {
             match message {
                 ScanMessage::Status(s) => self.status = s,
@@ -261,6 +271,11 @@ impl DupDitApp {
                     self.status = format!("Quét thất bại: {error}");
                 }
             }
+        }
+        if worker_gone && self.scanning {
+            self.scanning = false;
+            self.receiver = None;
+            self.status = "Quét thất bại: luồng quét đã dừng đột ngột.".to_owned();
         }
         if self.scanning {
             ctx.request_repaint_after(std::time::Duration::from_millis(80));
@@ -378,5 +393,50 @@ fn format_bytes(bytes: u64) -> String {
         format!("{bytes} B")
     } else {
         format!("{value:.2} {}", UNITS[unit])
+    }
+}
+
+#[cfg(test)]
+mod worker_disconnect_tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    #[test]
+    fn disconnected_worker_exits_scanning_state_as_failure() {
+        let (sender, receiver) = mpsc::channel::<ScanMessage>();
+        let mut app = DupDitApp {
+            scanning: true,
+            receiver: Some(receiver),
+            ..DupDitApp::default()
+        };
+        drop(sender);
+        app.receive_worker_messages(&egui::Context::default());
+        assert!(!app.scanning);
+        assert!(app.receiver.is_none());
+        assert!(app.status.contains("thất bại"));
+    }
+
+    #[test]
+    fn finished_message_is_not_misreported_when_channel_disconnects() {
+        let (sender, receiver) = mpsc::channel();
+        let mut app = DupDitApp {
+            scanning: true,
+            receiver: Some(receiver),
+            ..DupDitApp::default()
+        };
+        sender
+            .send(ScanMessage::Finished {
+                scanned: 1,
+                groups: 0,
+                duplicate_files: 0,
+                reclaimable_bytes: 0,
+                skipped: 0,
+                elapsed_ms: 1,
+            })
+            .unwrap();
+        drop(sender);
+        app.receive_worker_messages(&egui::Context::default());
+        assert!(!app.scanning);
+        assert_eq!(app.status, "Quét hoàn tất.");
     }
 }

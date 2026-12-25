@@ -3,13 +3,14 @@
 //! This path is intentionally expensive and budgeted. It is never used for every
 //! file in a scan: callers should invoke it only for plausible candidate pairs.
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
 use image::{DynamicImage, ImageBuffer, ImageDecoder, ImageReader, Rgba, metadata::Orientation};
 use thiserror::Error;
 
+use crate::config::MAX_IMAGE_FILE_BYTES;
 use crate::decode::{ImageFormat, format::SNIFF_LEN, meta, sniff};
 
 const PIXEL_COMPARE_OVERHEAD_BYTES: u64 = 8 * 1024 * 1024;
@@ -29,6 +30,10 @@ pub enum PixelCompareError {
     BudgetExceeded { required: u64, budget: u64 },
     #[error("kích thước ảnh vượt giới hạn tính toán")]
     SizeOverflow,
+    #[error("bộ giải mã gặp lỗi nội bộ khi so pixel")]
+    DecoderPanic,
+    #[error("file size {size} bytes exceeds the hard limit of {limit} bytes (200 MiB)")]
+    FileTooLarge { size: u64, limit: u64 },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -52,6 +57,13 @@ fn detect_format(path: &Path) -> Result<ImageFormat, PixelCompareError> {
 }
 
 fn inspect(path: &Path) -> Result<ImageInfo, PixelCompareError> {
+    let size = fs::metadata(path)?.len();
+    if size > MAX_IMAGE_FILE_BYTES {
+        return Err(PixelCompareError::FileTooLarge {
+            size,
+            limit: MAX_IMAGE_FILE_BYTES,
+        });
+    }
     let format = detect_format(path)?;
     let decoder = ImageReader::open(path)?
         .with_guessed_format()?
@@ -102,7 +114,21 @@ fn decode_rgba16(path: &Path, format: ImageFormat) -> Result<Rgba16Image, PixelC
 /// full-frame orientation copy, and fixed decoder overhead. If the estimate is
 /// above the caller's memory budget, the function returns an error without
 /// decoding either full image.
+///
+/// A panic inside a third-party decoder is reported as
+/// [`PixelCompareError::DecoderPanic`] instead of unwinding into grouping.
 pub fn compare_full_pixels(
+    left: &Path,
+    right: &Path,
+    memory_budget_bytes: u64,
+) -> Result<bool, PixelCompareError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        compare_full_pixels_unguarded(left, right, memory_budget_bytes)
+    }))
+    .unwrap_or(Err(PixelCompareError::DecoderPanic))
+}
+
+fn compare_full_pixels_unguarded(
     left: &Path,
     right: &Path,
     memory_budget_bytes: u64,
@@ -153,6 +179,24 @@ mod tests {
     use super::*;
     use image::{ImageBuffer, Rgb};
     use tempfile::tempdir;
+
+    #[test]
+    fn pixel_compare_rejects_oversized_file_before_decoder_open() {
+        use std::fs::OpenOptions;
+        let dir = tempdir().unwrap();
+        let oversized = dir.path().join("oversized.png");
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&oversized)
+            .unwrap()
+            .set_len(MAX_IMAGE_FILE_BYTES + 1)
+            .unwrap();
+        assert!(matches!(
+            inspect(&oversized),
+            Err(PixelCompareError::FileTooLarge { .. })
+        ));
+    }
 
     #[test]
     fn confirms_equal_pixels_across_png_and_tiff() {

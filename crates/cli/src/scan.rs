@@ -14,7 +14,7 @@ use dupdit_core::export::write_groups_csv;
 use dupdit_core::group::build_groups;
 use dupdit_core::hash::{dhash64, dhash256};
 use dupdit_core::platform::default_platform;
-use dupdit_core::types::{FileId, FileInfo, SkippedFile};
+use dupdit_core::types::{FileId, FileInfo, SkippedFile, append_skipped_log};
 use dupdit_core::validation::validate_config;
 use dupdit_core::walk::walk_roots;
 
@@ -88,6 +88,10 @@ pub fn run(args: &[String]) -> ExitCode {
                 reason: format!("decode error: {error}"),
             }),
         }
+    }
+
+    if let Err(error) = append_skipped_log(&PathBuf::from("skipped.txt"), &skipped) {
+        eprintln!("Không ghi được skipped.txt: {error}");
     }
 
     let groups = build_groups(&cached, &config);

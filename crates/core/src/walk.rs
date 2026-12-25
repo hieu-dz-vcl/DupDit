@@ -111,7 +111,8 @@ where
                     return true;
                 }
                 let Ok(meta) = fs::symlink_metadata(entry.path()) else {
-                    return false;
+                    // Keep the entry so WalkDir reports the metadata error below.
+                    return true;
                 };
                 if platform.is_reparse_point(&meta) {
                     return false;
@@ -170,6 +171,16 @@ where
             }
 
             let size = meta.len();
+            if size > crate::config::MAX_IMAGE_FILE_BYTES {
+                result.skipped.push(SkippedFile {
+                    path: path.to_path_buf(),
+                    reason: format!(
+                        "file size {size} bytes exceeds the 200 MiB limit ({} bytes)",
+                        crate::config::MAX_IMAGE_FILE_BYTES
+                    ),
+                });
+                continue;
+            }
             if size < cfg.min_bytes {
                 continue;
             }
@@ -272,6 +283,35 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, vec!["good.webp", "ok.jpg", "ok_upper.PNG"]);
+    }
+
+    #[test]
+    fn enforces_the_hard_200_mib_boundary_before_hashing() {
+        use std::fs::OpenOptions;
+        let dir = TempDir::new().unwrap();
+        let at_limit = dir.path().join("at-limit.jpg");
+        let over_limit = dir.path().join("over-limit.jpg");
+        File::create(&at_limit)
+            .unwrap()
+            .set_len(crate::config::MAX_IMAGE_FILE_BYTES)
+            .unwrap();
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&over_limit)
+            .unwrap()
+            .set_len(crate::config::MAX_IMAGE_FILE_BYTES + 1)
+            .unwrap();
+        let cfg = ScanConfig::new(vec![dir.path().to_path_buf()]);
+        let result = walk_roots(&cfg, default_platform().as_ref());
+        assert_eq!(result.files.len(), 1);
+        assert_eq!(result.files[0].path, fs::canonicalize(&at_limit).unwrap());
+        assert_eq!(result.skipped.len(), 1);
+        assert_eq!(
+            result.skipped[0].path,
+            fs::canonicalize(&over_limit).unwrap()
+        );
+        assert!(result.skipped[0].reason.contains("200 MiB"));
     }
 
     #[test]
