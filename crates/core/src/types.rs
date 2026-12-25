@@ -1,4 +1,6 @@
-use std::path::PathBuf;
+use std::fs::OpenOptions;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 /// Stable file identifier (maps to cache SQLite rowid once cached).
@@ -93,4 +95,46 @@ pub enum ScanEvent {
     GroupRemoved(GroupId),
     Skipped(SkippedFile),
     Finished(Summary),
+}
+
+/// Append-only skipped-file diagnostics. Existing entries are never truncated.
+pub fn append_skipped_log(path: &Path, skipped: &[SkippedFile]) -> io::Result<()> {
+    if skipped.is_empty() {
+        return Ok(());
+    }
+    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+    for item in skipped {
+        let clean = |value: &str| value.replace(['\r', '\n', '\t'], " ");
+        writeln!(
+            file,
+            "{} | {}",
+            clean(&item.path.to_string_lossy()),
+            clean(&item.reason)
+        )?;
+    }
+    file.flush()
+}
+
+#[cfg(test)]
+mod skipped_log_tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn appends_skipped_entries_without_overwriting_old_content() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("skipped.txt");
+        std::fs::write(&path, "old entry\n").unwrap();
+        append_skipped_log(
+            &path,
+            &[SkippedFile {
+                path: PathBuf::from("ảnh lỗi.jpg"),
+                reason: "decoder panic".to_owned(),
+            }],
+        )
+        .unwrap();
+        let contents = std::fs::read_to_string(path).unwrap();
+        assert!(contents.starts_with("old entry\n"));
+        assert!(contents.contains("ảnh lỗi.jpg | decoder panic"));
+    }
 }

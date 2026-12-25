@@ -25,6 +25,8 @@ pub struct WalkedFile {
 pub struct WalkResult {
     pub files: Vec<WalkedFile>,
     pub skipped: Vec<SkippedFile>,
+    /// True when traversal stopped early because the caller cancelled it.
+    pub cancelled: bool,
 }
 
 /// Canonicalizes roots and removes duplicates and roots nested inside another root.
@@ -76,12 +78,29 @@ fn deduplicate_roots(
 /// - Deduplicates overlapping/nested root directories so each file appears at most once.
 /// - Interleaves results round-robin across roots so duplicates in separate roots meet early.
 pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
+    walk_roots_with_control(cfg, platform, || true)
+}
+
+/// Walks roots while periodically asking the caller whether traversal should continue.
+/// The callback runs between directory entries and during result interleaving.
+pub fn walk_roots_with_control<F>(
+    cfg: &ScanConfig,
+    platform: &dyn Platform,
+    mut should_continue: F,
+) -> WalkResult
+where
+    F: FnMut() -> bool,
+{
     let mut result = WalkResult::default();
     let roots = deduplicate_roots(&cfg.roots, platform, &mut result.skipped);
     let mut seen_paths: HashSet<PathBuf> = HashSet::new();
     let mut per_root: Vec<Vec<WalkedFile>> = Vec::with_capacity(roots.len());
 
     for root in roots {
+        if !should_continue() {
+            result.cancelled = true;
+            break;
+        }
         let mut files_in_root: Vec<WalkedFile> = Vec::new();
         let walker = WalkDir::new(&root)
             .follow_links(false)
@@ -92,7 +111,8 @@ pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
                     return true;
                 }
                 let Ok(meta) = fs::symlink_metadata(entry.path()) else {
-                    return false;
+                    // Keep the entry so WalkDir reports the metadata error below.
+                    return true;
                 };
                 if platform.is_reparse_point(&meta) {
                     return false;
@@ -107,6 +127,10 @@ pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
             });
 
         for item in walker {
+            if !should_continue() {
+                result.cancelled = true;
+                break;
+            }
             let entry = match item {
                 Ok(e) => e,
                 Err(err) => {
@@ -147,6 +171,16 @@ pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
             }
 
             let size = meta.len();
+            if size > crate::config::MAX_IMAGE_FILE_BYTES {
+                result.skipped.push(SkippedFile {
+                    path: path.to_path_buf(),
+                    reason: format!(
+                        "file size {size} bytes exceeds the 200 MiB limit ({} bytes)",
+                        crate::config::MAX_IMAGE_FILE_BYTES
+                    ),
+                });
+                continue;
+            }
             if size < cfg.min_bytes {
                 continue;
             }
@@ -176,6 +210,9 @@ pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
         }
 
         // Deterministic per-root order (helps HDD sequential reads and reproducible tests).
+        if result.cancelled {
+            break;
+        }
         files_in_root.sort_by(|a, b| a.path.cmp(&b.path));
         if !files_in_root.is_empty() {
             per_root.push(files_in_root);
@@ -186,8 +223,16 @@ pub fn walk_roots(cfg: &ScanConfig, platform: &dyn Platform) -> WalkResult {
     let total: usize = per_root.iter().map(Vec::len).sum();
     result.files.reserve(total);
     let max_len = per_root.iter().map(Vec::len).max().unwrap_or(0);
-    for idx in 0..max_len {
+    'interleave: for idx in 0..max_len {
+        if !should_continue() {
+            result.cancelled = true;
+            break;
+        }
         for root_files in &per_root {
+            if !should_continue() {
+                result.cancelled = true;
+                break 'interleave;
+            }
             if let Some(file) = root_files.get(idx) {
                 result.files.push(file.clone());
             }
@@ -238,6 +283,35 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, vec!["good.webp", "ok.jpg", "ok_upper.PNG"]);
+    }
+
+    #[test]
+    fn enforces_the_hard_200_mib_boundary_before_hashing() {
+        use std::fs::OpenOptions;
+        let dir = TempDir::new().unwrap();
+        let at_limit = dir.path().join("at-limit.jpg");
+        let over_limit = dir.path().join("over-limit.jpg");
+        File::create(&at_limit)
+            .unwrap()
+            .set_len(crate::config::MAX_IMAGE_FILE_BYTES)
+            .unwrap();
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&over_limit)
+            .unwrap()
+            .set_len(crate::config::MAX_IMAGE_FILE_BYTES + 1)
+            .unwrap();
+        let cfg = ScanConfig::new(vec![dir.path().to_path_buf()]);
+        let result = walk_roots(&cfg, default_platform().as_ref());
+        assert_eq!(result.files.len(), 1);
+        assert_eq!(result.files[0].path, fs::canonicalize(&at_limit).unwrap());
+        assert_eq!(result.skipped.len(), 1);
+        assert_eq!(
+            result.skipped[0].path,
+            fs::canonicalize(&over_limit).unwrap()
+        );
+        assert!(result.skipped[0].reason.contains("200 MiB"));
     }
 
     #[test]
@@ -316,6 +390,29 @@ mod tests {
             res.files[0].path.file_name().unwrap().to_string_lossy(),
             name
         );
+    }
+
+    #[test]
+    fn traversal_stops_when_control_callback_cancels() {
+        let dir = TempDir::new().unwrap();
+        for index in 0..20 {
+            write_bytes(
+                &dir.path().join(format!("image-{index}.jpg")),
+                12_000,
+                index as u8,
+            );
+        }
+
+        let cfg = ScanConfig::new(vec![dir.path().to_path_buf()]);
+        let mut checks = 0;
+        let result = walk_roots_with_control(&cfg, default_platform().as_ref(), || {
+            checks += 1;
+            checks < 5
+        });
+
+        assert!(result.cancelled);
+        assert!(checks >= 5);
+        assert!(result.files.len() < 20);
     }
 
     #[test]

@@ -126,6 +126,19 @@ impl GroupStore {
         self.files.is_empty()
     }
 
+    /// Estimates bytes reclaimable by keeping the reference (first member) of
+    /// each duplicate group and removing every other member.
+    ///
+    /// Missing file records are ignored defensively; normal GroupStore
+    /// invariants ensure every group member has a corresponding file record.
+    pub fn reclaimable_bytes(&self) -> u64 {
+        self.groups
+            .iter()
+            .flat_map(|group| group.members.iter().skip(1))
+            .filter_map(|member| self.files.get(&member.file))
+            .fold(0_u64, |total, file| total.saturating_add(file.info.size))
+    }
+
     fn group_contains(&self, id: FileId) -> bool {
         self.group_members.contains(&id)
     }
@@ -355,8 +368,10 @@ mod tests {
         assert!(store.group_members.contains(&FileId(2)));
         assert!(!store.group_members.contains(&FileId(3)));
 
-        // Replacing a grouped file with an unrelated hash rebuilds and removes it.
-        store.upsert(file(2, u64::MAX, 800));
+        // Replacing a grouped file with a hash far from every other file
+        // (Hamming distance 32 from both 0 and u64::MAX) rebuilds and removes
+        // it. Reusing u64::MAX here would match file 3 and form a new group.
+        store.upsert(file(2, 0x0000_0000_ffff_ffff, 800));
         assert!(!store.group_members.contains(&FileId(1)));
         assert!(!store.group_members.contains(&FileId(2)));
         assert!(!store.group_members.contains(&FileId(3)));
@@ -366,6 +381,23 @@ mod tests {
         assert!(store.group_members.contains(&FileId(4)));
         assert!(store.remove(FileId(3)));
         assert!(store.group_members.is_empty());
+    }
+
+    #[test]
+    fn reclaimable_bytes_sum_all_non_reference_members() {
+        let mut store = GroupStore::new(ScanConfig::new(vec![]));
+        store.upsert(file(1, 0, 900));
+        store.upsert(file(2, 0, 800));
+        store.upsert(file(3, 0, 700));
+        store.upsert(file(4, u64::MAX, 600));
+
+        // The best-ranked member is retained; only the other two are reclaimable.
+        assert_eq!(store.reclaimable_bytes(), (10_000 + 2) + (10_000 + 3));
+
+        assert!(store.remove(FileId(2)));
+        assert_eq!(store.reclaimable_bytes(), 10_000 + 3);
+        assert!(store.remove(FileId(3)));
+        assert_eq!(store.reclaimable_bytes(), 0);
     }
 
     #[test]

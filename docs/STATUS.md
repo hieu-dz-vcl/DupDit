@@ -47,9 +47,9 @@ Cập nhật lần cuối: 2026-12-23, sau khi merge PR #11.
 ## Việc tiếp theo
 
 1. Hoàn tất nghiệm thu M1c bằng benchmark RAM/thời gian trên ảnh 172 MP và bộ mẫu JPEG progressive/CMYK/YCCK.
-2. Hoàn tất M1e: property tests, kiểm tra `GroupStore` gia tăng so với batch, rồi nghiệm thu trên toàn bộ bảng SPEC.
+2. Nghiệm thu M1e trên toàn bộ bảng SPEC; đối chiếu nhóm gia tăng và batch bằng property tests đã có.
 3. Rà các đường còn cần buffer lớn: PNG Adam7, TIFF một strip lớn, WebP/BMP; đánh giá chốt an toàn 2 GiB.
-4. Tiếp tục M1f: Scanner pipeline, `dupdit scan`, CSV và benchmark đủ giai đoạn.
+4. Tiếp tục M1f: nối `dupdit scan` trực tiếp với `ScanHandle`, đủ tham số CLI/CSV và benchmark các giai đoạn.
 5. Giữ backlog rõ ràng: TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless chưa hỗ trợ.
 
 ## Việc cần người dùng
@@ -89,3 +89,4 @@ cargo build --release -p dupdit-app
 | 5 | 2026-12-23 | Gộp prototype giao diện ảo hóa 50.000 dòng vào `main`; CI sau merge xanh Linux/Windows. |
 | 6 | 2026-12-23 | Review decoder, sửa CI, thêm JPEG reduced-IDCT, cải thiện cấp phát/budget PNG-TIFF, merge PR #3; CI Linux/Windows xanh. |
 | 7 | 2026-12-23 | Merge PR #8 (SQLite cache), PR #7 (decode/hash benchmark), PR #9 (M2 Windows UI), PR #10 (M1e matcher/group batch) và PR #11 (M1f CLI bước đầu); xác nhận CI Linux/Windows. |
+| 8 | 2026-12-24 | Thêm `Scanner`/`ScanHandle` core với event, tạm dừng/tiếp tục/dừng và test chạy thư mục PNG thực; tick cache, GroupStore và property tests đã có trong ROADMAP. |

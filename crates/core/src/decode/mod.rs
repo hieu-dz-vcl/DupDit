@@ -22,11 +22,13 @@ mod raster;
 pub mod resample;
 mod tiff_stream;
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
 use thiserror::Error;
+
+use crate::config::MAX_IMAGE_FILE_BYTES;
 
 pub use format::{ImageFormat, sniff};
 pub use memory::{MemoryBudget, MemoryPermit};
@@ -45,6 +47,10 @@ pub enum DecodeError {
     Unsupported(String),
     #[error("file ảnh hỏng hoặc không hợp lệ: {0}")]
     Corrupt(String),
+    #[error("decoder panic: {0}")]
+    DecoderPanic(String),
+    #[error("file size {size} bytes exceeds the hard limit of {limit} bytes (200 MiB)")]
+    FileTooLarge { size: u64, limit: u64 },
 }
 
 impl From<ResampleError> for DecodeError {
@@ -94,6 +100,30 @@ impl Raw {
 }
 
 pub fn decode_file(path: &Path, budget: &MemoryBudget) -> Result<Decoded, DecodeError> {
+    guard_decoder_panics(|| decode_file_unguarded(path, budget))
+}
+
+fn guard_decoder_panics<T>(
+    decode: impl FnOnce() -> Result<T, DecodeError>,
+) -> Result<T, DecodeError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(decode)).unwrap_or_else(|payload| {
+        let detail = payload
+            .downcast_ref::<&str>()
+            .map(|message| (*message).to_owned())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "unknown decoder panic".to_owned());
+        Err(DecodeError::DecoderPanic(detail))
+    })
+}
+
+fn decode_file_unguarded(path: &Path, budget: &MemoryBudget) -> Result<Decoded, DecodeError> {
+    let size = fs::metadata(path)?.len();
+    if size > MAX_IMAGE_FILE_BYTES {
+        return Err(DecodeError::FileTooLarge {
+            size,
+            limit: MAX_IMAGE_FILE_BYTES,
+        });
+    }
     let format = detect_format(path)?;
 
     let (raw, exif) = match format {
@@ -223,6 +253,44 @@ mod format_hash_acceptance_tests {
                 path.display()
             );
         }
+    }
+
+    #[test]
+    fn decoder_panic_is_distinct_and_next_file_still_decodes() {
+        let dir = tempdir().unwrap();
+        let good = dir.path().join("good.png");
+        let photo = dupdit_testkit::synth::generate_photo(320, 240, 0xD0_19);
+        dupdit_testkit::synth::save_png(&good, &photo);
+        let panic_result = guard_decoder_panics(|| -> Result<(), DecodeError> {
+            panic!("decoder fixture panic");
+        });
+        assert!(matches!(
+            panic_result,
+            Err(DecodeError::DecoderPanic(message)) if message.contains("decoder fixture panic")
+        ));
+        let budget = MemoryBudget::new(32 * 1024 * 1024);
+        assert!(decode_file(&good, &budget).is_ok());
+        assert_eq!(budget.used_bytes(), 0);
+    }
+
+    #[test]
+    fn direct_decode_rejects_sparse_file_over_200_mib_before_sniffing() {
+        use std::fs::OpenOptions;
+        let dir = tempdir().unwrap();
+        let oversized = dir.path().join("too-large.jpg");
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&oversized)
+            .unwrap()
+            .set_len(MAX_IMAGE_FILE_BYTES + 1)
+            .unwrap();
+        let budget = MemoryBudget::new(8 * 1024 * 1024);
+        assert!(matches!(
+            decode_file(&oversized, &budget),
+            Err(DecodeError::FileTooLarge { .. })
+        ));
+        assert_eq!(budget.used_bytes(), 0);
     }
 
     #[test]

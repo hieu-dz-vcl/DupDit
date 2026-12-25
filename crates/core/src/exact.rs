@@ -20,28 +20,58 @@ pub struct ExactGroup {
 pub struct ExactResult {
     pub groups: Vec<ExactGroup>,
     pub skipped: Vec<SkippedFile>,
+    pub cancelled: bool,
 }
 
 /// Streams a file read-only and returns its 256-bit BLAKE3 digest.
 pub fn blake3_file(path: &Path) -> io::Result<[u8; 32]> {
+    blake3_file_with_control(path, || true)
+        .map(|hash| hash.expect("uncontrolled hash cannot cancel"))
+}
+
+fn blake3_file_with_control<F>(path: &Path, mut should_continue: F) -> io::Result<Option<[u8; 32]>>
+where
+    F: FnMut() -> bool,
+{
     let mut file = File::open(path)?;
     let mut hasher = blake3::Hasher::new();
     let mut buf = vec![0u8; HASH_BUF_SIZE];
     loop {
+        if !should_continue() {
+            return Ok(None);
+        }
         let n = file.read(&mut buf)?;
         if n == 0 {
             break;
         }
         hasher.update(&buf[..n]);
     }
-    Ok(*hasher.finalize().as_bytes())
+    Ok(Some(*hasher.finalize().as_bytes()))
 }
 
 /// Groups byte-identical files by bucketing on file size first, then hashing
 /// only buckets with at least 2 files using BLAKE3.
 pub fn find_exact_groups(files: &[WalkedFile]) -> ExactResult {
+    find_exact_groups_with_control(files, || true)
+}
+
+/// Finds exact duplicates while allowing the caller to pause or cancel
+/// between files and read chunks.
+pub fn find_exact_groups_with_control<F>(
+    files: &[WalkedFile],
+    mut should_continue: F,
+) -> ExactResult
+where
+    F: FnMut() -> bool,
+{
     let mut by_size: HashMap<u64, Vec<&WalkedFile>> = HashMap::new();
     for file in files {
+        if !should_continue() {
+            return ExactResult {
+                cancelled: true,
+                ..ExactResult::default()
+            };
+        }
         by_size.entry(file.size).or_default().push(file);
     }
 
@@ -53,12 +83,20 @@ pub fn find_exact_groups(files: &[WalkedFile]) -> ExactResult {
             continue;
         }
         for file in bucket {
-            match blake3_file(&file.path) {
-                Ok(digest) => {
+            if !should_continue() {
+                result.cancelled = true;
+                return result;
+            }
+            match blake3_file_with_control(&file.path, &mut should_continue) {
+                Ok(Some(digest)) => {
                     by_hash
                         .entry((size, digest))
                         .or_default()
                         .push(file.clone());
+                }
+                Ok(None) => {
+                    result.cancelled = true;
+                    return result;
                 }
                 Err(err) => {
                     result.skipped.push(SkippedFile {
@@ -144,6 +182,26 @@ mod tests {
         let mut expected = vec![a1, a2];
         expected.sort();
         assert_eq!(paths, expected);
+    }
+
+    #[test]
+    fn exact_hashing_stops_when_control_callback_cancels() {
+        let dir = TempDir::new().unwrap();
+        let mut files = Vec::new();
+        for index in 0..8 {
+            let path = dir.path().join(format!("same-size-{index}.bin"));
+            fs::write(&path, vec![index as u8; 256 * 1024]).unwrap();
+            files.push(walked(path));
+        }
+
+        let mut checks = 0;
+        let result = find_exact_groups_with_control(&files, || {
+            checks += 1;
+            checks < 5
+        });
+
+        assert!(result.cancelled);
+        assert!(result.groups.is_empty());
     }
 
     #[test]
