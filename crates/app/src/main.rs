@@ -9,8 +9,8 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use eframe::egui;
 use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan};
 
-const ROW_HEIGHT: f32 = 112.0;
-const CARD_WIDTH: f32 = 310.0;
+const ROW_HEIGHT: f32 = 160.0;
+const CARD_WIDTH: f32 = 420.0;
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -26,9 +26,30 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             install_segoe_ui_font(&cc.egui_ctx);
+            install_readable_beige_theme(&cc.egui_ctx);
             Ok(Box::new(DupDitApp::default()))
         }),
     )
+}
+
+fn install_readable_beige_theme(ctx: &egui::Context) {
+    let mut style = (*ctx.style_of(egui::Theme::Light)).clone();
+    style.visuals = egui::Visuals::light();
+    style.visuals.panel_fill = egui::Color32::from_rgb(246, 240, 228);
+    style.visuals.window_fill = egui::Color32::from_rgb(246, 240, 228);
+    style.visuals.extreme_bg_color = egui::Color32::from_rgb(255, 252, 245);
+    style.visuals.faint_bg_color = egui::Color32::from_rgb(238, 230, 214);
+    style.visuals.override_text_color = Some(egui::Color32::from_rgb(48, 43, 36));
+    style.visuals.weak_text_color = Some(egui::Color32::from_rgb(104, 91, 74));
+    style.visuals.widgets.noninteractive.fg_stroke.color = egui::Color32::from_rgb(58, 51, 42);
+    style.visuals.widgets.inactive.fg_stroke.color = egui::Color32::from_rgb(58, 51, 42);
+    style.visuals.widgets.hovered.fg_stroke.color = egui::Color32::from_rgb(35, 31, 25);
+    style.visuals.widgets.active.fg_stroke.color = egui::Color32::from_rgb(35, 31, 25);
+    for font in style.text_styles.values_mut() {
+        font.size *= 1.5;
+    }
+    style.spacing.item_spacing = egui::vec2(10.0, 8.0);
+    ctx.set_style_of(egui::Theme::Light, style);
 }
 
 #[cfg(target_os = "windows")]
@@ -261,6 +282,8 @@ impl DupDitApp {
         }
     }
     fn group_row(&mut self, ui: &mut egui::Ui, index: usize) {
+        let line_left = ui.min_rect().left();
+        let line_right = ui.max_rect().right();
         // Clone only the visible row's small metadata/preview buffers. The list
         // itself remains virtualized, so off-screen groups allocate no textures.
         let images = self.groups[index].images.clone();
@@ -347,7 +370,15 @@ impl DupDitApp {
                 },
             );
         });
-        ui.separator();
+        let line_y = ui.cursor().min.y + 4.0;
+        ui.painter().line_segment(
+            [
+                egui::pos2(line_left, line_y),
+                egui::pos2(line_right, line_y),
+            ],
+            egui::Stroke::new(1.0, egui::Color32::from_rgb(190, 177, 153)),
+        );
+        ui.add_space(10.0);
     }
 }
 fn format_bytes(bytes: u64) -> String {
