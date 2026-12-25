@@ -106,9 +106,7 @@ pub fn append_skipped_log(path: &Path, skipped: &[SkippedFile]) -> io::Result<()
     for item in skipped {
         let clean = |value: &str| {
             value
-                .replace('\r', " ")
-                .replace('\n', " ")
-                .replace('\t', " ")
+                .replace(['\r', '\n', '\t'], " ")
         };
         writeln!(
             file,
