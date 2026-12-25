@@ -104,12 +104,7 @@ pub fn append_skipped_log(path: &Path, skipped: &[SkippedFile]) -> io::Result<()
     }
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     for item in skipped {
-        let clean = |value: &str| {
-            value
-                .replace('\r', " ")
-                .replace('\n', " ")
-                .replace('\t', " ")
-        };
+        let clean = |value: &str| value.replace(['\r', '\n', '\t'], " ");
         writeln!(
             file,
             "{} | {}",

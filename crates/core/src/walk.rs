@@ -305,9 +305,12 @@ mod tests {
         let cfg = ScanConfig::new(vec![dir.path().to_path_buf()]);
         let result = walk_roots(&cfg, default_platform().as_ref());
         assert_eq!(result.files.len(), 1);
-        assert_eq!(result.files[0].path, at_limit);
+        assert_eq!(result.files[0].path, fs::canonicalize(&at_limit).unwrap());
         assert_eq!(result.skipped.len(), 1);
-        assert_eq!(result.skipped[0].path, over_limit);
+        assert_eq!(
+            result.skipped[0].path,
+            fs::canonicalize(&over_limit).unwrap()
+        );
         assert!(result.skipped[0].reason.contains("200 MiB"));
     }
 
