@@ -307,7 +307,10 @@ mod tests {
         assert_eq!(result.files.len(), 1);
         assert_eq!(result.files[0].path, fs::canonicalize(&at_limit).unwrap());
         assert_eq!(result.skipped.len(), 1);
-        assert_eq!(result.skipped[0].path, fs::canonicalize(&over_limit).unwrap());
+        assert_eq!(
+            result.skipped[0].path,
+            fs::canonicalize(&over_limit).unwrap()
+        );
         assert!(result.skipped[0].reason.contains("200 MiB"));
     }
 
