@@ -143,101 +143,101 @@ impl eframe::App for DupDitApp {
         egui::CentralPanel::default()
             .frame(panel_frame)
             .show(ui, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.heading("DupDit");
-            ui.separator();
-            ui.label(&self.status);
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Thư mục");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.folder_input)
-                    .desired_width(360.0)
-                    .hint_text(r"C:\Ảnh cần quét"),
-            );
-            if ui.button("Thêm đường dẫn").clicked() {
-                self.add_folder(PathBuf::from(self.folder_input.trim()));
-            }
-            if ui.button("Chọn thư mục…").clicked()
-                && let Some(path) = rfd::FileDialog::new().pick_folder()
-            {
-                self.add_folder(path);
-            }
-        });
-        let dropped = ui.ctx().input(|input| {
-            input
-                .raw
-                .dropped_files
-                .iter()
-                .map(|file| file.path().to_path_buf())
-                .collect::<Vec<_>>()
-        });
-        for path in dropped {
-            self.add_folder(path);
-        }
-
-        if !self.folders.is_empty() {
-            let mut remove = None;
-            ui.collapsing(
-                format!("Thư mục đã chọn ({})", self.folders.len()),
-                |ui| {
-                    for (index, folder) in self.folders.iter().enumerate() {
-                        ui.horizontal(|ui| {
-                            ui.label(folder.display().to_string());
-                            if ui.small_button("Bỏ").clicked() {
-                                remove = Some(index);
-                            }
-                        });
-                    }
-                },
-            );
-            if let Some(index) = remove {
-                self.folders.remove(index);
-            }
-        }
-
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(
-                    !self.scanning && !self.folders.is_empty(),
-                    egui::Button::new("Quét ảnh trùng"),
-                )
-                .clicked()
-            {
-                self.begin_scan();
-            }
-            ui.separator();
-            ui.label(format!("{} nhóm", self.groups.len()));
-            ui.label(format!("{} ảnh đã tick", self.selected.len()));
-            if ui.button("Bỏ chọn").clicked() {
-                self.selected.clear();
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.add_enabled(false, egui::Button::new("Delete selected"));
-            ui.add_enabled(false, egui::Button::new("Move selected"));
-            ui.add_enabled(false, egui::Button::new("Copy selected"));
-            ui.label("Thao tác file sẽ được bật sau khi hoàn tất lớp kiểm tra an toàn.");
-        });
-        if !self.summary.is_empty() {
-            ui.small(&self.summary);
-        }
-        ui.separator();
-
-        if self.groups.is_empty() {
-            ui.centered_and_justified(|ui| {
-                ui.label("Chưa có kết quả. Chế độ hiện tại tìm file giống hệt từng byte.");
+            ui.horizontal_wrapped(|ui| {
+                ui.heading("DupDit");
+                ui.separator();
+                ui.label(&self.status);
             });
-            return;
-        }
-        egui::ScrollArea::vertical()
-            .id_salt("duplicate-groups")
-            .auto_shrink([false, false])
-            .show_rows(ui, ROW_HEIGHT, self.groups.len(), |ui, range| {
-                for index in range {
-                    self.group_row(ui, index);
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Thư mục");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.folder_input)
+                        .desired_width(360.0)
+                        .hint_text(r"C:\Ảnh cần quét"),
+                );
+                if ui.button("Thêm đường dẫn").clicked() {
+                    self.add_folder(PathBuf::from(self.folder_input.trim()));
+                }
+                if ui.button("Chọn thư mục…").clicked()
+                    && let Some(path) = rfd::FileDialog::new().pick_folder()
+                {
+                    self.add_folder(path);
                 }
             });
+            let dropped = ui.ctx().input(|input| {
+                input
+                    .raw
+                    .dropped_files
+                    .iter()
+                    .map(|file| file.path().to_path_buf())
+                    .collect::<Vec<_>>()
+            });
+            for path in dropped {
+                self.add_folder(path);
+            }
+
+            if !self.folders.is_empty() {
+                let mut remove = None;
+                ui.collapsing(
+                    format!("Thư mục đã chọn ({})", self.folders.len()),
+                    |ui| {
+                        for (index, folder) in self.folders.iter().enumerate() {
+                            ui.horizontal(|ui| {
+                                ui.label(folder.display().to_string());
+                                if ui.small_button("Bỏ").clicked() {
+                                    remove = Some(index);
+                                }
+                            });
+                        }
+                    },
+                );
+                if let Some(index) = remove {
+                    self.folders.remove(index);
+                }
+            }
+
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        !self.scanning && !self.folders.is_empty(),
+                        egui::Button::new("Quét ảnh trùng"),
+                    )
+                    .clicked()
+                {
+                    self.begin_scan();
+                }
+                ui.separator();
+                ui.label(format!("{} nhóm", self.groups.len()));
+                ui.label(format!("{} ảnh đã tick", self.selected.len()));
+                if ui.button("Bỏ chọn").clicked() {
+                    self.selected.clear();
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.add_enabled(false, egui::Button::new("Delete selected"));
+                ui.add_enabled(false, egui::Button::new("Move selected"));
+                ui.add_enabled(false, egui::Button::new("Copy selected"));
+                ui.label("Thao tác file sẽ được bật sau khi hoàn tất lớp kiểm tra an toàn.");
+            });
+            if !self.summary.is_empty() {
+                ui.small(&self.summary);
+            }
+            ui.separator();
+
+            if self.groups.is_empty() {
+                ui.centered_and_justified(|ui| {
+                    ui.label("Chưa có kết quả. Chế độ hiện tại tìm file giống hệt từng byte.");
+                });
+                return;
+            }
+            egui::ScrollArea::vertical()
+                .id_salt("duplicate-groups")
+                .auto_shrink([false, false])
+                .show_rows(ui, ROW_HEIGHT, self.groups.len(), |ui, range| {
+                    for index in range {
+                        self.group_row(ui, index);
+                    }
+                });
             });
     }
 }
