@@ -75,22 +75,22 @@ pub fn generate_photo(width: u32, height: u32, seed: u64) -> RgbImage {
     img
 }
 
-/// Generates a sparse-line white-background engineering drawing with a shared
-/// border and title block in the bottom-right corner.
+/// Generates a high-contrast structured graphic with a shared frame
+/// and a small footer panel.
 ///
-/// Different `seed` values produce distinctly different interior geometry while
-/// keeping the exact same white background, outer border, and title block.
-pub fn generate_drawing(
+/// Different `seed` values produce different interior patterns while keeping
+/// the same background, frame, and footer panel.
+pub fn generate_sparse_graphic(
     width: u32,
     height: u32,
     seed: u64,
-    tiny_revision_mark: Option<u32>,
+    tiny_detail: Option<u32>,
 ) -> RgbImage {
     let mut img = RgbImage::from_pixel(width, height, Rgb([255, 255, 255]));
     let stroke = (width.min(height) / 300).clamp(2, 6);
     let black = Rgb([20, 20, 20]);
 
-    // Outer frame shared by all drawings.
+    // Shared outer frame.
     let margin = (width.min(height) / 30).max(8);
     draw_rect_outline(
         &mut img,
@@ -102,7 +102,7 @@ pub fn generate_drawing(
         black,
     );
 
-    // Shared title block in the bottom-right corner.
+    // Shared footer panel in the bottom-right corner.
     let tb_w = width / 4;
     let tb_h = height / 8;
     let tb_x0 = width - margin - tb_w;
@@ -133,7 +133,7 @@ pub fn generate_drawing(
         black,
     );
 
-    // Unique interior CAD-like lines/boxes determined by `seed`.
+    // Unique interior geometric elements determined by `seed`.
     let mut rng = StdRng::seed_from_u64(seed);
     let x_min = margin * 2;
     let x_max = width.saturating_sub(margin * 2);
@@ -165,8 +165,8 @@ pub fn generate_drawing(
         draw_rect_outline(&mut img, x0, y0, x0 + bw, y0 + bh, stroke * 2, black);
     }
 
-    // Optional tiny revision mark inside the title block for informational SPEC case.
-    if let Some(rev) = tiny_revision_mark {
+    // Optional small detail used by an informational near-match test.
+    if let Some(rev) = tiny_detail {
         let mark_x = tb_x0 + 10 + (rev % 10) * 6;
         let mark_y = tb_y0 + 10;
         draw_rect_filled(
