@@ -101,10 +101,10 @@ pub fn build_acceptance_suite() -> AcceptanceSuite {
     // Case 4: Two visually similar structured graphics with different interior content.
     let c4_a = root.join("case4_graphic_a.png");
     let c4_b = root.join("case4_graphic_b.png");
-    let drawing_a = generate_sparse_graphic(1200, 900, 404, None);
-    let drawing_b = generate_sparse_graphic(1200, 900, 405, None);
-    save_png(&c4_a, &drawing_a);
-    save_png(&c4_b, &drawing_b);
+    let graphic_a = generate_sparse_graphic(1200, 900, 404, None);
+    let graphic_b = generate_sparse_graphic(1200, 900, 405, None);
+    save_png(&c4_a, &graphic_a);
+    save_png(&c4_b, &graphic_b);
     must_not_group.push((
         c4_a,
         c4_b,
@@ -114,9 +114,9 @@ pub fn build_acceptance_suite() -> AcceptanceSuite {
     // Case 5: Same source image in two resolutions (PNG full vs JPG 50%).
     let c5_png = root.join("case5_graphic_full.png");
     let c5_jpg = root.join("case5_graphic_half.jpg");
-    let drawing5 = generate_sparse_graphic(1600, 1200, 505, None);
-    save_png(&c5_png, &drawing5);
-    save_jpeg(&c5_jpg, &resize_rgb(&drawing5, 800, 600), 90);
+    let graphic5 = generate_sparse_graphic(1600, 1200, 505, None);
+    save_png(&c5_png, &graphic5);
+    save_jpeg(&c5_jpg, &resize_rgb(&graphic5, 800, 600), 90);
     expected_groups.push(ExpectedGroup {
         label: "same graphic PNG full vs JPG 50%",
         kind: SuiteMatchKind::Near,

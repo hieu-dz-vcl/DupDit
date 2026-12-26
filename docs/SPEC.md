@@ -7,6 +7,7 @@ Nhãn: **[CHỐT]** người dùng đã nói rõ, bắt buộc. **[ĐỀ XUẤT]
 ## 1. Tóm tắt và bối cảnh
 
 - Chọn thư mục, phần mềm gom ảnh cùng nội dung thành **nhóm**, mỗi nhóm là **một dòng ảnh nằm ngang** để so sánh. Người dùng tick ảnh thừa rồi bấm Delete, Move hoặc Copy.
+- **Phạm vi sản phẩm [CHỐT]:** công cụ đa dụng cho file ảnh nói chung, không giới hạn theo lĩnh vực, chủ đề, phong cách hay mục đích tạo ảnh. Dữ liệu kiểm thử phải đa dạng về nội dung và kiểu hình ảnh; thuật toán chỉ đánh giá mức tương đồng của ảnh, không suy đoán lĩnh vực.
 - **[CHỐT]** Tốc độ là số 1, giao diện không cần đẹp. Một file `.exe`, cửa sổ riêng, không cài đặt, không mở trình duyệt. Quét ngầm: nhóm nào tìm thấy là hiện ngay, quét vẫn tiếp tục. Chỉ xử lý file ảnh có dung lượng tối đa 200 MiB; file lớn hơn được bỏ qua và ghi vào `skipped.txt`.
 - Quy mô: ổ `E:\` khoảng 300GB, khoảng 40.000 ảnh ứng viên, đã gặp ảnh tới 172 triệu pixel (ảnh có độ phân giải rất cao).
 - Định dạng: `.jpg .jpeg .png .webp .avif .bmp .tif .tiff`.

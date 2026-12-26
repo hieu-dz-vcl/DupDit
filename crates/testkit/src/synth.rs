@@ -156,7 +156,7 @@ pub fn generate_sparse_graphic(
         }
     }
 
-    // Add 3 bold interior rectangles so drawings differ meaningfully inside the frame.
+    // Add 3 bold interior rectangles so the graphic has distinct internal content.
     for _ in 0..3 {
         let bw = rng.random_range((width / 12).max(16)..(width / 4).max(32));
         let bh = rng.random_range((height / 12).max(16)..(height / 4).max(32));
