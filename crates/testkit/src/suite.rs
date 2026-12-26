@@ -5,7 +5,7 @@ use tempfile::TempDir;
 
 use crate::exif::inject_exif_app1;
 use crate::synth::{
-    encode_jpeg_bytes, generate_sparse_graphic, generate_gray16, generate_photo, resize_gray16,
+    encode_jpeg_bytes, generate_gray16, generate_photo, generate_sparse_graphic, resize_gray16,
     resize_rgb, rotate90_cw, save_jpeg, save_png, save_tiff_gray16, save_webp,
 };
 
@@ -105,7 +105,11 @@ pub fn build_acceptance_suite() -> AcceptanceSuite {
     let drawing_b = generate_sparse_graphic(1200, 900, 405, None);
     save_png(&c4_a, &drawing_a);
     save_png(&c4_b, &drawing_b);
-    must_not_group.push((c4_a, c4_b, "different graphics with similar framing but different content"));
+    must_not_group.push((
+        c4_a,
+        c4_b,
+        "different graphics with similar framing but different content",
+    ));
 
     // Case 5: Same source image in two resolutions (PNG full vs JPG 50%).
     let c5_png = root.join("case5_graphic_full.png");
