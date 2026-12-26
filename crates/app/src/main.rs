@@ -33,6 +33,8 @@ fn main() -> eframe::Result {
 }
 
 fn install_readable_beige_theme(ctx: &egui::Context) {
+    // Do not inherit the operating system's dark-mode preference.
+    ctx.set_theme(egui::Theme::Light);
     let mut style = (*ctx.style_of(egui::Theme::Light)).clone();
     style.visuals = egui::Visuals::light();
     style.visuals.panel_fill = egui::Color32::from_rgb(246, 240, 228);
