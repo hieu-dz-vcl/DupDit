@@ -5,7 +5,7 @@ use tempfile::TempDir;
 
 use crate::exif::inject_exif_app1;
 use crate::synth::{
-    encode_jpeg_bytes, generate_drawing, generate_gray16, generate_photo, resize_gray16,
+    encode_jpeg_bytes, generate_sparse_graphic, generate_gray16, generate_photo, resize_gray16,
     resize_rgb, rotate90_cw, save_jpeg, save_png, save_tiff_gray16, save_webp,
 };
 
@@ -98,23 +98,23 @@ pub fn build_acceptance_suite() -> AcceptanceSuite {
         members: vec![c3_a, c3_b],
     });
 
-    // Case 4: Two sparse white-background drawings with different content and shared title block.
-    let c4_a = root.join("case4_drawing_a.png");
-    let c4_b = root.join("case4_drawing_b.png");
-    let drawing_a = generate_drawing(1200, 900, 404, None);
-    let drawing_b = generate_drawing(1200, 900, 405, None);
+    // Case 4: Two visually similar structured graphics with different interior content.
+    let c4_a = root.join("case4_graphic_a.png");
+    let c4_b = root.join("case4_graphic_b.png");
+    let drawing_a = generate_sparse_graphic(1200, 900, 404, None);
+    let drawing_b = generate_sparse_graphic(1200, 900, 405, None);
     save_png(&c4_a, &drawing_a);
     save_png(&c4_b, &drawing_b);
-    must_not_group.push((c4_a, c4_b, "different sparse drawings sharing title block"));
+    must_not_group.push((c4_a, c4_b, "different graphics with similar framing but different content"));
 
-    // Case 5: Same drawing in two resolutions (PNG full vs JPG 50%).
-    let c5_png = root.join("case5_drawing_full.png");
-    let c5_jpg = root.join("case5_drawing_half.jpg");
-    let drawing5 = generate_drawing(1600, 1200, 505, None);
+    // Case 5: Same source image in two resolutions (PNG full vs JPG 50%).
+    let c5_png = root.join("case5_graphic_full.png");
+    let c5_jpg = root.join("case5_graphic_half.jpg");
+    let drawing5 = generate_sparse_graphic(1600, 1200, 505, None);
     save_png(&c5_png, &drawing5);
     save_jpeg(&c5_jpg, &resize_rgb(&drawing5, 800, 600), 90);
     expected_groups.push(ExpectedGroup {
-        label: "same drawing PNG full vs JPG 50%",
+        label: "same graphic PNG full vs JPG 50%",
         kind: SuiteMatchKind::Near,
         members: vec![c5_png, c5_jpg],
     });
@@ -160,11 +160,11 @@ pub fn build_acceptance_suite() -> AcceptanceSuite {
     fs::write(&c8_corrupt, bad).unwrap();
     expected_skipped.push(c8_corrupt);
 
-    // Informational revision pair: identical drawing except a tiny mark inside the title block.
+    // Informational near-match pair: same base image with a tiny visual detail changed.
     let rev1 = root.join("info_revision_1.png");
     let rev2 = root.join("info_revision_2.png");
-    save_png(&rev1, &generate_drawing(1200, 900, 808, Some(1)));
-    save_png(&rev2, &generate_drawing(1200, 900, 808, Some(2)));
+    save_png(&rev1, &generate_sparse_graphic(1200, 900, 808, Some(1)));
+    save_png(&rev2, &generate_sparse_graphic(1200, 900, 808, Some(2)));
 
     AcceptanceSuite {
         dir,
