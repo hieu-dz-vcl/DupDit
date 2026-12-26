@@ -8,7 +8,7 @@ Nhãn: **[CHỐT]** người dùng đã nói rõ, bắt buộc. **[ĐỀ XUẤT]
 
 - Chọn thư mục, phần mềm gom ảnh cùng nội dung thành **nhóm**, mỗi nhóm là **một dòng ảnh nằm ngang** để so sánh. Người dùng tick ảnh thừa rồi bấm Delete, Move hoặc Copy.
 - **[CHỐT]** Tốc độ là số 1, giao diện không cần đẹp. Một file `.exe`, cửa sổ riêng, không cài đặt, không mở trình duyệt. Quét ngầm: nhóm nào tìm thấy là hiện ngay, quét vẫn tiếp tục. Chỉ xử lý file ảnh có dung lượng tối đa 200 MiB; file lớn hơn được bỏ qua và ghi vào `skipped.txt`.
-- Quy mô: ổ `E:\` khoảng 300GB, khoảng 40.000 ảnh ứng viên, đã gặp ảnh tới 172 triệu pixel (bản vẽ scan khổ lớn).
+- Quy mô: ổ `E:\` khoảng 300GB, khoảng 40.000 ảnh ứng viên, đã gặp ảnh tới 172 triệu pixel (ảnh có độ phân giải rất cao).
 - Định dạng: `.jpg .jpeg .png .webp .avif .bmp .tif .tiff`.
 - Giao diện tiếng Việt, tên file có dấu là bình thường.
 
@@ -34,7 +34,7 @@ Nhãn: **[CHỐT]** người dùng đã nói rõ, bắt buộc. **[ĐỀ XUẤT]
 ### 4.1 Duyệt file
 
 - Chọn một hoặc nhiều thư mục (hộp thoại hoặc kéo thả). Ảnh được so **chéo giữa mọi thư mục đã chọn**.
-- Bỏ ảnh có cạnh ngắn < 200px. Dung lượng tối thiểu chỉnh được, **[ĐỀ XUẤT]** mặc định 10KB (bản vẽ nét thưa có thể chỉ vài chục KB).
+- Bỏ ảnh có cạnh ngắn < 200px. Dung lượng tối thiểu chỉnh được, **[ĐỀ XUẤT]** mặc định 10KB (một số ảnh có nội dung thưa có thể chỉ vài chục KB).
 - Bỏ qua thư mục (không phân biệt hoa thường): `$recycle.bin`, `system volume information`, `node_modules`, `.git`, `cache`, `caches`, `gpucache`, `shadercache`, `thumbnails`, `temp`, `tmp`. Danh sách chỉnh được.
 - Không theo symlink và junction. File nằm trong hai thư mục gốc lồng nhau chỉ tính một lần. Hỗ trợ đường dẫn dài trên 260 ký tự (`\\?\`).
 
@@ -68,7 +68,7 @@ So theo pixel đã giải mã nên PNG, JPG, WebP cùng nội dung vẫn khớp.
   1. Tỉ lệ khung hình lệch ≤ 2%: `|w1·h2 − w2·h1| ≤ 0.02·w1·h2`.
   2. Hamming dHash 256 bit ≤ 4 × `max_dist`.
   3. Trên ảnh xám 256×256, chia thành 64×64 khối (mỗi khối 4×4 điểm), lấy chênh lệch tuyệt đối trung bình từng khối; **khối lớn nhất ≤ 8.5**.
-- Ngưỡng (10, 4×, 8.5) là giá trị khởi điểm từ ảnh mẫu tự tạo, **cần hiệu chỉnh trên dữ liệu thật**, nên lộ ra thành thanh độ nhạy. Giới hạn đã biết: hai bản sửa đổi của cùng bản vẽ chỉ khác vài chi tiết rất nhỏ có thể bị ghép nhầm hoặc bỏ sót; nhóm nghi ngờ nên gắn nhãn "có thể là bản sửa đổi".
+- Ngưỡng (10, 4×, 8.5) là giá trị khởi điểm từ ảnh mẫu tự tạo, **cần hiệu chỉnh trên dữ liệu thật**, nên lộ ra thành thanh độ nhạy. Giới hạn đã biết: hai phiên bản của cùng một ảnh chỉ khác một vài chi tiết rất nhỏ có thể bị ghép nhầm hoặc bỏ sót; nhóm nghi ngờ nên gắn nhãn "có thể là bản sửa đổi".
 
 ### 4.6 Gom nhóm **[CHỐT]**
 
@@ -91,7 +91,7 @@ So theo pixel đã giải mã nên PNG, JPG, WebP cùng nội dung vẫn khớp.
 
 | Cách làm sai | Hậu quả | Cách đúng |
 |---|---|---|
-| Chỉ dùng dHash 8×8 để kết luận trùng | Bản vẽ nền trắng nét thưa, chung khung tên bị coi là trùng (190/190 cặp khác nhau có khoảng cách ≤ 8) | Luôn xác minh thêm (4.5) |
+| Chỉ dùng dHash 8×8 để kết luận trùng | Hai ảnh đồ họa nền sáng, có bố cục tương tự nhưng nội dung khác nhau, bị coi là trùng (190/190 cặp khác nhau có khoảng cách ≤ 8) | Luôn xác minh thêm (4.5) |
 | Chia dHash thành vài băng, chỉ so ảnh cùng băng | Bỏ sót nhiều (4 băng × 16 bit chỉ tìm ra khoảng 33% cặp ở khoảng cách 8) | Vét cạn hoặc multi-index đủ `max_dist + 1` đoạn |
 | Bỏ qua âm thầm nhóm ứng viên quá lớn | Mất kết quả mà không ai biết | Không bỏ qua, hoặc báo rõ |
 | Ghép bắc cầu | Kéo vào nhóm ảnh thật ra khác | So trực tiếp với ảnh chuẩn |
@@ -99,7 +99,7 @@ So theo pixel đã giải mã nên PNG, JPG, WebP cùng nội dung vẫn khớp.
 | Xếp hạng theo EXIF hoặc đuôi file trước độ phân giải | Ảnh thu nhỏ có EXIF thắng ảnh gốc lớn hơn | Độ phân giải xếp đầu |
 | Đọc DateTimeOriginal ở IFD0 | Luôn coi là không có EXIF | Đọc ở Exif sub-IFD |
 | Bỏ qua EXIF Orientation | Ảnh xoay không khớp ảnh gốc | Xoay trước khi hash |
-| Dung lượng tối thiểu quá cao | Lọt PNG bản vẽ nhỏ | Ngưỡng chỉnh được, mặc định thấp |
+| Dung lượng tối thiểu quá cao | Lọt ảnh PNG dung lượng nhỏ | Ngưỡng chỉnh được, mặc định thấp |
 | Không kiểm tra dung lượng trước khi giải mã | File ảnh quá lớn có thể làm tốn RAM hoặc crash | Bỏ qua file trên 200 MiB, ghi vào `skipped.txt` |
 
 ## 5. Giao diện
@@ -165,8 +165,8 @@ Tự sinh bộ ảnh mẫu trong thư mục tạm. Kết quả đúng:
 | Ảnh gốc 2000×1500 và bản 600×450 có EXIF | Cùng nhóm, bản 2000×1500 ở cột trái |
 | WebP 2000×1500 (nhẹ) và JPG 1200×900 (nặng hơn) | Cùng nhóm, WebP ở cột trái (độ phân giải thắng dung lượng) |
 | Hai file giống hệt từng byte, tên có dấu, nháy đơn, nháy kép, `&` | Nhóm "giống hệt", đường dẫn hiển thị và copy đúng |
-| Hai bản vẽ nền trắng nét thưa, khác nội dung, chung khung tên | **Không** cùng nhóm |
-| Cùng bản vẽ ở hai độ phân giải (PNG và JPG, khoảng 50%) | Cùng nhóm |
+| Hai ảnh có bố cục tương tự nhưng nội dung khác nhau | **Không** cùng nhóm |
+| Cùng một ảnh ở hai độ phân giải (PNG và JPG, khoảng 50%) | Cùng nhóm |
 | TIFF 16-bit xám: bản gốc và bản thu nhỏ; hai TIFF không liên quan | Gốc và nhỏ cùng nhóm; hai ảnh không liên quan thì không |
 | Ảnh có EXIF Orientation = 6 và bản đã xoay thật | Cùng nhóm |
 | Chuỗi A, B, C với A và C cách nhau 16 bit | A và B cùng nhóm; C **không** vào nếu không khớp trực tiếp với A |
