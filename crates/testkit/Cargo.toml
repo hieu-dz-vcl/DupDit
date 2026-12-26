@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[[bin]]
+name = "dupdit-gen-corpus"
+path = "src/bin/gen_corpus.rs"
+
 [dependencies]
 image.workspace = true
 png.workspace = true
