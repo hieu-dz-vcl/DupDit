@@ -47,7 +47,7 @@ Cập nhật lần cuối: 2026-12-25, sau khi bổ sung property test bất bi�
 ## Việc tiếp theo
 
 1. Hoàn tất nghiệm thu M1c bằng benchmark RAM/thời gian trên ảnh 172 MP và bộ mẫu JPEG progressive/CMYK/YCCK.
-2. Nghiệm thu M1e trên toàn bộ bảng SPEC và bổ sung case chuỗi không bắc cầu/bản vẽ chung khung tên nếu bộ mẫu chưa phủ; property tests (gia tăng == batch, bất biến nhóm) đã có.
+2. Nghiệm thu M1e trên toàn bộ bảng SPEC và bổ sung case chuỗi không bắc cầu/ảnh khác nội dung nhưng có bố cục tương tự nếu bộ mẫu chưa phủ; property tests (gia tăng == batch, bất biến nhóm) đã có.
 3. Rà các đường còn cần buffer lớn: PNG Adam7, TIFF một strip lớn, WebP/BMP; đánh giá chốt an toàn 2 GiB.
 4. Tiếp tục M1f: nối `dupdit scan` trực tiếp với `ScanHandle`, đủ tham số CLI/CSV và benchmark các giai đoạn.
 5. Giữ backlog rõ ràng: TIFF planar-separated chưa hỗ trợ; AVIF chưa bật; JPEG grayscale 16-bit/lossless chưa hỗ trợ.
