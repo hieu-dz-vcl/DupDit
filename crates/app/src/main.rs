@@ -26,6 +26,11 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             install_segoe_ui_font(&cc.egui_ctx);
+            // Pin egui's theme preference to Light so OS dark-mode changes
+            // cannot replace the app's beige palette.
+            cc.egui_ctx.options_mut(|options| {
+                options.theme_preference = egui::ThemePreference::Light;
+            });
             install_readable_beige_theme(&cc.egui_ctx);
             Ok(Box::new(DupDitApp::default()))
         }),
