@@ -11,10 +11,10 @@ use thiserror::Error;
 
 use crate::config::HASH_VERSION;
 use crate::decode::{Decoded, GRAY_PIXELS};
-use crate::hash::{dhash64, dhash256};
+use crate::hash::{dhash64, dhash256, phash64};
 use crate::types::{FileId, FileInfo, SkippedFile};
 
-const SCHEMA_VERSION: u32 = 1;
+const SCHEMA_VERSION: u32 = 2;
 const DEFAULT_BATCH_SIZE: usize = 50;
 
 #[derive(Debug, Error)]
@@ -68,6 +68,7 @@ impl CacheInput {
 pub struct CachedFile {
     pub info: FileInfo,
     pub dhash64: u64,
+    pub phash64: u64,
     pub dhash256: [u8; 32],
     pub gray256: Box<[u8; GRAY_PIXELS]>,
     pub full_hash: Option<[u8; 32]>,
@@ -78,6 +79,7 @@ impl std::fmt::Debug for CachedFile {
         f.debug_struct("CachedFile")
             .field("info", &self.info)
             .field("dhash64", &self.dhash64)
+            .field("phash64", &self.phash64)
             .field("dhash256", &self.dhash256)
             .field("full_hash", &self.full_hash)
             .finish_non_exhaustive()
@@ -119,7 +121,7 @@ impl Cache {
         let path_bytes = encode_path(path);
         self.connection
             .query_row(
-                "SELECT id, width, height, has_exif, ext, dhash64, dhash256,
+                "SELECT id, width, height, has_exif, ext, dhash64, phash64, dhash256,
                         gray256, full_hash
                  FROM files
                  WHERE path = ?1 AND size = ?2 AND mtime_ns = ?3",
@@ -132,15 +134,16 @@ impl Cache {
                         row.get::<_, bool>(3)?,
                         row.get::<_, String>(4)?,
                         row.get::<_, i64>(5)?,
-                        row.get::<_, Vec<u8>>(6)?,
+                        row.get::<_, i64>(6)?,
                         row.get::<_, Vec<u8>>(7)?,
-                        row.get::<_, Option<Vec<u8>>>(8)?,
+                        row.get::<_, Vec<u8>>(8)?,
+                        row.get::<_, Option<Vec<u8>>>(9)?,
                     ))
                 },
             )
             .optional()?
             .map(
-                |(id, width, height, has_exif, ext, hash64, hash256, gray, full_hash)| {
+                |(id, width, height, has_exif, ext, hash64, phash, hash256, gray, full_hash)| {
                     let id =
                         u64::try_from(id).map_err(|_| CacheError::Corrupt("id âm".to_owned()))?;
                     let hash256: [u8; 32] = hash256.try_into().map_err(|bytes: Vec<u8>| {
@@ -180,6 +183,7 @@ impl Cache {
                             ext,
                         },
                         dhash64: u64::from_ne_bytes(hash64.to_ne_bytes()),
+                        phash64: u64::from_ne_bytes(phash.to_ne_bytes()),
                         dhash256: hash256,
                         gray256: gray,
                         full_hash,
@@ -278,11 +282,18 @@ fn initialize_schema(connection: &Connection) -> Result<(), CacheError> {
                 supported: SCHEMA_VERSION,
             });
         }
-        if found < SCHEMA_VERSION {
+        if found == 1 && SCHEMA_VERSION == 2 {
+            // Version 2 adds pHash64. Keep the user's action history and skipped
+            // records; the hash-version check below invalidates stale image rows.
+            connection.execute_batch(
+                "ALTER TABLE files ADD COLUMN phash64 INTEGER NOT NULL DEFAULT 0;",
+            )?;
+        } else if found < SCHEMA_VERSION {
+            // Unknown older layouts cannot be trusted, but action_log is an
+            // audit trail and is deliberately retained across cache migrations.
             connection.execute_batch(
                 "DROP TABLE IF EXISTS files;
-                 DROP TABLE IF EXISTS skipped;
-                 DROP TABLE IF EXISTS action_log;",
+                 DROP TABLE IF EXISTS skipped;",
             )?;
         }
     }
@@ -298,6 +309,7 @@ fn initialize_schema(connection: &Connection) -> Result<(), CacheError> {
             has_exif INTEGER NOT NULL,
             ext TEXT NOT NULL,
             dhash64 INTEGER NOT NULL,
+            phash64 INTEGER NOT NULL,
             dhash256 BLOB NOT NULL,
             gray256 BLOB NOT NULL,
             full_hash BLOB,
@@ -341,6 +353,7 @@ fn insert_entry(transaction: &Transaction<'_>, entry: &CacheInput) -> Result<(),
     let path = encode_path(&entry.path);
     let hash64 = i64::from_ne_bytes(dhash64(&entry.decoded.gray256).to_ne_bytes());
     let hash256 = dhash256(&entry.decoded.gray256);
+    let phash = i64::from_ne_bytes(phash64(&entry.decoded.gray256).to_ne_bytes());
     let gray = zstd::bulk::compress(&entry.decoded.gray256[..], 1)
         .map_err(|error| CacheError::Compression(error.to_string()))?;
 
@@ -351,14 +364,15 @@ fn insert_entry(transaction: &Transaction<'_>, entry: &CacheInput) -> Result<(),
     transaction.execute(
         "INSERT INTO files(
             path, size, mtime_ns, width, height, has_exif, ext,
-            dhash64, dhash256, gray256, full_hash
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+            dhash64, phash64, dhash256, gray256, full_hash
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
          ON CONFLICT(path, size, mtime_ns) DO UPDATE SET
             width = excluded.width,
             height = excluded.height,
             has_exif = excluded.has_exif,
             ext = excluded.ext,
             dhash64 = excluded.dhash64,
+            phash64 = excluded.phash64,
             dhash256 = excluded.dhash256,
             gray256 = excluded.gray256,
             full_hash = excluded.full_hash",
@@ -371,6 +385,7 @@ fn insert_entry(transaction: &Transaction<'_>, entry: &CacheInput) -> Result<(),
             entry.decoded.has_exif,
             entry.ext,
             hash64,
+            phash,
             hash256.as_slice(),
             gray,
             entry.full_hash.as_ref().map(|hash| hash.as_slice())
@@ -499,6 +514,7 @@ mod tests {
         let entry = input(image_path.clone(), 42, mtime, 17);
         let expected_hash64 = dhash64(&entry.decoded.gray256);
         let expected_hash256 = dhash256(&entry.decoded.gray256);
+        let expected_phash = phash64(&entry.decoded.gray256);
         let expected_gray = entry.decoded.gray256.clone();
 
         let mut cache = Cache::open(&db_path).unwrap();
@@ -511,6 +527,7 @@ mod tests {
         assert!(cached.info.has_exif);
         assert_eq!(cached.info.mtime, mtime);
         assert_eq!(cached.dhash64, expected_hash64);
+        assert_eq!(cached.phash64, expected_phash);
         assert_eq!(cached.dhash256, expected_hash256);
         assert_eq!(cached.gray256, expected_gray);
         assert_eq!(cached.full_hash, Some([17; 32]));
@@ -581,6 +598,50 @@ mod tests {
             Cache::open(&db_path),
             Err(CacheError::NewerSchema { found: 999, .. })
         ));
+    }
+
+    #[test]
+    fn p_hash_schema_migration_preserves_action_history() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("cache.db");
+        let cache = Cache::open(&db_path).unwrap();
+        cache
+            .connection
+            .execute(
+                "INSERT INTO action_log(id, at, op, src, dst, size, mtime_ns, result)
+                 VALUES (1, 1, 'delete', X'01', X'02', 1, 1, 'ok')",
+                [],
+            )
+            .unwrap();
+        cache
+            .connection
+            .execute("ALTER TABLE files DROP COLUMN phash64", [])
+            .unwrap();
+        cache
+            .connection
+            .execute(
+                "UPDATE meta SET value = '1' WHERE key = 'schema_version'",
+                [],
+            )
+            .unwrap();
+        drop(cache);
+
+        let cache = Cache::open(&db_path).unwrap();
+        let count: u32 = cache
+            .connection
+            .query_row("SELECT COUNT(*) FROM action_log", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+
+        let columns: Vec<String> = cache
+            .connection
+            .prepare("PRAGMA table_info(files)")
+            .unwrap()
+            .query_map([], |row| row.get(1))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(columns.iter().any(|column| column == "phash64"));
     }
 
     #[test]

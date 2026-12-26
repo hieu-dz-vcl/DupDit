@@ -52,8 +52,11 @@ pub fn build_groups(files: &[CachedFile], cfg: &ScanConfig) -> Vec<Group> {
         }
 
         let reference_file = &files[reference];
-        let mut candidate_indices =
-            candidate_index.matching_indices(reference_file.dhash64, cfg.max_dist);
+        let mut candidate_indices = candidate_index.matching_indices(
+            reference_file.dhash64,
+            reference_file.phash64,
+            cfg.max_dist,
+        );
         if let Some(hash) = reference_file.full_hash
             && let Some(exact) = exact_buckets.get(&(reference_file.info.size, hash))
         {
@@ -141,10 +144,28 @@ mod tests {
                 ext: "png".into(),
             },
             dhash64: 0,
+            phash64: 0,
             dhash256: [0; 32],
             gray256: Box::new([gray; 256 * 256]),
             full_hash: None,
         }
+    }
+
+    #[test]
+    fn phash_candidate_recovers_pair_outside_dhash64_radius() {
+        let mut reference = file(1, 2000, 1500, 80);
+        let mut candidate = file(2, 2000, 1500, 80);
+        reference.dhash64 = 0;
+        candidate.dhash64 = u64::MAX;
+        reference.phash64 = 0;
+        candidate.phash64 = 1;
+
+        let mut config = ScanConfig::new(vec![]);
+        config.max_dist = 1;
+        let groups = build_groups(&[reference, candidate], &config);
+
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].members.len(), 2);
     }
 
     #[test]
@@ -210,6 +231,7 @@ mod tests {
                         .to_ascii_lowercase(),
                 },
                 dhash64: 0,
+                phash64: 0,
                 dhash256: [0; 32],
                 gray256: Box::new([0; 256 * 256]),
                 full_hash: None,
@@ -231,6 +253,7 @@ mod tests {
             for variant in 0..4u64 {
                 let mut candidate = file((cluster as u64) * 10 + variant + 1, 2000, 1500, 80);
                 candidate.dhash64 = base ^ (1u64 << variant);
+                candidate.phash64 = candidate.dhash64;
                 candidate.info.size = 100_000 + variant;
                 files.push(candidate);
             }
@@ -289,6 +312,9 @@ mod tests {
         a.dhash64 = 0;
         b.dhash64 = 1;
         c.dhash64 = 3;
+        a.phash64 = 0;
+        b.phash64 = 1;
+        c.phash64 = 3;
         b.dhash256[0] = 1;
         c.dhash256[0] = 3;
         let mut cfg = ScanConfig::new(vec![]);

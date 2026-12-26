@@ -65,7 +65,9 @@ pub fn verify_near(a: &CachedFile, b: &CachedFile, cfg: &ScanConfig) -> bool {
 /// BK-tree nodes; active counts filter those stale entries from query results.
 pub(crate) struct MutableCandidateIndex {
     tree: BKTree<u64, Hamming64>,
+    phash_tree: BKTree<u64, Hamming64>,
     active_counts: BTreeMap<u64, usize>,
+    active_phash_counts: BTreeMap<u64, usize>,
     max_dist: u32,
 }
 
@@ -73,38 +75,60 @@ impl MutableCandidateIndex {
     pub(crate) fn new(max_dist: u32) -> Self {
         Self {
             tree: BKTree::new(Hamming64),
+            phash_tree: BKTree::new(Hamming64),
             active_counts: BTreeMap::new(),
+            active_phash_counts: BTreeMap::new(),
             max_dist,
         }
     }
 
-    pub(crate) fn insert(&mut self, hash: u64) {
-        let count = self.active_counts.entry(hash).or_insert(0);
+    pub(crate) fn insert(&mut self, dhash: u64, phash: u64) {
+        let count = self.active_counts.entry(dhash).or_insert(0);
         if *count == 0 {
-            self.tree.add(hash);
+            self.tree.add(dhash);
+        }
+        *count += 1;
+        let count = self.active_phash_counts.entry(phash).or_insert(0);
+        if *count == 0 {
+            self.phash_tree.add(phash);
         }
         *count += 1;
     }
 
-    pub(crate) fn remove(&mut self, hash: u64) {
-        if let Some(count) = self.active_counts.get_mut(&hash) {
+    pub(crate) fn remove(&mut self, dhash: u64, phash: u64) {
+        if let Some(count) = self.active_counts.get_mut(&dhash) {
             *count -= 1;
             if *count == 0 {
-                self.active_counts.remove(&hash);
+                self.active_counts.remove(&dhash);
+            }
+        }
+        if let Some(count) = self.active_phash_counts.get_mut(&phash) {
+            *count -= 1;
+            if *count == 0 {
+                self.active_phash_counts.remove(&phash);
             }
         }
     }
 
     /// True if at least one currently active hash can be a dHash candidate.
-    pub(crate) fn has_candidate(&self, hash: u64) -> bool {
+    pub(crate) fn has_candidate(&self, dhash: u64, phash: u64) -> bool {
         if self.max_dist >= 64 {
-            return !self.active_counts.is_empty();
+            return !self.active_counts.is_empty() || !self.active_phash_counts.is_empty();
         }
-        self.tree.find(&hash, self.max_dist).any(|(_, matched)| {
+        let dhash_match = self.tree.find(&dhash, self.max_dist).any(|(_, matched)| {
             self.active_counts
                 .get(matched)
                 .is_some_and(|count| *count > 0)
-        })
+        });
+        dhash_match
+            || self
+                .phash_tree
+                .find(&phash, self.max_dist)
+                .any(|(_, matched)| {
+                    self.active_phash_counts
+                        .get(matched)
+                        .is_some_and(|count| *count > 0)
+                })
     }
 }
 
@@ -125,6 +149,8 @@ impl Metric<u64> for Hamming64 {
 pub(crate) struct CandidateIndex {
     tree: BKTree<u64, Hamming64>,
     indices_by_hash: BTreeMap<u64, Vec<usize>>,
+    phash_tree: BKTree<u64, Hamming64>,
+    indices_by_phash: BTreeMap<u64, Vec<usize>>,
     all_indices: Vec<usize>,
 }
 
@@ -132,10 +158,19 @@ impl CandidateIndex {
     pub(crate) fn new(files: &[CachedFile]) -> Self {
         let mut indices_by_hash: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
         let mut insertion_order = Vec::new();
+        let mut indices_by_phash: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
+        let mut phash_insertion_order = Vec::new();
         for (index, file) in files.iter().enumerate() {
             match indices_by_hash.entry(file.dhash64) {
                 Entry::Vacant(entry) => {
                     insertion_order.push(file.dhash64);
+                    entry.insert(vec![index]);
+                }
+                Entry::Occupied(mut entry) => entry.get_mut().push(index),
+            }
+            match indices_by_phash.entry(file.phash64) {
+                Entry::Vacant(entry) => {
+                    phash_insertion_order.push(file.phash64);
                     entry.insert(vec![index]);
                 }
                 Entry::Occupied(mut entry) => entry.get_mut().push(index),
@@ -146,26 +181,37 @@ impl CandidateIndex {
         // building a needlessly skewed tree when neighbouring hashes are sorted.
         let mut tree = BKTree::new(Hamming64);
         tree.extend(insertion_order);
+        let mut phash_tree = BKTree::new(Hamming64);
+        phash_tree.extend(phash_insertion_order);
 
         Self {
             tree,
             indices_by_hash,
+            phash_tree,
+            indices_by_phash,
             all_indices: (0..files.len()).collect(),
         }
     }
 
     /// Returns all file indices whose dHash64 lies within the Hamming radius.
-    pub(crate) fn matching_indices(&self, hash: u64, max_dist: u32) -> Vec<usize> {
+    pub(crate) fn matching_indices(&self, dhash: u64, phash: u64, max_dist: u32) -> Vec<usize> {
         if max_dist >= 64 {
             return self.all_indices.clone();
         }
 
         let mut matches = Vec::new();
-        for (_, matched_hash) in self.tree.find(&hash, max_dist) {
+        for (_, matched_hash) in self.tree.find(&dhash, max_dist) {
             if let Some(indices) = self.indices_by_hash.get(matched_hash) {
                 matches.extend(indices.iter().copied());
             }
         }
+        for (_, matched_hash) in self.phash_tree.find(&phash, max_dist) {
+            if let Some(indices) = self.indices_by_phash.get(matched_hash) {
+                matches.extend(indices.iter().copied());
+            }
+        }
+        matches.sort_unstable();
+        matches.dedup();
         matches
     }
 }
@@ -219,6 +265,67 @@ pub fn candidate_pairs(files: &[CachedFile], max_dist: u32) -> Vec<(usize, usize
 
     pairs.sort_unstable();
     pairs
+}
+
+/// Counts the union of dHash64 and pHash64 candidate pairs without retaining
+/// the full pair list. Each left-hand image stores only its current candidate
+/// indices, which are sorted/deduplicated before counting.
+pub fn count_candidate_pairs_from_fingerprints(
+    dhashes: &[u64],
+    phashes: &[u64],
+    max_dist: u32,
+) -> Option<u64> {
+    if dhashes.len() != phashes.len() {
+        return None;
+    }
+    if dhashes.len() < 2 {
+        return Some(0);
+    }
+
+    fn make_index(hashes: &[u64]) -> (BKTree<u64, Hamming64>, BTreeMap<u64, Vec<usize>>) {
+        let mut buckets: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
+        let mut order = Vec::new();
+        for (index, hash) in hashes.iter().copied().enumerate() {
+            match buckets.entry(hash) {
+                Entry::Vacant(entry) => {
+                    order.push(hash);
+                    entry.insert(vec![index]);
+                }
+                Entry::Occupied(mut entry) => entry.get_mut().push(index),
+            }
+        }
+        let mut tree = BKTree::new(Hamming64);
+        tree.extend(order);
+        (tree, buckets)
+    }
+
+    if max_dist >= 64 {
+        let n = dhashes.len() as u64;
+        return Some(n.saturating_mul(n.saturating_sub(1)) / 2);
+    }
+
+    let (d_tree, d_buckets) = make_index(dhashes);
+    let (p_tree, p_buckets) = make_index(phashes);
+    let mut count = 0u64;
+
+    for (left, (&dhash, &phash)) in dhashes.iter().zip(phashes).enumerate() {
+        let mut candidates = Vec::new();
+        for (_, hash) in d_tree.find(&dhash, max_dist) {
+            if let Some(indices) = d_buckets.get(hash) {
+                candidates.extend(indices.iter().copied());
+            }
+        }
+        for (_, hash) in p_tree.find(&phash, max_dist) {
+            if let Some(indices) = p_buckets.get(hash) {
+                candidates.extend(indices.iter().copied());
+            }
+        }
+        candidates.sort_unstable();
+        candidates.dedup();
+        count =
+            count.saturating_add(candidates.iter().filter(|&&right| right > left).count() as u64);
+    }
+    Some(count)
 }
 
 /// Counts dHash64 candidate pairs without allocating the pair list.
@@ -342,20 +449,20 @@ mod tests {
     #[test]
     fn mutable_candidate_index_tracks_active_duplicate_hashes() {
         let mut index = MutableCandidateIndex::new(1);
-        index.insert(0);
-        index.insert(0);
-        assert!(index.has_candidate(1));
+        index.insert(0, 0);
+        index.insert(0, 0);
+        assert!(index.has_candidate(1, 1));
 
-        index.remove(0);
-        assert!(index.has_candidate(1));
-        index.remove(0);
-        assert!(!index.has_candidate(1));
+        index.remove(0, 0);
+        assert!(index.has_candidate(1, 1));
+        index.remove(0, 0);
+        assert!(!index.has_candidate(1, 1));
 
         // Re-adding a previously removed hash reuses its BK-tree node.
-        index.insert(0);
-        assert!(index.has_candidate(1));
-        index.insert(u64::MAX);
-        assert!(index.has_candidate(1));
+        index.insert(0, 0);
+        assert!(index.has_candidate(1, 1));
+        index.insert(u64::MAX, u64::MAX);
+        assert!(index.has_candidate(1, 1));
     }
 
     #[test]
@@ -378,6 +485,18 @@ mod tests {
         let pairs = candidate_pairs(&files, 10);
         assert!(pairs.contains(&(0, 1)));
         assert!(!pairs.contains(&(0, 2)));
+    }
+
+    #[test]
+    fn candidate_index_recovers_pairs_from_phash_when_dhash64_misses() {
+        let mut a = test_file(1);
+        let mut b = test_file(2);
+        a.dhash64 = 0;
+        b.dhash64 = u64::MAX;
+        a.phash64 = 0;
+        b.phash64 = 1;
+        let index = CandidateIndex::new(&[a, b]);
+        assert_eq!(index.matching_indices(0, 0, 1), vec![0, 1]);
     }
 
     #[test]
@@ -477,6 +596,30 @@ mod tests {
     }
 
     #[test]
+    fn multihash_candidate_count_matches_brute_force_union() {
+        let dhashes = [0u64, 1, u64::MAX, 0, 0x8000_0000_0000_0000, 7];
+        let phashes = [u64::MAX, 0, u64::MAX, 1, 0, 6];
+        for radius in [0, 1, 2, 5, 10, 63, 64] {
+            let expected = (0..dhashes.len())
+                .flat_map(|left| ((left + 1)..dhashes.len()).map(move |right| (left, right)))
+                .filter(|(left, right)| {
+                    (dhashes[*left] ^ dhashes[*right]).count_ones() <= radius
+                        || (phashes[*left] ^ phashes[*right]).count_ones() <= radius
+                })
+                .count() as u64;
+            assert_eq!(
+                count_candidate_pairs_from_fingerprints(&dhashes, &phashes, radius),
+                Some(expected),
+                "radius {radius}"
+            );
+        }
+        assert_eq!(
+            count_candidate_pairs_from_fingerprints(&[1, 2], &[1], 1),
+            None
+        );
+    }
+
+    #[test]
     fn compact_hash_candidate_count_matches_materialized_pairs() {
         let hashes = [0u64, 1, 1, 0b1011, u64::MAX];
         for radius in [0, 1, 2, 4, 10, 63, 64] {
@@ -519,6 +662,7 @@ mod tests {
                 ext: "png".into(),
             },
             dhash64: 0,
+            phash64: 0,
             dhash256: [0; 32],
             gray256: Box::new([127; 256 * 256]),
             full_hash: None,

@@ -144,7 +144,10 @@ impl GroupStore {
     }
 
     fn may_match_existing(&self, file: &CachedFile) -> bool {
-        if self.candidate_index.has_candidate(file.dhash64) {
+        if self
+            .candidate_index
+            .has_candidate(file.dhash64, file.phash64)
+        {
             return true;
         }
         file.full_hash.is_some_and(|hash| {
@@ -155,14 +158,14 @@ impl GroupStore {
     }
 
     fn add_to_indexes(&mut self, file: &CachedFile) {
-        self.candidate_index.insert(file.dhash64);
+        self.candidate_index.insert(file.dhash64, file.phash64);
         if let Some(hash) = file.full_hash {
             *self.exact_counts.entry((file.info.size, hash)).or_insert(0) += 1;
         }
     }
 
     fn remove_from_indexes(&mut self, file: &CachedFile) {
-        self.candidate_index.remove(file.dhash64);
+        self.candidate_index.remove(file.dhash64, file.phash64);
         if let Some(hash) = file.full_hash {
             let key = (file.info.size, hash);
             if let Entry::Occupied(mut entry) = self.exact_counts.entry(key) {
@@ -216,6 +219,7 @@ mod tests {
                 ext: "png".into(),
             },
             dhash64: hash,
+            phash64: hash,
             dhash256: [0; 32],
             gray256: Box::new([100; 256 * 256]),
             full_hash: None,
@@ -252,6 +256,25 @@ mod tests {
         assert_matches_batch(&forward);
         assert_matches_batch(&reverse);
         assert_eq!(forward.groups()[0].id, GroupId(1));
+    }
+
+    #[test]
+    fn incremental_store_detects_phash_only_candidate() {
+        let mut config = ScanConfig::new(vec![]);
+        config.max_dist = 1;
+        let mut store = GroupStore::new(config);
+
+        let mut reference = file(1, 0, 900);
+        let mut candidate = file(2, u64::MAX, 800);
+        reference.phash64 = 0;
+        candidate.phash64 = 1;
+
+        store.upsert(reference);
+        store.upsert(candidate);
+
+        assert_eq!(store.groups().len(), 1);
+        assert_eq!(store.groups()[0].members.len(), 2);
+        assert_matches_batch(&store);
     }
 
     #[test]
@@ -438,6 +461,7 @@ mod randomized_invariant_tests {
                 ext: "png".into(),
             },
             dhash64: hash,
+            phash64: hash,
             dhash256: [((id.wrapping_mul(17)) & 0xff) as u8; 32],
             gray256: Box::new([((id * 13) % 256) as u8; 256 * 256]),
             full_hash: None,
