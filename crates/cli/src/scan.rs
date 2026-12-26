@@ -204,11 +204,18 @@ mod tests {
     fn scan_preserves_source_file_contents_and_modification_time() {
         let directory = TestDirectory::new();
         let source = directory.0.join("sample.png");
-        let image = image::RgbImage::from_fn(256, 256, |x, y| {
+        let image = image::RgbImage::from_fn(512, 512, |x, y| {
+            let mut value = (u64::from(x) << 32) | u64::from(y);
+            value = value
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                .wrapping_add(0xBF58_476D_1CE4_E5B9);
+            value ^= value >> 30;
+            value = value.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            value ^= value >> 27;
             image::Rgb([
-                ((x * 31 + y * 17) % 256) as u8,
-                ((x * 13 + y * 29) % 256) as u8,
-                ((x * 7 + y * 43) % 256) as u8,
+                (value & 0xFF) as u8,
+                ((value >> 16) & 0xFF) as u8,
+                ((value >> 32) & 0xFF) as u8,
             ])
         });
         image.save(&source).unwrap();
