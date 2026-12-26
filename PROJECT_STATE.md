@@ -28,7 +28,7 @@ _Last verified: 2026-12-24 (UTC)_
 1. Stabilize open PR chains: #38 is the base for #40; verify CI bottom-up and do not merge dependent work before its base is validated.
 2. Verify #32/#30 and #35/#37 overlap/ancestry; choose one canonical implementation per concern.
 3. Keep #36 draft until labelled search-quality evaluation exists. Candidate recall, final verifier recall, and hard-negative false-positive rate must be reported separately.
-4. Build a private, project-separated labelled corpus with architectural drawing positives and hard negatives (shared title blocks/different content; materially different revisions). No benchmark score is currently established.
+4. Build a private, project-separated labelled corpus with positive and hard-negative pairs across varied image content and visual styles, including visually similar layouts with different underlying content. No benchmark score is currently established.
 5. Classify all 50 branches against open PRs and unique commits before deleting anything.
 6. Require each agent task to state one objective, scope, dependencies, acceptance criteria, tests, and evidence. No parallel tasks that edit the same subsystem without an explicit dependency plan.
 
