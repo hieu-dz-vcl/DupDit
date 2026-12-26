@@ -1,4 +1,5 @@
 mod bench;
+mod matchbench;
 mod scan;
 
 use std::env;
@@ -20,6 +21,12 @@ fn main() -> ExitCode {
     }
 
     let command = args[0].as_str();
+    if command == "bench-match" {
+        return matchbench::run_match(&args[1..]);
+    }
+    if command == "bench-index" {
+        return matchbench::run_index(&args[1..]);
+    }
     if command == "scan" {
         return scan::run(&args[1..]);
     }

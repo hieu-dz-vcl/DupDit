@@ -1,0 +1,49 @@
+Corpus: 461 images decoded+hashed in 5.1s; 418 labelled pairs
+Images with PDQ quality < 50: 51
+
+== Stage 4 (current verify_near on labelled pairs, retrieval ignored) ==
+positives accepted 143, rejected 115 | hard-negative accepted (FP) 36 | easy-negative accepted 0 | uncertain 24
+label          family                                   pairs  accepted
+easy_negative  unrelated_images                            24         0
+hard_negative  alpha_vs_black_background                   12         0
+hard_negative  alpha_vs_white_background                   12        12
+hard_negative  color_vs_grayscale                          12        12
+hard_negative  different_frame_same_scene                  12         0
+hard_negative  local_content_change                        12         0
+hard_negative  low_entropy_blank_vs_marked                  6         0
+hard_negative  low_entropy_blurred_blobs                    6         0
+hard_negative  low_entropy_solid_equal_luma                 6         6
+hard_negative  low_entropy_solid_near_gray                  6         6
+hard_negative  low_entropy_sparse_strokes                   6         0
+hard_negative  same_layout_different_content               11         0
+hard_negative  similar_color_different_content             11         0
+positive       alpha_hidden_rgb                            12        12
+positive       brightness_shift                            12         0
+positive       contrast_shift                              12         0
+positive       exif_rotated                                12        12
+positive       format_bmp                                  12        12
+positive       format_tiff                                 12        12
+positive       format_webp                                 12        12
+positive       icc_p3_vs_srgb_tagged                       12         0
+positive       icc_p3_vs_untagged_srgb                     12         0
+positive       jpeg_q30                                    12        12
+positive       jpeg_q70                                    12        12
+positive       jpeg_q95                                    12        12
+positive       low_entropy_same_pixels_cross_format         6         6
+positive       resize_70                                   12        11
+positive       resize_half                                 12         6
+positive       sparse_brightness_shift                     12         0
+positive       sparse_format_webp                          12        12
+positive       sparse_jpeg_q30                             12         0
+positive       sparse_jpeg_q70                             12         0
+positive       sparse_resize_70                            12         0
+positive       sparse_resize_half                          12         0
+positive       upscale_150                                 12        12
+uncertain      icc_same_bytes_tag_mismatch                 12        12
+uncertain      sparse_tiny_detail_revision                 12         0
+
+== Stage 3 (candidate retrieval over all 461 images) ==
+main (dHash64 r10): candidates 4599 (9.98/img, 770 among low-entropy pairs) | positive recall 258/258 | hard-neg candidates 64/112 | end-to-end accepted: pos 143/258, hard-neg 36/112 | build 126.369µs query 889.55µs
+pr36 (dHash64 | pHash64 r10): candidates 4601 (9.98/img, 770 among low-entropy pairs) | positive recall 258/258 | hard-neg candidates 64/112 | end-to-end accepted: pos 143/258, hard-neg 36/112 | build 175.253µs query 1.652893ms
+v2-hash (dHash64 r10 | PDQ256 r31): candidates 4599 (9.98/img, 770 among low-entropy pairs) | positive recall 258/258 | hard-neg candidates 64/112 | end-to-end accepted: pos 143/258, hard-neg 36/112 | build 594.727µs query 3.645473ms
+v2-hash (dHash64 r10 | PDQ256 r31) +quality gate: candidates 4599 (9.98/img, 770 among low-entropy pairs) | positive recall 258/258 | hard-neg candidates 64/112 | end-to-end accepted: pos 143/258, hard-neg 36/112 | build 530.716µs query 3.289323ms

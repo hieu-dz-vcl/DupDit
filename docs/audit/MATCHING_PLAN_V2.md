@@ -52,3 +52,17 @@ Tiêu chí:
 2. PNG trong suốt vs bản đã ghép nền trắng: coi là cùng ảnh (khác định dạng) hay chỉ `Suspect`? Spec cũ xếp vào âm khó; mình thấy nó gần "khác định dạng" hơn.
 3. ICC: spec cũ xếp "P3 vs sRGB" vào âm khó, nhưng nếu cùng nội dung thì đó là cùng ảnh. Mình xếp cặp chuyển đúng profile là dương, cặp cùng byte khác tag là "mơ hồ". Cần anh xác nhận.
 4. PDQ: mình tự cài trên `gray256` thay vì dùng crate `pdqhash` 0.1.1, vì crate đó kéo `image 0.23` (bản cũ song song với 0.25 đang dùng) và nhận ảnh full-size. Chưa đối chiếu số bit với crate đó; sẽ làm trong benchmark.
+
+## 6. Kết quả đo đầu tiên (2026-12-26, bộ ảnh tổng hợp mặc định, release build)
+
+Số thô: `docs/benchmark/baseline_2026-12-26_bench-match.txt`, `docs/benchmark/index_2026-12-26_bench-index.txt`. Chạy lại: `dupdit-gen-corpus <dir>` rồi `dupdit bench-match <dir>` và `dupdit bench-index`.
+
+**Verify hiện tại (`verify_near`) là điểm yếu chính, không phải truy hồi ứng viên.**
+- Candidate recall: 258/258 ở cả 3 cấu hình (main, PR #36, dHash64+PDQ256). Trên bộ này không phân biệt được hash nào tốt hơn; chưa nên thêm hash thứ hai chỉ vì recall ứng viên.
+- Recall cuối chỉ 143/258. Mất hoàn toàn (0/12): brightness, contrast, ICC P3, và mọi biến thể của ảnh nền thưa trừ WebP lossless (JPEG, resize, brightness). `resize_half` ảnh thường 6/12. Nguyên nhân khả dĩ: cổng khối 4×4 `block_max = 8.5` nhạy với lệch sáng và với đường nét mảnh bị lệch khi nén/resize.
+- Âm khó bị chấp nhận sai: 36/112. Gồm màu vs xám 12/12, PNG trong suốt vs nền trắng 12/12, đỏ vs lục cùng độ sáng 6/6, hai xám phẳng lệch 3 mức 6/6. Đúng dự đoán mục 2.
+- Ảnh PDQ quality < 50: 51/461; cặp ứng viên giữa các ảnh này: 770/4599 (17%) dù chúng chỉ chiếm 11% ảnh, tức đúng chỗ gây bùng nổ ứng viên.
+
+**Chỉ mục (256-bit, bán kính 31, 100k hash, đã so kết quả giống hệt):** MIH ~33 µs/truy vấn, vét cạn ~643 µs, BK-tree ~7 ms (self-join ước 3,3 s / 64 s / 699 s). MIH thắng rõ từ 10k trở lên; BK-tree thua cả vét cạn ở bán kính này.
+
+**Hệ quả cho kế hoạch:** ưu tiên 1 là thay cổng khối bằng so sánh chịu được lệch sáng/nén (ví dụ chuẩn hóa độ sáng-tương phản trước khi so khối, hoặc dùng ngưỡng theo PDQ distance), cộng cổng màu và cổng ảnh ít chi tiết. PDQ và MIH để sau, chỉ cần khi quy mô lớn. Chưa đo trên ảnh thật; bộ tổng hợp phải được xem là bước đầu.

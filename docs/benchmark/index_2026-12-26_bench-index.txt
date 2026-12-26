@@ -1,0 +1,15 @@
+
+N=10000, radius 31, self-join over all hashes
+  linear   build   285.89µs  query    38.56µs  est. full join   385.6ms  hits(5000 queries) 5999
+  bk-tree  build     3.88ms  query   179.05µs  est. full join      1.8s  hits(5000 queries) 5999
+  mih      build    16.81ms  query    11.61µs  est. full join   116.1ms  hits(5000 queries) 5999
+
+N=50000, radius 31, self-join over all hashes
+  linear   build   554.78µs  query   200.55µs  est. full join     10.0s  hits(5000 queries) 5999
+  bk-tree  build    27.16ms  query     2.76ms  est. full join    137.8s  hits(5000 queries) 5999
+  mih      build   125.36ms  query    24.65µs  est. full join      1.2s  hits(5000 queries) 5999
+
+N=100000, radius 31, self-join over all hashes
+  linear   build     1.05ms  query   642.76µs  est. full join     64.3s  hits(5000 queries) 5999
+  bk-tree  build    73.84ms  query     6.99ms  est. full join    698.7s  hits(5000 queries) 5999
+  mih      build   223.15ms  query    33.38µs  est. full join      3.3s  hits(5000 queries) 5999
