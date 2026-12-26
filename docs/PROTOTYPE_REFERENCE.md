@@ -35,7 +35,7 @@ For any proposed decoder, hash, matcher, or cache change, compare baseline and c
 1. Wall time split into walk, exact hashing, decode, perceptual hash, matching/verification, and cache I/O.
 2. Peak RSS and maximum memory-budget usage, including very large images.
 3. Number of exact groups, near-duplicate groups, KEEP/DROP pairs, and skipped files.
-4. Precision/recall against manually labeled pairs, including EXIF rotations, alpha, 16-bit, resized/recompressed images, drawings, and unrelated images with similar layouts.
+4. Precision/recall against manually labeled pairs, including EXIF rotations, alpha, 16-bit, resized/recompressed images, varied photographic and graphic content, and unrelated images with similar visual layouts.
 5. Repeat-scan time with a warm cache.
 
 Do not claim a performance improvement from code inspection alone. Record measured results in `docs/BENCH.md` and bump `HASH_VERSION` whenever normalized pixels or hash semantics change.

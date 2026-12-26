@@ -19,12 +19,12 @@ Include these labelled pair families:
 
 | Label | Pair families | Expected outcome |
 |---|---|---|
-| positive | Same drawing/photo resized, recompressed, converted between supported formats, mild brightness/contrast change, small crop/scan variation, small edit that preserves the same underlying image | Same image / near duplicate |
-| hard_negative | Different architectural drawings sharing title block, border, page size, line density, or template; adjacent revisions with changed geometry/content; unrelated sparse line drawings | Must remain separate |
+| positive | Same source image resized, recompressed, converted between supported formats, mild brightness/contrast change, small crop/scan variation, small edit that preserves the same underlying image | Same image / near duplicate |
+| hard_negative | Different images with similar composition, framing, dominant colors, textures, repeated patterns, or layout but different underlying content; unrelated images with similar visual statistics | Must remain separate |
 | easy_negative | Clearly unrelated images | Must remain separate |
 | uncertain | Ambiguous revisions or insufficient provenance | Exclude from headline metrics |
 
-Important: two drawing revisions with materially different design content are hard negatives even when the title block and sheet layout match. Do not label them positive merely because they look similar.
+Important: two visually similar images with materially different content are hard negatives even when their framing, layout, or repeated visual elements match. Do not label them positive merely because they look similar.
 
 ### Split policy
 
@@ -73,7 +73,7 @@ Never report candidate recall as final matching recall. Include raw confusion-ma
 1. No regression in candidate recall on the held-out positive set.
 2. Any claimed recall gain must be accompanied by hard-negative false-positive rate and candidate-volume changes.
 3. No accepted pair may violate the current verifier rules.
-4. The architectural hard-negative set must have zero false-positive merges for release acceptance. Investigate every failure; do not hide it in an aggregate score.
+4. The hard-negative set must have zero false-positive merges for release acceptance. Investigate every failure; do not hide it in an aggregate score.
 5. Grouping must remain reference-based, not transitive. Validate the final reference and membership set, not just pairwise candidate counts.
 6. Record repeat-run variance and peak memory. The 200k run must remain within the product memory budget.
 

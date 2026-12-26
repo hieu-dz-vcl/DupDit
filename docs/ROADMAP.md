@@ -16,7 +16,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 ## M1. Core + CLI 🐧 (phần lớn công việc nằm ở đây)
 
 ### M1a. `testkit`: bộ ảnh mẫu
-- [x] Hàm sinh ảnh tổng hợp (có cấu trúc, không phải nhiễu thuần): ảnh "chụp", bản vẽ nền trắng nét thưa, khung tên chung
+- [x] Hàm sinh ảnh tổng hợp (có cấu trúc, không phải nhiễu thuần): ảnh "chụp", ảnh đồ họa có cấu trúc, bố cục lặp lại và nội dung khác nhau
 - [x] Sinh đủ các trường hợp bảng nghiệm thu SPEC mục 8 vào thư mục tạm (trừ khi cần định dạng chưa có bộ giải mã), kèm "đáp án" mong đợi (danh sách nhóm đúng)
 - [x] Tiện ích chụp "dấu vân tay" thư mục (sha256 + ngày sửa) cho bất biến "quét không ghi"
 
@@ -59,7 +59,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] Test thuộc tính: các bất biến 2 đến 5 của kiến trúc mục 9; gia tăng == batch trên dữ liệu ngẫu nhiên; quyết định có cần bước "settle" hay không (ADR mới)
 - [x] Cờ `SamePixels` cho nhóm khác định dạng (xác nhận pixel bằng nhau)
 
-**Xong khi**: toàn bộ bảng nghiệm thu SPEC mục 8 đạt trên bộ mẫu; chuỗi A, B, C không ghép bắc cầu; hai bản vẽ chung khung tên không cùng nhóm.
+**Xong khi**: toàn bộ bảng nghiệm thu SPEC mục 8 đạt trên bộ mẫu; chuỗi A, B, C không ghép bắc cầu; hai ảnh khác nội dung nhưng có bố cục tương tự không cùng nhóm.
 
 ### M1f. `Scanner`, CLI, benchmark
 - [x] `dupdit exact`: kiểm tra thư mục đầu vào, in nhóm exact, dung lượng thu hồi và lý do bỏ qua

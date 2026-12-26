@@ -1,7 +1,7 @@
 //! TIFF decoding one strip (or one row of tiles) at a time.
 //!
-//! Memory is bounded by the largest chunk, not by the image: scanners and CAD
-//! plotters normally write many small strips or tiles. A file that stores the
+//! Memory is bounded by the largest chunk, not by the image. TIFF files may
+//! store image data in many small strips or tiles. A file that stores the
 //! whole image as a single strip still decodes, with that strip reserved from
 //! the [`MemoryBudget`].
 

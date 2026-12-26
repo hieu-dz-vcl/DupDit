@@ -1,6 +1,6 @@
 # DupDit: hướng dẫn cho Claude (đọc đầu tiên mỗi session)
 
-DupDit là phần mềm Windows viết bằng **Rust** để tìm ảnh trùng trên ổ cứng lớn (khoảng 300GB, 40.000 ảnh). Phần mềm gom ảnh cùng nội dung thành nhóm, mỗi nhóm hiện thành một dòng ảnh nằm ngang, người dùng tick ảnh thừa rồi bấm Delete, Move hoặc Copy. Tên cũ trong bản đặc tả: "Dup Image Scanner".
+DupDit là phần mềm Windows viết bằng **Rust** để tìm ảnh trùng và gần giống trong tập hợp file ảnh nói chung (khoảng 300GB, 40.000 ảnh). Hỗ trợ nhiều nội dung ảnh và định dạng phổ biến; không được định hướng thuật toán, dữ liệu kiểm thử hay giao diện theo một lĩnh vực hoặc chủ đề ảnh cụ thể. Phần mềm gom ảnh cùng nội dung thành nhóm, mỗi nhóm hiện thành một dòng ảnh nằm ngang, người dùng tick ảnh thừa rồi bấm Delete, Move hoặc Copy. Tên cũ trong bản đặc tả: "Dup Image Scanner".
 
 Dự án làm qua **nhiều session**, mỗi session là một chat mới không nhớ gì. Mọi thứ cần biết nằm trong repo này.
 
