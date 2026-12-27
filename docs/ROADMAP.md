@@ -22,9 +22,9 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 **Xong khi**: test của `testkit` tự kiểm các ảnh sinh ra đúng kích thước/định dạng; tên file có dấu, nháy, `&` tạo được.
 
-### M1b. Duyệt và giống hệt từng byte
+### M1b. Duyệt file và xếp hạng (exact là phần code lịch sử, không còn là yêu cầu)
 - [x] `walk`: lọc đuôi, dung lượng tối thiểu, thư mục bỏ qua, không theo symlink/junction, chống thư mục gốc lồng nhau, round-robin giữa các gốc
-- [x] `exact`: gom theo dung lượng, blake3 toàn file, ra nhóm `Exact`
+- [x] Code lịch sử có `exact`; không còn là tiêu chí sản phẩm và không được mở rộng. Xem ADR-020 về việc thay thế/gỡ bỏ sau.
 - [x] `rank::cmp_quality` + test
 
 **Xong khi**: test các cặp giống hệt (kể cả tên đặc biệt) ra đúng nhóm; thư mục lồng nhau không đếm hai lần.
@@ -50,16 +50,18 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 **Xong khi**: chạy lần hai trên thư mục không đổi không giải mã lại file nào (đếm được); đổi một file thì chỉ file đó được xử lý lại.
 
-### M1e. So khớp và gom nhóm
-- [x] `matcher`: chỉ mục dHash64 recall-safe (BK-tree), test không bỏ sót so với vét cạn popcount
-- [x] `verify`: hàm thuần kiểm tra ba điều kiện (tỉ lệ, dHash256, khối 64×64)
-- [x] Test riêng từng cổng verify (tỉ lệ, dHash256, khối 64×64)
-- [x] `group_batch`: gom theo ảnh tham chiếu, không ghép bắc cầu
-- [x] `GroupStore` gia tăng (đổi ảnh chuẩn, tách thành viên)
-- [x] Test thuộc tính: các bất biến 2 đến 5 của kiến trúc mục 9; gia tăng == batch trên dữ liệu ngẫu nhiên; quyết định có cần bước "settle" hay không (ADR mới)
-- [x] Cờ `SamePixels` cho nhóm khác định dạng (xác nhận pixel bằng nhau)
+### M1e. Matching phiên bản cùng ảnh: pHash + SSIM
 
-**Xong khi**: toàn bộ bảng nghiệm thu SPEC mục 8 đạt trên bộ mẫu; chuỗi A, B, C không ghép bắc cầu; hai ảnh khác nội dung nhưng có bố cục tương tự không cùng nhóm.
+- [ ] Chuẩn hóa ảnh đầu vào dùng chung cho pHash và SSIM (EXIF Orientation, màu, alpha).
+- [ ] Tạo pHash và candidate retrieval; kiểm tra candidate recall so với vét cạn.
+- [ ] Thay dHash verifier bằng SSIM trên ảnh đã chuẩn hóa; chưa hard-code ngưỡng trước benchmark.
+- [ ] Cập nhật GroupStore để mọi thành viên xác minh trực tiếp với ảnh chuẩn; giữ bất biến không bắc cầu.
+- [ ] Loại exact/SamePixels khỏi kết quả và luồng sản phẩm; chỉ gỡ code cũ khi pipeline mới có test thay thế.
+- [ ] Bộ test positive: nén JPEG nhiều mức, resize nhiều tỷ lệ, JPG/PNG/WebP chuyển đổi.
+- [ ] Bộ hard-negative: ảnh khác nội dung nhưng cùng chủ thể, bố cục, màu hoặc texture.
+- [ ] Báo candidate recall, final recall, hard-negative FPR, candidate volume, thời gian và RAM; đánh giá trên held-out test.
+
+**Xong khi**: tìm được các biến thể thuộc phạm vi mà không ghép hard negatives; kết quả có số liệu benchmark lặp lại được. Không chấp nhận chỉ vì unit tests xanh.
 
 ### M1f. `Scanner`, CLI, benchmark
 - [x] `dupdit exact`: kiểm tra thư mục đầu vào, in nhóm exact, dung lượng thu hồi và lý do bỏ qua
@@ -122,7 +124,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 ## M7. Thử dữ liệu thật và hiệu chỉnh 🪟
 
 - [ ] Chạy trên ổ thật (người dùng chạy, gửi lại số liệu/ảnh chụp): đường dẫn dài, file bị khóa, ổ ngoài, tên có dấu, Telex
-- [ ] Hiệu chỉnh `max_dist`, ngưỡng khối, dung lượng tối thiểu; thêm thanh độ nhạy nếu cần
+- [ ] Hiệu chỉnh pHash radius, SSIM threshold và kích thước chuẩn hóa bằng dữ liệu thật; không thêm nhiều chế độ matching
 - [ ] Nhãn "có thể là bản sửa đổi" cho nhóm nghi ngờ
 - [ ] Xử lý các câu hỏi mở còn lại trong SPEC mục 9
 
