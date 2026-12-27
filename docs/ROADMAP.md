@@ -34,7 +34,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] PNG đọc theo dòng; Adam7 có full-frame fallback. TIFF strips/tile, TIFF 16-bit; strip chuyển từng hàng xám, tile giữ một tile-row buffer.
 - [x] WebP/BMP giải mã qua `image`; EXIF Orientation, `has_exif`, alpha nền trắng, 16-bit → 8-bit, area average về 256×256.
 - [ ] TIFF planar-separated; AVIF (ADR-011); JPEG grayscale 16-bit/lossless.
-- [x] `hash`: dHash64 và dHash256 từ `gray256`
+- [x] Hash dHash cũ đã có trong code; phần này là di sản, sẽ được thay bằng pHash theo M1e/ADR-020
 - [x] Test hồi quy decode/hash cho JPEG, PNG, TIFF Gray16, WebP, BMP; test file lỗi và kiểm tra MemoryBudget được nhả
 - [x] Ngân sách bộ nhớ dùng chung (semaphore theo byte), RAII và cấp phát bộ đệm có báo lỗi
 - [ ] Đo đỉnh RAM thật cho JPEG progressive, PNG Adam7, TIFF một strip lớn và WebP/BMP; rà lại chốt 2 GiB
@@ -89,7 +89,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [ ] Nhóm mới nối cuối không làm nhảy vị trí cuộn; bộ đếm "+N mới"; cập nhật nhóm có cột mới bên trái (bù `offset_x`, nhãn "mới")
 - [ ] Thanh công cụ: bắt đầu/tạm dừng/dừng, tiến độ, dung lượng tiết kiệm được, ETA
 - [ ] Sắp xếp dòng (dung lượng, ngày, vị trí) và công tắc "chèn trực tiếp"
-- [ ] Cài đặt: dung lượng tối thiểu, `max_dist`, thư mục bỏ qua, đường dẫn cache
+- [ ] Cài đặt: dung lượng tối thiểu, pHash radius, SSIM threshold, thư mục bỏ qua, đường dẫn cache
 
 **Xong khi**: quét một thư mục thật trên Windows, giao diện không đứng, nhóm hiện dần, cuộn không nhảy.
 
