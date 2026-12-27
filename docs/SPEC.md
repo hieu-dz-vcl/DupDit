@@ -52,25 +52,33 @@ Nhãn: **[CHỐT]** người dùng đã nói rõ, bắt buộc. **[ĐỀ XUẤT]
 
 ### 4.3 Dữ liệu lưu mỗi ảnh (cache SQLite)
 
-Đường dẫn, dung lượng, ngày sửa, rộng, cao, có EXIF, đuôi file, dHash 8×8 (64 bit), dHash 16×16 (256 bit), ảnh xám 256×256 nén, hash toàn file (chỉ khi cần). Khóa theo (đường dẫn, dung lượng, ngày sửa): ảnh chưa đổi thì lần sau lấy lại, không đọc lại. Commit mỗi vài chục ảnh để tắt đột ngột vẫn tiếp tục được.
+Đường dẫn, dung lượng, ngày sửa, rộng, cao, EXIF, đuôi file, pHash và ảnh đã chuẩn hóa phục vụ SSIM. Cache khóa theo (đường dẫn, dung lượng, ngày sửa, HASH_VERSION); ảnh không đổi thì không giải mã lại.
 
-### 4.4 Ba mức trùng
+### 4.4 Mục tiêu matching: tìm các phiên bản của cùng một ảnh
 
-1. **Giống hệt từng byte**: cùng dung lượng và cùng hash toàn file. Không cần giải mã, làm đầu tiên.
-2. **Cùng pixel, khác định dạng**: giải mã đầy đủ cho pixel bằng nhau. Chỉ xác nhận cho nhóm đã bị gắn cờ, không chạy cả ổ.
-3. **Gần giống**: nén lại, thu nhỏ, đổi định dạng. Dùng dHash rồi xác minh.
+**[CHỐT]** DupDit tập trung tìm các phiên bản của cùng một ảnh sau khi upload/download qua nền tảng, bị nén lại, giảm độ phân giải/resize hoặc chuyển đổi định dạng. Không cần phát hiện file trùng 100% theo byte hay xây dựng chế độ exact duplicate.
 
-So theo pixel đã giải mã nên PNG, JPG, WebP cùng nội dung vẫn khớp. Mặc định không bắt ảnh bị cắt, xoay lệch hay đổi màu.
+Một pipeline duy nhất:
 
-### 4.5 Gần giống: tìm ứng viên rồi xác minh
+1. **Decode + normalize:** giải mã, áp dụng EXIF Orientation, chuẩn hóa màu/alpha và tạo biểu diễn ảnh dùng chung.
+2. **Tìm ứng viên bằng pHash:** dùng khoảng cách Hamming giữa perceptual hashes để lấy các ảnh có khả năng cùng nguồn.
+3. **Xác minh bằng SSIM:** chuẩn hóa hai ảnh về cùng kích thước và dùng Structural Similarity Index để xác minh cấu trúc/nội dung còn tương ứng.
+4. **Gom nhóm:** mọi thành viên phải xác minh trực tiếp với ảnh chuẩn; không ghép bắc cầu.
 
-- **Ứng viên**: khoảng cách Hamming dHash 64 bit ≤ `max_dist` (mặc định **10**). Phải **không bỏ sót**: so vét cạn bằng popcount, hoặc multi-index hashing chia 64 bit thành `max_dist + 1` đoạn.
-- **Xác minh, phải qua đủ cả ba**:
-  1. Tỉ lệ khung hình lệch ≤ 2%: `|w1·h2 − w2·h1| ≤ 0.02·w1·h2`.
-  2. Hamming dHash 256 bit ≤ 4 × `max_dist`.
-  3. Trên ảnh xám 256×256, chia thành 64×64 khối (mỗi khối 4×4 điểm), lấy chênh lệch tuyệt đối trung bình từng khối; **khối lớn nhất ≤ 8.5**.
-- Ngưỡng (10, 4×, 8.5) là giá trị khởi điểm từ ảnh mẫu tự tạo, **cần hiệu chỉnh trên dữ liệu thật**, nên lộ ra thành thanh độ nhạy. Giới hạn đã biết: hai phiên bản của cùng một ảnh chỉ khác một vài chi tiết rất nhỏ có thể bị ghép nhầm hoặc bỏ sót; nhóm nghi ngờ nên gắn nhãn "có thể là bản sửa đổi".
+pHash chỉ tìm ứng viên, không phải kết luận trùng. SSIM là cổng xác minh. Kích thước chuẩn hóa, pHash radius, cách tính SSIM và SSIM threshold phải được benchmark trên dữ liệu gán nhãn trước khi chốt; không tự đặt ngưỡng theo cảm tính.
 
+Phạm vi dương tính bắt buộc: cùng ảnh sau nén, resize/giảm độ phân giải và chuyển đổi JPG/PNG/WebP cùng các định dạng được hỗ trợ. Không nhắm tới crop, watermark, thêm chữ, đổi màu có chủ ý, chỉnh sửa nội dung hoặc ảnh chỉ cùng chủ thể/bố cục.
+
+### 4.5 Đánh giá chất lượng matching
+
+- Dataset đa dạng nội dung/phong cách, gồm ảnh nguồn và biến thể qua nhiều mức nén, resize, chuyển đổi định dạng.
+- Có hard negatives: ảnh khác nội dung nhưng gần giống về bố cục, màu sắc, texture hoặc chủ thể; chúng phải không bị ghép.
+- Báo riêng candidate recall, final recall, hard-negative false-positive rate, số cặp ứng viên, thời gian và RAM.
+- Chỉ mục pHash phải được kiểm tra recall so với vét cạn trên cùng tập dữ liệu.
+- Ngưỡng chỉ được chốt sau benchmark; không giữ mặc định các ngưỡng dHash cũ.
+- Ảnh tốt nhất trong nhóm xếp đầu theo độ phân giải, sau đó dung lượng, EXIF và tie-break hiện có.
+
+### 4.7 Xếp hạng chất lượng (thứ tự cột) **[CHỐT]**
 ### 4.6 Gom nhóm **[CHỐT]**
 
 - Sắp ảnh theo chất lượng giảm dần. Ảnh tốt nhất chưa thuộc nhóm nào là **ảnh chuẩn** (reference).
@@ -119,7 +127,7 @@ Một cửa sổ chính là danh sách nhóm cuộn dọc. Mỗi nhóm là một
 
 - Quét chạy nền. Nhóm tìm thấy là hiện ngay (có thể gom lô, ví dụ mỗi 100 nhóm). Giao diện **không bao giờ đứng**.
 - Nhóm mới **nối vào cuối** và không làm nhảy vị trí cuộn. Có bộ đếm "+N mới".
-- Một nhóm chỉ hiện khi ảnh thứ hai của nó đã được quét. Để bản trùng ở thư mục xa hiện sớm: làm bước "giống hệt từng byte" trước và quét xen kẽ giữa các thư mục.
+- Một nhóm chỉ hiện khi ảnh thứ hai của nó đã được quét. Để bản trùng ở thư mục xa hiện sớm: làm bước "phiên bản cùng ảnh" trước và quét xen kẽ giữa các thư mục.
 - Nhóm đang hiện nhận ảnh tốt hơn: ảnh mới vào đúng cột trái, **vị trí cuộn ngang được bù** bằng độ rộng cột mới để ảnh đang xem không xê dịch. Cột mới có nhãn "mới" vài giây.
 
 ### 5.3 Sắp xếp và lọc
