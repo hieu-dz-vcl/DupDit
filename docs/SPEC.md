@@ -168,12 +168,12 @@ Tự sinh bộ ảnh mẫu trong thư mục tạm. Kết quả đúng:
 |---|---|
 | Ảnh gốc 2000×1500 và bản 600×450 có EXIF | Cùng nhóm, bản 2000×1500 ở cột trái |
 | WebP 2000×1500 (nhẹ) và JPG 1200×900 (nặng hơn) | Cùng nhóm, WebP ở cột trái (độ phân giải thắng dung lượng) |
-| Hai file giống hệt từng byte, tên có dấu, nháy đơn, nháy kép, `&` | Nhóm "giống hệt", đường dẫn hiển thị và copy đúng |
+| Hai phiên bản cùng ảnh khác định dạng/độ phân giải, tên có dấu và ký tự đặc biệt | Cùng nhóm; đường dẫn hiển thị và thao tác file đúng |
 | Hai ảnh có bố cục tương tự nhưng nội dung khác nhau | **Không** cùng nhóm |
 | Cùng một ảnh ở hai độ phân giải (PNG và JPG, khoảng 50%) | Cùng nhóm |
 | TIFF 16-bit xám: bản gốc và bản thu nhỏ; hai TIFF không liên quan | Gốc và nhỏ cùng nhóm; hai ảnh không liên quan thì không |
 | Ảnh có EXIF Orientation = 6 và bản đã xoay thật | Cùng nhóm |
-| Chuỗi A, B, C với A và C cách nhau 16 bit | A và B cùng nhóm; C **không** vào nếu không khớp trực tiếp với A |
+| Chuỗi A, B, C trong đó C chỉ giống B nhưng không giống trực tiếp A | A và B cùng nhóm; C **không** vào nhóm A |
 | File hỏng | Vào `skipped.txt`, quét vẫn chạy tiếp |
 | Ảnh có dung lượng ≤ 200 MiB, kể cả ảnh độ phân giải cao | Xử lý được trong ngân sách bộ nhớ |
 | Ảnh có dung lượng > 200 MiB | Bị bỏ qua, ghi rõ lý do vào `skipped.txt`, lượt quét tiếp tục |
@@ -188,7 +188,7 @@ Kiểm thử cả hệ thống:
 
 ## 9. Làm sau, không làm, câu hỏi mở
 
-**[SAU]** (chưa duyệt, chỉ làm khi người dùng yêu cầu): bảo vệ khi xóa (so từng byte lần cuối với bản "giống hệt"); hoàn tác; phím tắt; "không phải trùng" nhớ vĩnh viễn và thư mục bảo vệ; quy tắc chọn thông minh; thanh độ nhạy và nhãn mức trùng; bảng tiết kiệm dung lượng; thư mục nhân bản và hardlink NTFS; quét lại gia tăng và kéo thả thư mục.
+**[SAU]** (chưa duyệt, chỉ làm khi người dùng yêu cầu): bảo vệ khi xóa (so từng byte lần cuối với ảnh chuẩn của nhóm); hoàn tác; phím tắt; "không phải trùng" nhớ vĩnh viễn và thư mục bảo vệ; quy tắc chọn thông minh; thanh độ nhạy và nhãn mức trùng; bảng tiết kiệm dung lượng; thư mục nhân bản và hardlink NTFS; quét lại gia tăng và kéo thả thư mục.
 
 **[KHÔNG]** (đã từ chối): cửa sổ xem phóng to riêng, chớp qua lại, bản đồ nhiệt khác biệt; khung danh sách nhóm bên trái với nút Next; giao diện web hay cổng localhost; cho ảnh trong nhóm xuống dòng hay chia đều chiều ngang; chặn việc xóa hết file của một nhóm (chỉ hỏi xác nhận).
 
