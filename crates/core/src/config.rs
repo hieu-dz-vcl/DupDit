@@ -12,7 +12,13 @@ pub const MAX_IMAGE_FILE_BYTES: u64 = 200 * 1024 * 1024;
 pub const DEFAULT_MAX_DIST: u32 = 10;
 pub const DEFAULT_RATIO_TOL: f64 = 0.02;
 pub const DEFAULT_DIST256_MULT: u32 = 4;
-pub const DEFAULT_BLOCK_MAX: f64 = 8.5;
+/// Side (in pixels of the 256x256 gray image) of the cells compared by the block gate.
+pub const BLOCK_CELL: usize = 16;
+/// Largest allowed per-cell mean difference after fitting a global gain/offset
+/// (tolerates brightness/contrast edits and compression; rejects local edits).
+pub const DEFAULT_BLOCK_MEAN_MAX: f64 = 16.0;
+/// Gain used by the lighting fit is clamped to this range.
+pub const FIT_GAIN_RANGE: (f64, f64) = (0.3, 3.0);
 pub const DEFAULT_MEM_BUDGET_BYTES: u64 = 512 * 1024 * 1024;
 
 pub const DEFAULT_EXTENSIONS: &[&str] =
@@ -54,7 +60,7 @@ pub struct ScanConfig {
     pub max_dist: u32,
     pub ratio_tol: f64,
     pub dist256_mult: u32,
-    pub block_max: f64,
+    pub block_mean_max: f64,
     pub cache_path: Option<PathBuf>,
     pub io_threads: Option<usize>,
     pub cpu_threads: Option<usize>,
@@ -80,7 +86,7 @@ impl ScanConfig {
             max_dist: DEFAULT_MAX_DIST,
             ratio_tol: DEFAULT_RATIO_TOL,
             dist256_mult: DEFAULT_DIST256_MULT,
-            block_max: DEFAULT_BLOCK_MAX,
+            block_mean_max: DEFAULT_BLOCK_MEAN_MAX,
             cache_path: None,
             io_threads: None,
             cpu_threads: None,
@@ -141,7 +147,7 @@ mod tests {
         assert_eq!(cfg.max_dist, 10);
         assert_eq!(cfg.max_dist256(), 40);
         assert!((cfg.ratio_tol - 0.02).abs() < f64::EPSILON);
-        assert!((cfg.block_max - 8.5).abs() < f64::EPSILON);
+        assert!((cfg.block_mean_max - 16.0).abs() < f64::EPSILON);
         assert!(cfg.allows_extension("JPG"));
         assert!(cfg.allows_extension(".tiff"));
         assert!(!cfg.allows_extension("gif"));

@@ -239,7 +239,7 @@ mod tests {
         let mut cfg = ScanConfig::new(vec![]);
         cfg.max_dist = 2;
         cfg.dist256_mult = 4;
-        cfg.block_max = 8.5;
+        cfg.block_mean_max = 16.0;
 
         let groups = build_groups(&files, &cfg);
         assert_eq!(groups.len(), 4);
@@ -294,7 +294,7 @@ mod tests {
         let mut cfg = ScanConfig::new(vec![]);
         cfg.max_dist = 1;
         cfg.dist256_mult = 4;
-        cfg.block_max = 8.5;
+        cfg.block_mean_max = 16.0;
         let groups = build_groups(&[a, b, c], &cfg);
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].members.len(), 2);

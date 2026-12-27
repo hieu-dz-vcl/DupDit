@@ -40,9 +40,9 @@ pub fn validate_config(config: &ScanConfig) -> Result<(), Vec<ConfigIssue>> {
             message: "must be finite and between 0 and 1",
         });
     }
-    if !config.block_max.is_finite() || config.block_max < 0.0 {
+    if !config.block_mean_max.is_finite() || config.block_mean_max < 0.0 {
         issues.push(ConfigIssue {
-            field: "block_max",
+            field: "block_mean_max",
             message: "must be finite and non-negative",
         });
     }
@@ -108,7 +108,7 @@ mod tests {
         config.min_short_side = 0;
         config.max_dist = 65;
         config.ratio_tol = f64::NAN;
-        config.block_max = f64::INFINITY;
+        config.block_mean_max = f64::INFINITY;
         config.mem_budget_bytes = 0;
         config.io_threads = Some(0);
         config.cpu_threads = Some(0);
@@ -125,7 +125,7 @@ mod tests {
                 "min_short_side",
                 "max_dist",
                 "ratio_tol",
-                "block_max",
+                "block_mean_max",
                 "mem_budget_bytes",
                 "io_threads",
                 "cpu_threads",
@@ -151,7 +151,7 @@ mod tests {
         config.min_short_side = 1;
         config.max_dist = 64;
         config.ratio_tol = 0.0;
-        config.block_max = 0.0;
+        config.block_mean_max = 0.0;
         config.mem_budget_bytes = 1;
         config.io_threads = Some(1);
         config.cpu_threads = Some(1);
@@ -175,14 +175,14 @@ mod tests {
             );
         }
 
-        for block_max in [-0.001, f64::NEG_INFINITY] {
+        for block_mean_max in [-0.001, f64::NEG_INFINITY] {
             let mut config = ScanConfig::new(vec!["photos".into()]);
-            config.block_max = block_max;
+            config.block_mean_max = block_mean_max;
 
             let issues = validate_config(&config).unwrap_err();
             assert_eq!(
                 issues.iter().map(|issue| issue.field).collect::<Vec<_>>(),
-                ["block_max"]
+                ["block_mean_max"]
             );
         }
     }

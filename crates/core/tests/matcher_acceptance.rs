@@ -30,7 +30,7 @@ fn strict_config() -> ScanConfig {
     config.max_dist = 0;
     config.dist256_mult = 1;
     config.ratio_tol = 0.02;
-    config.block_max = 8.5;
+    config.block_mean_max = 16.0;
     config
 }
 
@@ -61,25 +61,31 @@ fn verify_rejects_candidate_when_dhash256_gate_fails() {
 }
 
 #[test]
-fn verify_rejects_candidate_when_largest_block_difference_exceeds_limit() {
-    let reference = cached_file(1, 2000, 1500, 100);
-    let candidate = cached_file(2, 2000, 1500, 109);
+fn verify_rejects_candidate_when_local_content_differs() {
+    let mut reference = cached_file(1, 2000, 1500, 100);
+    let mut candidate = cached_file(2, 2000, 1500, 100);
+    // Same image except one 64x64 region (a pasted logo / edited area).
+    for y in 0..256 {
+        for x in 0..256 {
+            reference.gray256[y * 256 + x] = (x as u8) / 2;
+            candidate.gray256[y * 256 + x] = if x < 64 && y < 64 { 255 } else { (x as u8) / 2 };
+        }
+    }
 
     assert!(!verify_near(&reference, &candidate, &strict_config()));
 }
 
 #[test]
-fn verify_accepts_block_difference_at_the_configured_boundary() {
-    let reference = cached_file(1, 2000, 1500, 100);
-    let mut candidate = cached_file(2, 2000, 1500, 108);
+fn verify_accepts_global_brightness_and_contrast_change() {
+    let mut reference = cached_file(1, 2000, 1500, 100);
+    let mut candidate = cached_file(2, 2000, 1500, 100);
     for y in 0..256 {
         for x in 0..256 {
-            if (x + y) % 2 == 1 {
-                candidate.gray256[y * 256 + x] = 109;
-            }
+            let base = ((x * 3 + y) % 200) as f64 + 20.0;
+            reference.gray256[y * 256 + x] = base as u8;
+            candidate.gray256[y * 256 + x] = (base * 0.8 + 25.0) as u8;
         }
     }
 
-    // Every 4×4 block contains eight pixels at +8 and eight at +9: mean 8.5.
     assert!(verify_near(&reference, &candidate, &strict_config()));
 }

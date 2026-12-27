@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::bk_tree::{BKTree, Metric};
 use crate::cache::CachedFile;
-use crate::config::ScanConfig;
+use crate::config::{BLOCK_CELL, FIT_GAIN_RANGE, ScanConfig};
+use crate::decode::GRAY_PIXELS;
 
 /// Returns the Hamming distance between two 256-bit hashes.
 pub fn hamming256(a: &[u8; 32], b: &[u8; 32]) -> u32 {
@@ -30,26 +31,42 @@ pub fn aspect_ratio_matches(a: &CachedFile, b: &CachedFile, tolerance: f64) -> b
     lhs.abs_diff(rhs) as f64 <= tolerance.max(0.0) * scale as f64
 }
 
-/// Computes the largest mean absolute grayscale difference across the 64×64
-/// grid of 4×4 blocks in the normalized 256×256 images.
-pub fn max_block_mean_difference(a: &[u8; 256 * 256], b: &[u8; 256 * 256]) -> f64 {
-    let mut largest = 0.0f64;
-    for block_y in 0..64 {
-        for block_x in 0..64 {
-            let mut total = 0u32;
-            for dy in 0..4 {
-                let row = (block_y * 4 + dy) * 256 + block_x * 4;
-                for dx in 0..4 {
-                    total += u32::from(a[row + dx].abs_diff(b[row + dx]));
-                }
-            }
-            largest = largest.max(total as f64 / 16.0);
+/// Largest per-cell difference of block means between two normalized images,
+/// after fitting one global gain/offset (least squares on cell means) so that
+/// brightness/contrast edits and compression noise do not count as content
+/// change. Cells are `BLOCK_CELL`×`BLOCK_CELL` pixels of the 256×256 image.
+pub fn max_block_mean_difference(a: &[u8; GRAY_PIXELS], b: &[u8; GRAY_PIXELS]) -> f64 {
+    let side = 256 / BLOCK_CELL;
+    let means = |g: &[u8; GRAY_PIXELS]| -> Vec<f64> {
+        let mut out = vec![0f64; side * side];
+        for (i, value) in g.iter().enumerate() {
+            let (y, x) = (i / 256, i % 256);
+            out[(y / BLOCK_CELL) * side + x / BLOCK_CELL] += f64::from(*value);
         }
+        let area = (BLOCK_CELL * BLOCK_CELL) as f64;
+        out.iter().map(|sum| sum / area).collect()
+    };
+    let (ma, mb) = (means(a), means(b));
+    let n = ma.len() as f64;
+    let (mean_a, mean_b) = (ma.iter().sum::<f64>() / n, mb.iter().sum::<f64>() / n);
+    let (mut cov, mut var) = (0.0, 0.0);
+    for (x, y) in ma.iter().zip(&mb) {
+        cov += (x - mean_a) * (y - mean_b);
+        var += (y - mean_b).powi(2);
     }
-    largest
+    let (mut gain, mut offset) = (1.0, 0.0);
+    if var > 1e-9 {
+        gain = (cov / var).clamp(FIT_GAIN_RANGE.0, FIT_GAIN_RANGE.1);
+        offset = mean_a - gain * mean_b;
+    }
+    ma.iter()
+        .zip(&mb)
+        .map(|(x, y)| (x - gain * y - offset).abs())
+        .fold(0.0, f64::max)
 }
 
-/// Verifies all three near-duplicate conditions from SPEC §5.5.
+/// Verifies the near-duplicate conditions: aspect ratio, dHash256 distance and
+/// the lighting-tolerant block gate.
 pub fn verify_near(a: &CachedFile, b: &CachedFile, cfg: &ScanConfig) -> bool {
     if !aspect_ratio_matches(a, b, cfg.ratio_tol) {
         return false;
@@ -57,7 +74,7 @@ pub fn verify_near(a: &CachedFile, b: &CachedFile, cfg: &ScanConfig) -> bool {
     if hamming256(&a.dhash256, &b.dhash256) > cfg.max_dist256() {
         return false;
     }
-    max_block_mean_difference(&a.gray256, &b.gray256) <= cfg.block_max
+    max_block_mean_difference(&a.gray256, &b.gray256) <= cfg.block_mean_max
 }
 
 /// Mutable hash index used by GroupStore to detect mutations that cannot

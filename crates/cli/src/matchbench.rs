@@ -21,7 +21,6 @@ use dupdit_core::matcher::verify_near;
 use dupdit_core::pdq::{PDQ_NEAR_DUPLICATE_MAX_DIST, PDQ_QUALITY_MIN, pdq256};
 use dupdit_core::types::{FileId, FileInfo};
 
-
 fn read_csv(path: &Path) -> Result<Vec<HashMap<String, String>>, String> {
     let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut lines = text.lines();
@@ -54,7 +53,11 @@ fn phash64(gray: &[u8; GRAY_PIXELS]) -> u64 {
         }
     }
     let basis = |f: usize, s: usize| {
-        let scale = if f == 0 { (1.0 / N as f64).sqrt() } else { (2.0 / N as f64).sqrt() };
+        let scale = if f == 0 {
+            (1.0 / N as f64).sqrt()
+        } else {
+            (2.0 / N as f64).sqrt()
+        };
         scale * (std::f64::consts::PI * (2 * s + 1) as f64 * f as f64 / (2.0 * N as f64)).cos()
     };
     let mut coef = [0f64; 64];
@@ -73,7 +76,11 @@ fn phash64(gray: &[u8; GRAY_PIXELS]) -> u64 {
     sorted.sort_unstable_by(f64::total_cmp);
     let median = sorted[sorted.len() / 2];
     coef.iter().enumerate().fold(0u64, |h, (i, v)| {
-        if i != 0 && *v >= median { h | (1 << (63 - i)) } else { h }
+        if i != 0 && *v >= median {
+            h | (1 << (63 - i))
+        } else {
+            h
+        }
     })
 }
 
@@ -101,30 +108,52 @@ impl Config {
     }
 }
 
-fn candidates(config: Config, items: &[Item], max_dist: u32, gate: bool) -> (Vec<(ImageId, ImageId)>, Duration, Duration) {
+fn candidates(
+    config: Config,
+    items: &[Item],
+    max_dist: u32,
+    gate: bool,
+) -> (Vec<(ImageId, ImageId)>, Duration, Duration) {
     let build = Instant::now();
     let mut d = BkTreeIndex::new(HashKind::DHash64);
     for (i, it) in items.iter().enumerate() {
         d.insert(i as ImageId, &it.file.dhash64.to_le_bytes());
     }
     let mut p = BkTreeIndex::new(HashKind::PHash64);
-    let mut q = MihIndex::new(HashKind::Pdq256, MihIndex::recommended_chunks(HashKind::Pdq256, items.len()));
+    let mut q = MihIndex::new(
+        HashKind::Pdq256,
+        MihIndex::recommended_chunks(HashKind::Pdq256, items.len()),
+    );
     for (i, it) in items.iter().enumerate() {
         match config {
             Config::Pr36 => p.insert(i as ImageId, &it.phash.to_le_bytes()),
-            Config::V2Hash if !gate || it.quality >= PDQ_QUALITY_MIN => q.insert(i as ImageId, &it.pdq),
+            Config::V2Hash if !gate || it.quality >= PDQ_QUALITY_MIN => {
+                q.insert(i as ImageId, &it.pdq)
+            }
             _ => {}
         }
     }
     let build_t = build.elapsed();
     let query = Instant::now();
-    let downed: Vec<(ImageId, [u8; 8])> = items.iter().enumerate().map(|(i, it)| (i as ImageId, it.file.dhash64.to_le_bytes())).collect();
+    let downed: Vec<(ImageId, [u8; 8])> = items
+        .iter()
+        .enumerate()
+        .map(|(i, it)| (i as ImageId, it.file.dhash64.to_le_bytes()))
+        .collect();
     let pairs = self_join(&d, downed.iter().map(|(i, b)| (*i, &b[..])), max_dist);
     let mut all = pairs;
     match config {
         Config::Pr36 => {
-            let owned: Vec<(ImageId, [u8; 8])> = items.iter().enumerate().map(|(i, it)| (i as ImageId, it.phash.to_le_bytes())).collect();
-            all.extend(self_join(&p, owned.iter().map(|(i, b)| (*i, &b[..])), max_dist));
+            let owned: Vec<(ImageId, [u8; 8])> = items
+                .iter()
+                .enumerate()
+                .map(|(i, it)| (i as ImageId, it.phash.to_le_bytes()))
+                .collect();
+            all.extend(self_join(
+                &p,
+                owned.iter().map(|(i, b)| (*i, &b[..])),
+                max_dist,
+            ));
         }
         Config::V2Hash => {
             let owned: Vec<(ImageId, [u8; 32])> = items
@@ -133,7 +162,11 @@ fn candidates(config: Config, items: &[Item], max_dist: u32, gate: bool) -> (Vec
                 .filter(|(_, it)| !gate || it.quality >= PDQ_QUALITY_MIN)
                 .map(|(i, it)| (i as ImageId, it.pdq))
                 .collect();
-            all.extend(self_join(&q, owned.iter().map(|(i, b)| (*i, &b[..])), PDQ_NEAR_DUPLICATE_MAX_DIST));
+            all.extend(self_join(
+                &q,
+                owned.iter().map(|(i, b)| (*i, &b[..])),
+                PDQ_NEAR_DUPLICATE_MAX_DIST,
+            ));
         }
         Config::Main => {}
     }
@@ -145,7 +178,10 @@ pub fn run_match(args: &[String]) -> ExitCode {
         eprintln!("Usage: dupdit bench-match <corpus_dir>");
         return ExitCode::FAILURE;
     };
-    let (images, pairs) = match (read_csv(&dir.join("images.csv")), read_csv(&dir.join("pairs.csv"))) {
+    let (images, pairs) = match (
+        read_csv(&dir.join("images.csv")),
+        read_csv(&dir.join("pairs.csv")),
+    ) {
         (Ok(i), Ok(p)) => (i, p),
         (Err(e), _) | (_, Err(e)) => {
             eprintln!("{e}");
@@ -189,21 +225,43 @@ pub fn run_match(args: &[String]) -> ExitCode {
             },
         });
     }
-    println!("Corpus: {} images decoded+hashed in {:.1}s; {} labelled pairs", items.len(), started.elapsed().as_secs_f64(), pairs.len());
-    let low: HashSet<usize> = items.iter().enumerate().filter(|(_, i)| i.quality < PDQ_QUALITY_MIN).map(|(n, _)| n).collect();
+    println!(
+        "Corpus: {} images decoded+hashed in {:.1}s; {} labelled pairs",
+        items.len(),
+        started.elapsed().as_secs_f64(),
+        pairs.len()
+    );
+    let low: HashSet<usize> = items
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| i.quality < PDQ_QUALITY_MIN)
+        .map(|(n, _)| n)
+        .collect();
     println!("Images with PDQ quality < {PDQ_QUALITY_MIN}: {}", low.len());
 
     // Stage 4 on every labelled pair, independent of retrieval.
     let labelled: Vec<(usize, usize, String, String)> = pairs
         .iter()
-        .filter_map(|p| Some((*index_of.get(&p["left_image_id"])?, *index_of.get(&p["right_image_id"])?, p["label"].clone(), p["case_family"].clone())))
+        .filter_map(|p| {
+            Some((
+                *index_of.get(&p["left_image_id"])?,
+                *index_of.get(&p["right_image_id"])?,
+                p["label"].clone(),
+                p["case_family"].clone(),
+            ))
+        })
         .collect();
-    let accepted: Vec<bool> = labelled.iter().map(|(a, b, _, _)| verify_near(&items[*a].file, &items[*b].file, &cfg)).collect();
+    let accepted: Vec<bool> = labelled
+        .iter()
+        .map(|(a, b, _, _)| verify_near(&items[*a].file, &items[*b].file, &cfg))
+        .collect();
 
     let (mut tp, mut fnn, mut fp_hn, mut fp_en, mut unc) = (0, 0, 0, 0, 0);
     let mut by_family: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();
     for ((_, _, label, family), ok) in labelled.iter().zip(&accepted) {
-        let e = by_family.entry((label.clone(), family.clone())).or_default();
+        let e = by_family
+            .entry((label.clone(), family.clone()))
+            .or_default();
         e.0 += 1;
         e.1 += usize::from(*ok);
         match (label.as_str(), ok) {
@@ -216,21 +274,35 @@ pub fn run_match(args: &[String]) -> ExitCode {
         }
     }
     println!("\n== Stage 4 (current verify_near on labelled pairs, retrieval ignored) ==");
-    println!("positives accepted {tp}, rejected {fnn} | hard-negative accepted (FP) {fp_hn} | easy-negative accepted {fp_en} | uncertain {unc}");
-    println!("{:<14} {:<40} {:>5} {:>9}", "label", "family", "pairs", "accepted");
+    println!(
+        "positives accepted {tp}, rejected {fnn} | hard-negative accepted (FP) {fp_hn} | easy-negative accepted {fp_en} | uncertain {unc}"
+    );
+    println!(
+        "{:<14} {:<40} {:>5} {:>9}",
+        "label", "family", "pairs", "accepted"
+    );
     for ((label, family), (n, ok)) in &by_family {
         println!("{label:<14} {family:<40} {n:>5} {ok:>9}");
     }
 
-    println!("\n== Stage 3 (candidate retrieval over all {} images) ==", items.len());
-    for (config, gate) in [(Config::Main, false), (Config::Pr36, false), (Config::V2Hash, false), (Config::V2Hash, true)] {
+    println!(
+        "\n== Stage 3 (candidate retrieval over all {} images) ==",
+        items.len()
+    );
+    for (config, gate) in [
+        (Config::Main, false),
+        (Config::Pr36, false),
+        (Config::V2Hash, false),
+        (Config::V2Hash, true),
+    ] {
         let (cand, build, query) = candidates(config, &items, cfg.max_dist, gate);
         let set: HashSet<(ImageId, ImageId)> = cand.iter().copied().collect();
         let has = |a: usize, b: usize| {
             let (a, b) = (a as ImageId, b as ImageId);
             set.contains(&if a < b { (a, b) } else { (b, a) })
         };
-        let (mut pos, mut pos_hit, mut hn, mut hn_hit, mut e2e_pos, mut e2e_hn) = (0, 0, 0, 0, 0, 0);
+        let (mut pos, mut pos_hit, mut hn, mut hn_hit, mut e2e_pos, mut e2e_hn) =
+            (0, 0, 0, 0, 0, 0);
         for ((a, b, label, _), ok) in labelled.iter().zip(&accepted) {
             let hit = has(*a, *b);
             match label.as_str() {
@@ -247,7 +319,10 @@ pub fn run_match(args: &[String]) -> ExitCode {
                 _ => {}
             }
         }
-        let lowlow = cand.iter().filter(|(a, b)| low.contains(&(*a as usize)) && low.contains(&(*b as usize))).count();
+        let lowlow = cand
+            .iter()
+            .filter(|(a, b)| low.contains(&(*a as usize)) && low.contains(&(*b as usize)))
+            .count();
         println!(
             "{}{}: candidates {} ({:.2}/img, {} among low-entropy pairs) | positive recall {pos_hit}/{pos} | hard-neg candidates {hn_hit}/{hn} | end-to-end accepted: pos {e2e_pos}/{pos}, hard-neg {e2e_hn}/{hn} | build {:?} query {:?}",
             config.name(),
@@ -265,7 +340,11 @@ pub fn run_match(args: &[String]) -> ExitCode {
 /// Synthetic 256-bit index benchmark: BK-tree vs MIH vs linear at PDQ radius.
 pub fn run_index(args: &[String]) -> ExitCode {
     let sizes: Vec<usize> = args.iter().filter_map(|a| a.parse().ok()).collect();
-    let sizes = if sizes.is_empty() { vec![10_000, 50_000, 100_000] } else { sizes };
+    let sizes = if sizes.is_empty() {
+        vec![10_000, 50_000, 100_000]
+    } else {
+        sizes
+    };
     let radius = PDQ_NEAR_DUPLICATE_MAX_DIST;
     for n in sizes {
         let mut state = 0x1234_5678_9abc_def0u64;
@@ -283,7 +362,7 @@ pub fn run_index(args: &[String]) -> ExitCode {
             }
             hashes.push(h);
             // Plant a near neighbour (<= 20 flipped bits) for every 10th hash.
-            if hashes.len() % 10 == 0 && hashes.len() < n {
+            if hashes.len().is_multiple_of(10) && hashes.len() < n {
                 let mut near = h;
                 for _ in 0..(next() % 21) {
                     let bit = (next() % 256) as usize;
@@ -299,7 +378,10 @@ pub fn run_index(args: &[String]) -> ExitCode {
             let mut index: Box<dyn HashIndex> = match name {
                 "linear" => Box::new(LinearIndex::new(HashKind::Pdq256)),
                 "bk-tree" => Box::new(BkTreeIndex::new(HashKind::Pdq256)),
-                _ => Box::new(MihIndex::new(HashKind::Pdq256, MihIndex::recommended_chunks(HashKind::Pdq256, n))),
+                _ => Box::new(MihIndex::new(
+                    HashKind::Pdq256,
+                    MihIndex::recommended_chunks(HashKind::Pdq256, n),
+                )),
             };
             let t = Instant::now();
             for (i, h) in hashes.iter().enumerate() {
@@ -307,7 +389,11 @@ pub fn run_index(args: &[String]) -> ExitCode {
             }
             let build = t.elapsed();
             let t = Instant::now();
-            let found: usize = hashes.iter().take(sample).map(|h| index.query_within(h, radius).len()).sum();
+            let found: usize = hashes
+                .iter()
+                .take(sample)
+                .map(|h| index.query_within(h, radius).len())
+                .sum();
             let per_query = t.elapsed() / sample as u32;
             if reference.is_none() {
                 reference = Some(found);
@@ -315,7 +401,11 @@ pub fn run_index(args: &[String]) -> ExitCode {
             println!(
                 "  {name:<8} build {build:>10.2?}  query {per_query:>10.2?}  est. full join {:>9.1?}  hits({sample} queries) {found}{}",
                 per_query * n as u32,
-                if Some(found) == reference { "" } else { "  MISMATCH" }
+                if Some(found) == reference {
+                    ""
+                } else {
+                    "  MISMATCH"
+                }
             );
         }
     }

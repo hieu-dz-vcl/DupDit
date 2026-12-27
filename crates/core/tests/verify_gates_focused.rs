@@ -57,13 +57,15 @@ fn rejects_pair_when_dhash256_gate_fails() {
 fn rejects_pair_when_block_difference_gate_fails() {
     let a = cached_file(1);
     let mut b = cached_file(2);
-    // Change one 4x4 block: this exceeds the SPEC default of 8.5.
-    for y in 0..4 {
-        for x in 0..4 {
+    // Replace one 32x32 region (a watermark-sized local edit).
+    for y in 0..32 {
+        for x in 0..32 {
             b.gray256[y * 256 + x] = 255;
         }
     }
 
-    assert!(max_block_mean_difference(&a.gray256, &b.gray256) > 8.5);
+    assert!(
+        max_block_mean_difference(&a.gray256, &b.gray256) > ScanConfig::new(vec![]).block_mean_max
+    );
     assert!(!verify_near(&a, &b, &ScanConfig::new(vec![])));
 }
