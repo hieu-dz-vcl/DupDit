@@ -6,7 +6,7 @@ DupDit tập trung nhận diện ảnh cùng nguồn sau khi upload/download, n�
 
 Mục tiêu: nhanh, một file `.exe` không cần cài, quét ngầm (nhóm nào tìm thấy hiện ngay), xử lý được ảnh có độ phân giải rất cao, và an toàn: quét chỉ đọc, chỉ xóa/dời/copy khi bạn bấm nút trên ảnh đã tick.
 
-**Trạng thái: đang phát triển (đã hoàn thành khung M0, `testkit` M1a, và `walk`/`exact`/`rank` M1b; chưa có giải mã ảnh và giao diện hoàn chỉnh).** Xem [docs/STATUS.md](docs/STATUS.md).
+**Trạng thái: đang phát triển.** Decode, cache, matcher dHash và prototype UI đã có trong code; matching pHash + SSIM theo định hướng mới chưa được triển khai. Xem [docs/STATUS.md](docs/STATUS.md). Xem [docs/STATUS.md](docs/STATUS.md).
 
 ## Build và kiểm thử
 
