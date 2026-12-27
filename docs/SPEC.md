@@ -78,14 +78,12 @@ Phạm vi dương tính bắt buộc: cùng ảnh sau nén, resize/giảm độ 
 - Ngưỡng chỉ được chốt sau benchmark; không giữ mặc định các ngưỡng dHash cũ.
 - Ảnh tốt nhất trong nhóm xếp đầu theo độ phân giải, sau đó dung lượng, EXIF và tie-break hiện có.
 
-### 4.7 Xếp hạng chất lượng (thứ tự cột) **[CHỐT]**
 ### 4.6 Gom nhóm **[CHỐT]**
 
 - Sắp ảnh theo chất lượng giảm dần. Ảnh tốt nhất chưa thuộc nhóm nào là **ảnh chuẩn** (reference).
-- Mọi ảnh khác phải được xác minh **trực tiếp với ảnh chuẩn**, **không ghép bắc cầu** (A~B, B~C không suy ra A~C).
-- Quét ngầm gặp ảnh tốt hơn ảnh chuẩn: đổi ảnh chuẩn, xác minh lại mọi thành viên, ai không còn khớp thì tách ra.
-- **[ĐỀ XUẤT]** Báo mọi nhóm khớp, không lọc kiểu "chỉ khi bản kia kém chất lượng".
-- Nhóm 2 ảnh hiện như một cặp.
+- Mọi ảnh khác phải được xác minh **trực tiếp với ảnh chuẩn**, **không ghép bắc cầu**.
+- Quét ngầm gặp ảnh tốt hơn ảnh chuẩn: đổi ảnh chuẩn, xác minh lại mọi thành viên; ai không còn khớp thì tách ra.
+- Nhóm chỉ xuất hiện khi có ít nhất hai phiên bản được xác minh là cùng ảnh.
 
 ### 4.7 Xếp hạng chất lượng (thứ tự cột) **[CHỐT]**: ảnh tốt nhất ở cột ngoài cùng bên trái
 
@@ -94,22 +92,19 @@ Phạm vi dương tính bắt buộc: cùng ảnh sau nén, resize/giảm độ 
 3. Có EXIF camera đứng trước.
 4. Hòa nữa: ngày sửa rồi đường dẫn, chỉnh được (ngày cũ hay mới đứng trước: **câu hỏi mở**).
 
-**[ĐỀ XUẤT]** Mỗi cột hiện thêm ước lượng chất lượng nén JPEG (từ bảng lượng tử) và độ nét (phương sai Laplacian trên ảnh thu nhỏ). Chỉ để cảnh báo ảnh độ phân giải cao nhưng mờ, **không tự đổi thứ tự cột**.
+**[ĐỀ XUẤT]** Mỗi cột hiện thêm ước lượng chất lượng nén JPEG và độ nét. Chỉ để cảnh báo ảnh độ phân giải cao nhưng mờ, **không tự đổi thứ tự cột**.
 
 ### 4.8 Lỗi đã gặp khi thử nghiệm (không được lặp lại)
 
 | Cách làm sai | Hậu quả | Cách đúng |
 |---|---|---|
-| Chỉ dùng dHash 8×8 để kết luận trùng | Hai ảnh đồ họa nền sáng, có bố cục tương tự nhưng nội dung khác nhau, bị coi là trùng (190/190 cặp khác nhau có khoảng cách ≤ 8) | Luôn xác minh thêm (4.5) |
-| Chia dHash thành vài băng, chỉ so ảnh cùng băng | Bỏ sót nhiều (4 băng × 16 bit chỉ tìm ra khoảng 33% cặp ở khoảng cách 8) | Vét cạn hoặc multi-index đủ `max_dist + 1` đoạn |
-| Bỏ qua âm thầm nhóm ứng viên quá lớn | Mất kết quả mà không ai biết | Không bỏ qua, hoặc báo rõ |
-| Ghép bắc cầu | Kéo vào nhóm ảnh thật ra khác | So trực tiếp với ảnh chuẩn |
-| Không đổi TIFF 16-bit về 8-bit | Hash toàn số 0, mọi ảnh loại này giống nhau | Dịch phải 8 bit |
-| Xếp hạng theo EXIF hoặc đuôi file trước độ phân giải | Ảnh thu nhỏ có EXIF thắng ảnh gốc lớn hơn | Độ phân giải xếp đầu |
-| Đọc DateTimeOriginal ở IFD0 | Luôn coi là không có EXIF | Đọc ở Exif sub-IFD |
-| Bỏ qua EXIF Orientation | Ảnh xoay không khớp ảnh gốc | Xoay trước khi hash |
-| Dung lượng tối thiểu quá cao | Lọt ảnh PNG dung lượng nhỏ | Ngưỡng chỉnh được, mặc định thấp |
-| Không kiểm tra dung lượng trước khi giải mã | File ảnh quá lớn có thể làm tốn RAM hoặc crash | Bỏ qua file trên 200 MiB, ghi vào `skipped.txt` |
+| Dùng pHash để tự kết luận cùng ảnh | Ảnh khác nội dung nhưng có thống kê thị giác gần nhau có thể bị ghép | Luôn xác minh bằng SSIM và hard-negative benchmark |
+| Chọn ngưỡng pHash/SSIM bằng cảm tính | Bỏ sót hoặc ghép nhầm không kiểm soát | Hiệu chỉnh trên development/validation, báo held-out test |
+| Chỉ kiểm tra candidate recall | Có thể tìm được ứng viên nhưng verifier lại loại nhầm | Báo cả candidate recall và final recall |
+| Chỉ mục pHash không bảo đảm recall | Bỏ sót phiên bản cùng ảnh | Đối chiếu với vét cạn trên tập kiểm thử |
+| Ghép bắc cầu | Kéo vào nhóm ảnh không khớp trực tiếp | So trực tiếp với ảnh chuẩn |
+| Bỏ qua EXIF Orientation hoặc xử lý alpha/màu không nhất quán | Cùng ảnh có thể không khớp sau giải mã | Chuẩn hóa nhất quán trước khi tạo pHash/SSIM |
+| Không kiểm tra dung lượng trước khi giải mã | File ảnh quá lớn có thể làm tốn RAM hoặc crash | Bỏ qua file trên 200 MiB, ghi vào skipped.txt |
 
 ## 5. Giao diện
 
@@ -127,13 +122,13 @@ Một cửa sổ chính là danh sách nhóm cuộn dọc. Mỗi nhóm là một
 
 - Quét chạy nền. Nhóm tìm thấy là hiện ngay (có thể gom lô, ví dụ mỗi 100 nhóm). Giao diện **không bao giờ đứng**.
 - Nhóm mới **nối vào cuối** và không làm nhảy vị trí cuộn. Có bộ đếm "+N mới".
-- Một nhóm chỉ hiện khi ảnh thứ hai của nó đã được quét. Để bản trùng ở thư mục xa hiện sớm: làm bước "phiên bản cùng ảnh" trước và quét xen kẽ giữa các thư mục.
+- Một nhóm chỉ hiện khi ảnh thứ hai của nó đã được quét. Để bản trùng ở thư mục xa hiện sớm: làm bước tìm ứng viên pHash trước và quét xen kẽ giữa các thư mục.
 - Nhóm đang hiện nhận ảnh tốt hơn: ảnh mới vào đúng cột trái, **vị trí cuộn ngang được bù** bằng độ rộng cột mới để ảnh đang xem không xê dịch. Cột mới có nhãn "mới" vài giây.
 
 ### 5.3 Sắp xếp và lọc
 
 - **[CHỐT]** Sắp xếp dòng theo dung lượng, ngày, vị trí (thư mục).
-- **[ĐỀ XUẤT]** Thêm: dung lượng tiết kiệm được, số file trong nhóm, độ giống, độ phân giải, tên. Lọc theo mức trùng, nhóm có ảnh mất EXIF, nhóm có file nhẹ hơn 50% ảnh chuẩn.
+- **[ĐỀ XUẤT]** Thêm: dung lượng tiết kiệm được, số file trong nhóm, độ giống, độ phân giải, tên. Lọc theo độ tương đồng, nhóm có ảnh mất EXIF, nhóm có file nhẹ hơn 50% ảnh chuẩn.
 - Sắp xếp chỉ đổi thứ tự **dòng**; thứ tự **cột** luôn theo 4.7. Mặc định nhóm mới nối cuối, chỉ vào đúng chỗ khi bấm sắp xếp lại; có công tắc "chèn trực tiếp".
 
 ### 5.4 Cuộn và phóng **[CHỐT]**: ba kiểu cuộn không đụng nhau
@@ -155,7 +150,7 @@ Một cửa sổ chính là danh sách nhóm cuộn dọc. Mỗi nhóm là một
 - **Sau mỗi thao tác [CHỐT]**: Delete và Move đưa file ra khỏi nhóm; nhóm còn ≤ 1 ảnh thì biến khỏi danh sách. Các nhóm khác chứa file đó cũng cập nhật. File biến mất vì lý do khác (xóa trong Explorer) cũng bị loại khi phát hiện.
 - **Được phép xóa hết** mọi file của một nhóm. **[ĐỀ XUẤT]** Nếu lựa chọn gồm trọn một nhóm thì hiện hộp xác nhận (tắt được trong cài đặt). Mọi hộp xác nhận xóa ghi số file và tổng dung lượng.
 - **[ĐỀ XUẤT]** Nhật ký mọi Delete, Move, Copy (CSV hoặc SQLite cạnh app) để hoàn tác: Move đảo ngược, Delete khôi phục từ Thùng rác.
-- **[ĐỀ XUẤT]** Xuất CSV: `group_id, rank, path, width, height, size_bytes, has_exif, match` (rank 1 là ảnh chuẩn; match là giống hệt, cùng pixel hoặc gần giống).
+- **[ĐỀ XUẤT]** Xuất CSV: `group_id, rank, path, width, height, size_bytes, has_exif, match` (rank 1 là ảnh chuẩn; match là phiên bản cùng ảnh đã được pHash + SSIM xác minh).
 
 ## 7. Tốc độ và điều khiển quét
 
@@ -163,7 +158,7 @@ Một cửa sổ chính là danh sách nhóm cuộn dọc. Mỗi nhóm là một
 - **Đo trước khi tối ưu.** Benchmark tách thời gian đọc đĩa khỏi thời gian CPU. Nếu là HDD thì nút thắt là đọc đĩa.
 - **[ĐỀ XUẤT]** Tạm dừng, tiếp tục, dừng; hạ ưu tiên CPU và I/O để máy vẫn dùng được; ước tính thời gian còn lại.
 - **[SAU]** Liệt kê file bằng bảng MFT khi có quyền admin.
-- Mốc tham khảo (máy 2 nhân, dữ liệu giả): so khớp 200.000 ảnh khoảng 18 giây bằng vét cạn; quét trọn 8 ảnh PNG 139 triệu pixel (nền trắng, dễ nén) khoảng 1,4 giây. Bản Rust phải nhanh hơn.
+- Mốc tham khảo (máy 2 nhân, dữ liệu giả): tìm ứng viên pHash và xác minh SSIM trên 200.000 ảnh (đo benchmark thực tế); quét trọn 8 ảnh PNG 139 triệu pixel (nền trắng, dễ nén) khoảng 1,4 giây. Bản Rust phải nhanh hơn.
 
 ## 8. Nghiệm thu
 
@@ -197,4 +192,4 @@ Kiểm thử cả hệ thống:
 
 **[KHÔNG]** (đã từ chối): cửa sổ xem phóng to riêng, chớp qua lại, bản đồ nhiệt khác biệt; khung danh sách nhóm bên trái với nút Next; giao diện web hay cổng localhost; cho ảnh trong nhóm xuống dòng hay chia đều chiều ngang; chặn việc xóa hết file của một nhóm (chỉ hỏi xác nhận).
 
-**Câu hỏi mở** (hỏi người dùng khi tới lúc): dùng cá nhân hay phát cho người khác (quyết định repo public/private, giấy phép, ký số); mặc định Move/Copy ở mục 6 đã đúng ý chưa; giá trị mặc định dung lượng tối thiểu, `max_dist`, ngưỡng khối (chốt sau khi thử dữ liệu thật); tiêu chí hòa cuối khi xếp hạng; có cần HEIC không.
+**Câu hỏi mở** (hỏi người dùng khi tới lúc): dùng cá nhân hay phát cho người khác (quyết định repo public/private, giấy phép, ký số); mặc định Move/Copy ở mục 6 đã đúng ý chưa; giá trị mặc định dung lượng tối thiểu, pHash radius, SSIM threshold (chốt sau khi thử dữ liệu thật); tiêu chí hòa cuối khi xếp hạng; có cần HEIC không.
