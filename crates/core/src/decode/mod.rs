@@ -11,6 +11,7 @@
 //! | TIFF | one strip, or one row of tiles, at a time |
 //! | WebP, BMP | full decode through the image crate, reserved from the budget |
 
+pub mod chroma;
 pub mod format;
 pub mod gray;
 mod jpeg;
@@ -30,6 +31,7 @@ use thiserror::Error;
 
 use crate::config::MAX_IMAGE_FILE_BYTES;
 
+pub use chroma::{CHROMA_BYTES, ChromaSig};
 pub use format::{ImageFormat, sniff};
 pub use memory::{MemoryBudget, MemoryPermit};
 pub use resample::{AreaResizer, ResampleError};
@@ -66,6 +68,8 @@ pub struct Decoded {
     pub orientation: u8,
     pub has_exif: bool,
     pub gray256: Box<[u8; GRAY_PIXELS]>,
+    /// Color signature; `None` for sources that do not provide one (TIFF).
+    pub chroma: Option<ChromaSig>,
 }
 
 impl std::fmt::Debug for Decoded {
@@ -83,6 +87,7 @@ pub(crate) struct Raw {
     pub width: u32,
     pub height: u32,
     pub gray: Box<[u8; GRAY_PIXELS]>,
+    pub chroma: Option<chroma::ChromaAccumulator>,
 }
 
 impl Raw {
@@ -95,7 +100,13 @@ impl Raw {
             width,
             height,
             gray: Box::new(resizer.finish()?),
+            chroma: None,
         })
+    }
+
+    pub(crate) fn with_chroma(mut self, chroma: chroma::ChromaAccumulator) -> Self {
+        self.chroma = Some(chroma);
+        self
     }
 }
 
@@ -157,6 +168,7 @@ fn decode_file_unguarded(path: &Path, budget: &MemoryBudget) -> Result<Decoded, 
         orientation,
         has_exif: exif.has_exif,
         gray256: orient::apply(orientation, &raw.gray),
+        chroma: raw.chroma.map(|acc| acc.finish(orientation)),
     })
 }
 

@@ -93,7 +93,7 @@ API mức cao:
 
 ```rust
 pub struct ScanConfig { /* roots, min_short_side=200, min_bytes=10*1024, excluded_dirs,
-                           max_dist=10, ratio_tol=0.02, dist256_mult=4, block_max=8.5,
+                           max_dist=10, ratio_tol=0.02, dist256_mult=4, block_mean_max=16.0, chroma_max=12.0,
                            cache_path, io_threads, cpu_threads, mem_budget_bytes */ }
 pub struct ScanHandle { pub events: Receiver<ScanEvent> /* + pause/resume/stop/join */ }
 impl Scanner { pub fn start(cfg: ScanConfig, platform: Arc<dyn Platform>) -> Result<ScanHandle>; }
@@ -146,7 +146,8 @@ CREATE TABLE action_log (id INTEGER PRIMARY KEY, at INTEGER, op TEXT, src BLOB, 
 **Xác minh** `verify(ref, cand) -> bool`, phải qua cả ba:
 1. Tỉ lệ khung hình: `|w1·h2 − w2·h1| ≤ ratio_tol · w1·h2`.
 2. `hamming(dhash256) ≤ dist256_mult · max_dist`.
-3. Trên hai `gray256`, chia 64×64 khối 4×4; với mỗi khối lấy trung bình `|a − b|`; **khối lớn nhất ≤ block_max**.
+3. Trên hai `gray256`, chia 16×16 khối 16×16 điểm, so trung bình từng khối sau khi bù gain/offset toàn cục; **chênh lớn nhất ≤ block_mean_max**.
+4. Cổng màu (`ChromaSig` 16×16, lưu trong cache cột `chroma`) và cờ trong suốt; ảnh ít chi tiết (PDQ quality < 50) chỉ khớp gần như từng điểm ảnh (`LOW_ENTROPY_MAX_ABS_DIFF`).
 
 `verify` là hàm thuần, chạy được trong test không cần đĩa, và là nơi duy nhất quyết định "trùng".
 

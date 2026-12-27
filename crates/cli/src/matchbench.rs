@@ -221,6 +221,7 @@ pub fn run_match(args: &[String]) -> ExitCode {
                 dhash64: dhash64(&decoded.gray256),
                 dhash256: dhash256(&decoded.gray256),
                 gray256: decoded.gray256,
+                chroma: decoded.chroma,
                 full_hash: None,
             },
         });
@@ -283,6 +284,23 @@ pub fn run_match(args: &[String]) -> ExitCode {
     );
     for ((label, family), (n, ok)) in &by_family {
         println!("{label:<14} {family:<40} {n:>5} {ok:>9}");
+    }
+
+    // Chroma-distance range per family (worst positive / best negative).
+    let mut chroma: BTreeMap<(String, String), (f64, f64)> = BTreeMap::new();
+    for (a, b, label, family) in &labelled {
+        if let (Some(x), Some(y)) = (&items[*a].file.chroma, &items[*b].file.chroma) {
+            let d = x.distance(y);
+            let e = chroma
+                .entry((label.clone(), family.clone()))
+                .or_insert((0.0, f64::MAX));
+            e.0 = e.0.max(d);
+            e.1 = e.1.min(d);
+        }
+    }
+    println!("\nchroma distance per family (max / min):");
+    for ((label, family), (hi, lo)) in &chroma {
+        println!("{label:<14} {family:<40} {hi:>7.1} {lo:>7.1}");
     }
 
     println!(

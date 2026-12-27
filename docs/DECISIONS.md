@@ -59,3 +59,18 @@ Trạng thái: **Chốt theo yêu cầu người dùng ngày 2026-12-23**. DupDi
 
 ## ADR-019. Không cần bước settle riêng cho GroupStore
 Trạng thái: **Chốt** sau M1e. `GroupStore` cập nhật gia tăng bằng cách rebuild snapshot từ batch builder ngay khi mutation có thể ảnh hưởng nhóm. Vì vậy kết quả gia tăng luôn đối xứng với `group_batch` và không cộng dồn sai bắc cầu. Một bước settle cuối thêm sẽ tăng chi phí nhưng không bổ sung trạng thái chính xác; nếu benchmark tương lai phát hiện rebuild gây tắc UI/scan thì tối ưu bằng diff và giữ batch builder làm oracle, không thay đổi API hay kết quả.
+
+## ADR-020. Thu hẹp mục tiêu so khớp: cùng ảnh khác định dạng/nén/kích thước
+Trạng thái: **Chốt theo yêu cầu người dùng (Project doc "Điều chỉnh mục tiêu phát triển DupDit – Matching")**. Cắt, chèn chữ, watermark, đổi màu là ảnh KHÁC. Không được bỏ sót bản cùng ảnh, không gộp nhầm ảnh khác nội dung. Cải thiện thuật toán hiện có, không viết lại. Bằng chứng: `docs/audit/MATCHING_PLAN_V2.md` và `docs/benchmark/`.
+
+## ADR-021. Cổng khối: trung bình khối 16×16 có bù gain/offset thay cho |a−b| khối 4×4
+Trạng thái: **Chốt**. Cổng 4×4 cũ loại nhầm ảnh sáng/tương phản khác, ảnh nền thưa nén JPEG/resize (đường nét mảnh lệch dưới điểm ảnh). Corpus nội bộ: ảnh đúng nhận 143→238/258. Ngưỡng 16.0 nằm giữa positive xấu nhất (≈12, không tính ICC) và hard-negative tốt nhất (≈22.7). Cần hiệu chỉnh lại trên ảnh thật.
+
+## ADR-022. Cổng màu + cổng ảnh ít chi tiết; tăng HASH_VERSION=2 và SCHEMA_VERSION=2
+Trạng thái: **Chốt**. Ảnh màu vs xám, các màu cùng độ sáng, ảnh nền trong suốt vs nền trắng có `gray256` giống hệt, nên cần tín hiệu màu riêng. Thêm `ChromaSig` (512 byte + cờ alpha) tính trong decoder JPEG/PNG/WebP/BMP, lưu cache; TIFF chưa có (bỏ qua cổng). Ảnh PDQ quality < 50 chỉ khớp khi chênh ≤ 2 mức xám/điểm. Kết quả corpus: nhận nhầm 36→0/112 (trước cổng màu và ít chi tiết); cache cũ bị bỏ và quét lại.
+
+## ADR-023. PDQ tự cài đặt trên gray256 thay vì crate `pdqhash`
+Trạng thái: **Tạm**. `pdqhash` 0.1.1 ghim `image ^0.23` (kéo ngăn xếp ảnh cũ) và nhận ảnh gốc đầy đủ. PDQ nội bộ (`crates/core/src/pdq.rs`) chưa được đối chiếu chéo với crate đó; chưa nằm trong đường quét sản phẩm (chỉ bench và cổng ảnh ít chi tiết).
+
+## ADR-024. Chỉ mục: MIH cho hash 256-bit, BK-tree không dùng
+Trạng thái: **Đề xuất, chưa nối vào quét**. Bench 256-bit bán kính 31: MIH ≈33 µs/truy vấn, tuyến tính ≈643 µs, BK-tree ≈7 ms. Trait `HashIndex` + `MihIndex` đã có và có test tương đương; việc đổi `matcher`/`GroupStore` sang V2 hash chưa làm vì corpus chưa phân biệt được dHash64 với PDQ ở bước truy hồi (recall 258/258 cho cả hai).

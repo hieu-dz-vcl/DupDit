@@ -10,11 +10,11 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use thiserror::Error;
 
 use crate::config::HASH_VERSION;
-use crate::decode::{Decoded, GRAY_PIXELS};
+use crate::decode::{ChromaSig, Decoded, GRAY_PIXELS};
 use crate::hash::{dhash64, dhash256};
 use crate::types::{FileId, FileInfo, SkippedFile};
 
-const SCHEMA_VERSION: u32 = 1;
+const SCHEMA_VERSION: u32 = 2;
 const DEFAULT_BATCH_SIZE: usize = 50;
 
 #[derive(Debug, Error)]
@@ -70,6 +70,7 @@ pub struct CachedFile {
     pub dhash64: u64,
     pub dhash256: [u8; 32],
     pub gray256: Box<[u8; GRAY_PIXELS]>,
+    pub chroma: Option<ChromaSig>,
     pub full_hash: Option<[u8; 32]>,
 }
 
@@ -120,7 +121,7 @@ impl Cache {
         self.connection
             .query_row(
                 "SELECT id, width, height, has_exif, ext, dhash64, dhash256,
-                        gray256, full_hash
+                        gray256, full_hash, chroma
                  FROM files
                  WHERE path = ?1 AND size = ?2 AND mtime_ns = ?3",
                 params![path_bytes, size_sql, mtime_ns],
@@ -135,12 +136,13 @@ impl Cache {
                         row.get::<_, Vec<u8>>(6)?,
                         row.get::<_, Vec<u8>>(7)?,
                         row.get::<_, Option<Vec<u8>>>(8)?,
+                        row.get::<_, Option<Vec<u8>>>(9)?,
                     ))
                 },
             )
             .optional()?
             .map(
-                |(id, width, height, has_exif, ext, hash64, hash256, gray, full_hash)| {
+                |(id, width, height, has_exif, ext, hash64, hash256, gray, full_hash, chroma)| {
                     let id =
                         u64::try_from(id).map_err(|_| CacheError::Corrupt("id âm".to_owned()))?;
                     let hash256: [u8; 32] = hash256.try_into().map_err(|bytes: Vec<u8>| {
@@ -182,6 +184,7 @@ impl Cache {
                         dhash64: u64::from_ne_bytes(hash64.to_ne_bytes()),
                         dhash256: hash256,
                         gray256: gray,
+                        chroma: chroma.as_deref().and_then(ChromaSig::from_bytes),
                         full_hash,
                     })
                 },
@@ -301,6 +304,7 @@ fn initialize_schema(connection: &Connection) -> Result<(), CacheError> {
             dhash256 BLOB NOT NULL,
             gray256 BLOB NOT NULL,
             full_hash BLOB,
+            chroma BLOB,
             UNIQUE(path, size, mtime_ns)
         );
         CREATE TABLE IF NOT EXISTS skipped (
@@ -351,8 +355,8 @@ fn insert_entry(transaction: &Transaction<'_>, entry: &CacheInput) -> Result<(),
     transaction.execute(
         "INSERT INTO files(
             path, size, mtime_ns, width, height, has_exif, ext,
-            dhash64, dhash256, gray256, full_hash
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+            dhash64, dhash256, gray256, full_hash, chroma
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
          ON CONFLICT(path, size, mtime_ns) DO UPDATE SET
             width = excluded.width,
             height = excluded.height,
@@ -361,7 +365,8 @@ fn insert_entry(transaction: &Transaction<'_>, entry: &CacheInput) -> Result<(),
             dhash64 = excluded.dhash64,
             dhash256 = excluded.dhash256,
             gray256 = excluded.gray256,
-            full_hash = excluded.full_hash",
+            full_hash = excluded.full_hash,
+            chroma = excluded.chroma",
         params![
             path,
             size,
@@ -373,7 +378,8 @@ fn insert_entry(transaction: &Transaction<'_>, entry: &CacheInput) -> Result<(),
             hash64,
             hash256.as_slice(),
             gray,
-            entry.full_hash.as_ref().map(|hash| hash.as_slice())
+            entry.full_hash.as_ref().map(|hash| hash.as_slice()),
+            entry.decoded.chroma.as_ref().map(ChromaSig::to_bytes)
         ],
     )?;
     transaction.execute("DELETE FROM skipped WHERE path = ?1", params![path])?;
@@ -485,6 +491,7 @@ mod tests {
                 orientation: 1,
                 has_exif: true,
                 gray256: gray,
+                chroma: None,
             },
         )
         .with_full_hash([value; 32])

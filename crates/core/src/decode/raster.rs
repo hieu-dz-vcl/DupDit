@@ -10,6 +10,7 @@ use std::path::Path;
 
 use image::{DynamicImage, ImageDecoder, ImageError, ImageReader};
 
+use super::chroma::ChromaAccumulator;
 use super::gray::{Layout, narrow_row16, row_to_gray};
 use super::{
     AreaResizer, DecodeError, FIXED_OVERHEAD_BYTES, ImageFormat, MAX_BUFFER_BYTES, MemoryBudget,
@@ -53,23 +54,38 @@ pub(super) fn decode(
     let decoded = DynamicImage::from_decoder(decoder).map_err(image_error)?;
 
     let mut resizer = AreaResizer::new(width, height)?;
-    feed(&decoded, &mut resizer)?;
-    Raw::from_resizer(resizer, width, height)
+    let mut chroma = super::chroma::ChromaAccumulator::new(width, height);
+    feed(&decoded, &mut resizer, &mut chroma)?;
+    Ok(Raw::from_resizer(resizer, width, height)?.with_chroma(chroma))
 }
 
-fn feed(image: &DynamicImage, resizer: &mut AreaResizer) -> Result<(), DecodeError> {
+fn feed(
+    image: &DynamicImage,
+    resizer: &mut AreaResizer,
+    chroma: &mut ChromaAccumulator,
+) -> Result<(), DecodeError> {
     let width = image.width() as usize;
     match image {
-        DynamicImage::ImageLuma8(b) => feed8(b.as_raw(), width, Layout::Gray, resizer),
-        DynamicImage::ImageLumaA8(b) => feed8(b.as_raw(), width, Layout::GrayAlpha, resizer),
-        DynamicImage::ImageRgb8(b) => feed8(b.as_raw(), width, Layout::Rgb, resizer),
-        DynamicImage::ImageRgba8(b) => feed8(b.as_raw(), width, Layout::Rgba, resizer),
-        DynamicImage::ImageLuma16(b) => feed16(b.as_raw(), width, Layout::Gray, resizer),
-        DynamicImage::ImageLumaA16(b) => feed16(b.as_raw(), width, Layout::GrayAlpha, resizer),
-        DynamicImage::ImageRgb16(b) => feed16(b.as_raw(), width, Layout::Rgb, resizer),
-        DynamicImage::ImageRgba16(b) => feed16(b.as_raw(), width, Layout::Rgba, resizer),
+        DynamicImage::ImageLuma8(b) => feed8(b.as_raw(), width, Layout::Gray, resizer, chroma),
+        DynamicImage::ImageLumaA8(b) => {
+            feed8(b.as_raw(), width, Layout::GrayAlpha, resizer, chroma)
+        }
+        DynamicImage::ImageRgb8(b) => feed8(b.as_raw(), width, Layout::Rgb, resizer, chroma),
+        DynamicImage::ImageRgba8(b) => feed8(b.as_raw(), width, Layout::Rgba, resizer, chroma),
+        DynamicImage::ImageLuma16(b) => feed16(b.as_raw(), width, Layout::Gray, resizer, chroma),
+        DynamicImage::ImageLumaA16(b) => {
+            feed16(b.as_raw(), width, Layout::GrayAlpha, resizer, chroma)
+        }
+        DynamicImage::ImageRgb16(b) => feed16(b.as_raw(), width, Layout::Rgb, resizer, chroma),
+        DynamicImage::ImageRgba16(b) => feed16(b.as_raw(), width, Layout::Rgba, resizer, chroma),
         // Floating-point and any future variants: let `image` convert.
-        other => feed8(other.to_rgba8().as_raw(), width, Layout::Rgba, resizer),
+        other => feed8(
+            other.to_rgba8().as_raw(),
+            width,
+            Layout::Rgba,
+            resizer,
+            chroma,
+        ),
     }
 }
 
@@ -78,9 +94,11 @@ fn feed8(
     width: usize,
     layout: Layout,
     resizer: &mut AreaResizer,
+    chroma: &mut ChromaAccumulator,
 ) -> Result<(), DecodeError> {
     let mut gray = vec![0u8; width];
     for row in raw.chunks_exact(width * layout.channels()) {
+        chroma.push_row(layout, row);
         row_to_gray(layout, row, &mut gray);
         resizer.push_row(&gray)?;
     }
@@ -92,12 +110,14 @@ fn feed16(
     width: usize,
     layout: Layout,
     resizer: &mut AreaResizer,
+    chroma: &mut ChromaAccumulator,
 ) -> Result<(), DecodeError> {
     let stride = width * layout.channels();
     let mut narrow = vec![0u8; stride];
     let mut gray = vec![0u8; width];
     for row in raw.chunks_exact(stride) {
         narrow_row16(row, &mut narrow);
+        chroma.push_row(layout, &narrow);
         row_to_gray(layout, &narrow, &mut gray);
         resizer.push_row(&gray)?;
     }

@@ -24,6 +24,7 @@ fn cached_file(id: u64) -> CachedFile {
         dhash64: 0,
         dhash256: [0; 32],
         gray256: Box::new([127; 256 * 256]),
+        chroma: None,
         full_hash: None,
     }
 }

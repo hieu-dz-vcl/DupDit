@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 /// Bump whenever perceptual hash computation or gray256 normalization changes.
 /// Any SQLite cache whose stored `hash_version` differs is invalidated and rescanned.
-pub const HASH_VERSION: u32 = 1;
+pub const HASH_VERSION: u32 = 2;
 
 pub const DEFAULT_MIN_SHORT_SIDE: u32 = 200;
 pub const DEFAULT_MIN_BYTES: u64 = 10 * 1024;
@@ -17,6 +17,13 @@ pub const BLOCK_CELL: usize = 16;
 /// Largest allowed per-cell mean difference after fitting a global gain/offset
 /// (tolerates brightness/contrast edits and compression; rejects local edits).
 pub const DEFAULT_BLOCK_MEAN_MAX: f64 = 16.0;
+/// Images whose PDQ gradient quality is below this have too little structure for
+/// perceptual hashing to tell them apart; they only match near pixel-for-pixel.
+pub const LOW_ENTROPY_QUALITY_MAX: u8 = crate::pdq::PDQ_QUALITY_MIN;
+/// Largest per-pixel gray difference allowed when a low-entropy image is involved.
+pub const LOW_ENTROPY_MAX_ABS_DIFF: u8 = 2;
+/// Largest mean `|Δu|+|Δv|` between color signatures for two files to auto-match.
+pub const DEFAULT_CHROMA_MAX: f64 = 12.0;
 /// Gain used by the lighting fit is clamped to this range.
 pub const FIT_GAIN_RANGE: (f64, f64) = (0.3, 3.0);
 pub const DEFAULT_MEM_BUDGET_BYTES: u64 = 512 * 1024 * 1024;
@@ -61,6 +68,7 @@ pub struct ScanConfig {
     pub ratio_tol: f64,
     pub dist256_mult: u32,
     pub block_mean_max: f64,
+    pub chroma_max: f64,
     pub cache_path: Option<PathBuf>,
     pub io_threads: Option<usize>,
     pub cpu_threads: Option<usize>,
@@ -87,6 +95,7 @@ impl ScanConfig {
             ratio_tol: DEFAULT_RATIO_TOL,
             dist256_mult: DEFAULT_DIST256_MULT,
             block_mean_max: DEFAULT_BLOCK_MEAN_MAX,
+            chroma_max: DEFAULT_CHROMA_MAX,
             cache_path: None,
             io_threads: None,
             cpu_threads: None,

@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::bk_tree::{BKTree, Metric};
 use crate::cache::CachedFile;
-use crate::config::{BLOCK_CELL, FIT_GAIN_RANGE, ScanConfig};
+use crate::config::{
+    BLOCK_CELL, FIT_GAIN_RANGE, LOW_ENTROPY_MAX_ABS_DIFF, LOW_ENTROPY_QUALITY_MAX, ScanConfig,
+};
 use crate::decode::GRAY_PIXELS;
 
 /// Returns the Hamming distance between two 256-bit hashes.
@@ -74,7 +76,34 @@ pub fn verify_near(a: &CachedFile, b: &CachedFile, cfg: &ScanConfig) -> bool {
     if hamming256(&a.dhash256, &b.dhash256) > cfg.max_dist256() {
         return false;
     }
-    max_block_mean_difference(&a.gray256, &b.gray256) <= cfg.block_mean_max
+    if max_block_mean_difference(&a.gray256, &b.gray256) > cfg.block_mean_max {
+        return false;
+    }
+    if !chroma_matches(a, b, cfg.chroma_max) {
+        return false;
+    }
+    // Last, because it is the most expensive gate and few pairs reach it.
+    if is_low_entropy(&a.gray256) || is_low_entropy(&b.gray256) {
+        return a
+            .gray256
+            .iter()
+            .zip(b.gray256.iter())
+            .all(|(x, y)| x.abs_diff(*y) <= LOW_ENTROPY_MAX_ABS_DIFF);
+    }
+    true
+}
+
+/// Color and transparency gate. Unknown signatures (e.g. TIFF) are not compared.
+pub fn chroma_matches(a: &CachedFile, b: &CachedFile, max: f64) -> bool {
+    match (&a.chroma, &b.chroma) {
+        (Some(x), Some(y)) => x.transparent == y.transparent && x.distance(y) <= max,
+        _ => true,
+    }
+}
+
+/// True when the image has too little gradient structure for fuzzy matching.
+pub fn is_low_entropy(gray: &[u8; GRAY_PIXELS]) -> bool {
+    crate::pdq::pdq256(gray).quality < LOW_ENTROPY_QUALITY_MAX
 }
 
 /// Mutable hash index used by GroupStore to detect mutations that cannot
@@ -538,6 +567,7 @@ mod tests {
             dhash64: 0,
             dhash256: [0; 32],
             gray256: Box::new([127; 256 * 256]),
+            chroma: None,
             full_hash: None,
         }
     }

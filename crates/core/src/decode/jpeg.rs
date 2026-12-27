@@ -86,15 +86,19 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
 
     let mut resizer = AreaResizer::new(u32::from(width), u32::from(height))?;
     let mut gray_row = vec![0u8; width_usize];
+    let mut chroma = super::chroma::ChromaAccumulator::new(u32::from(width), u32::from(height));
+    let mut rgb_row = vec![0u8; width_usize * 3];
 
     match info.pixel_format {
         PixelFormat::L8 => {
             for row in pixels.chunks_exact(width_usize) {
+                chroma.push_row(super::gray::Layout::Gray, row);
                 resizer.push_row(row)?;
             }
         }
         PixelFormat::RGB24 => {
             for row in pixels.chunks_exact(width_usize * 3) {
+                chroma.push_rgb_row(row);
                 let (pixels, remainder) = row.as_chunks::<3>();
                 debug_assert!(remainder.is_empty());
                 for (out, rgb) in gray_row.iter_mut().zip(pixels) {
@@ -116,13 +120,23 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
                     let b = (u16::from(cmyk[2]) * k + 127) / 255;
                     *out = luma601(r as u8, g as u8, b as u8);
                 }
+                for (rgb, cmyk) in rgb_row.as_chunks_mut::<3>().0.iter_mut().zip(pixels) {
+                    let k = u16::from(cmyk[3]);
+                    for (c, ink) in rgb.iter_mut().zip(cmyk) {
+                        *c = ((u16::from(*ink) * k + 127) / 255) as u8;
+                    }
+                }
+                chroma.push_rgb_row(&rgb_row);
                 resizer.push_row(&gray_row)?;
             }
         }
         PixelFormat::L16 => unreachable!("16-bit JPEG was rejected before decoding"),
     }
 
-    Raw::from_resizer(resizer, u32::from(source_width), u32::from(source_height))
+    Ok(
+        Raw::from_resizer(resizer, u32::from(source_width), u32::from(source_height))?
+            .with_chroma(chroma),
+    )
 }
 
 /// Upper bound for the `i16` coefficient planes of a progressive JPEG: 64

@@ -80,6 +80,7 @@ pub fn run(args: &[String]) -> ExitCode {
                     dhash64: dhash64(&decoded.gray256),
                     dhash256: dhash256(&decoded.gray256),
                     gray256: decoded.gray256,
+                    chroma: decoded.chroma,
                     full_hash: exact_hashes.get(&file.path).copied(),
                 });
             }

@@ -268,6 +268,7 @@ fn run_scan(
                         dhash64,
                         dhash256,
                         gray256: decoded.gray256,
+                        chroma: decoded.chroma,
                         full_hash,
                     };
                     if let Some(cache) = cache.as_mut() {
@@ -282,6 +283,7 @@ fn run_scan(
                                 orientation: decoded.orientation,
                                 has_exif: cached.info.has_exif,
                                 gray256: cached.gray256.clone(),
+                                chroma: cached.chroma.clone(),
                             },
                         );
                         if let Some(full_hash) = cached.full_hash {
@@ -443,6 +445,7 @@ mod tests {
                 dhash64: hash,
                 dhash256: [0; 32],
                 gray256: Box::new([100; 256 * 256]),
+                chroma: None,
                 full_hash: None,
             }
         }

@@ -46,6 +46,12 @@ pub fn validate_config(config: &ScanConfig) -> Result<(), Vec<ConfigIssue>> {
             message: "must be finite and non-negative",
         });
     }
+    if !config.chroma_max.is_finite() || config.chroma_max < 0.0 {
+        issues.push(ConfigIssue {
+            field: "chroma_max",
+            message: "must be finite and non-negative",
+        });
+    }
     if config.mem_budget_bytes == 0 {
         issues.push(ConfigIssue {
             field: "mem_budget_bytes",

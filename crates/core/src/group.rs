@@ -143,6 +143,7 @@ mod tests {
             dhash64: 0,
             dhash256: [0; 32],
             gray256: Box::new([gray; 256 * 256]),
+            chroma: None,
             full_hash: None,
         }
     }
@@ -212,6 +213,7 @@ mod tests {
                 dhash64: 0,
                 dhash256: [0; 32],
                 gray256: Box::new([0; 256 * 256]),
+                chroma: None,
                 full_hash: None,
             }
         }

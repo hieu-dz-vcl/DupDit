@@ -1,6 +1,14 @@
 # Trạng thái dự án
 
-Cập nhật lần cuối: 2026-12-25, sau khi bổ sung property test bất biến nhóm M1e (PR #30).
+Cập nhật lần cuối: 2026-12-27, nhánh `feat/matching-v2-bench` (so khớp V2, chưa mở PR).
+
+## Nhánh feat/matching-v2-bench (so khớp V2)
+
+- Đã có: corpus có nhãn (`dupdit-gen-corpus`), `dupdit bench-match`, `dupdit bench-index`, PDQ nội bộ, `HashIndex` (linear/BK/MIH), cổng khối mới, cổng màu, cổng ảnh ít chi tiết. Số liệu trong `docs/benchmark/` và `docs/audit/MATCHING_PLAN_V2.md`.
+- Corpus nội bộ: ảnh đúng 143→234/258, nhận nhầm 36→0/112. 24 cặp còn thiếu đều là ICC P3 vs sRGB (chưa chuyển hồ sơ màu).
+- Việc tiếp theo: (1) chuyển ICC về sRGB hoặc đưa ICC vào diện "nghi ngờ"; (2) kết quả 3 mức AutoMatch/Suspect/Reject, Suspect không tự gom nhóm (ảnh nền trong suốt vs nền trắng, ICC); (3) test Stage 5 đảo thứ tự; (4) quyết định PR #36 (đề xuất đóng, giữ nhánh làm tham khảo); (5) hiệu chỉnh ngưỡng trên ảnh thật; (6) nối MIH/PDQ vào quét nếu dữ liệu thật cần.
+- Cache đổi schema (v2) nên lần quét đầu sau khi cập nhật sẽ quét lại toàn bộ.
+- Không có phần `cfg(windows)` mới; không cần thử riêng trên Windows ngoài việc quét lại một thư mục mẫu và kiểm tra nhóm hợp lý.
 
 ## Đang ở đâu
 

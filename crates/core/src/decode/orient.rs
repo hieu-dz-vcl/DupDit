@@ -20,7 +20,17 @@ pub fn sanitize(orientation: u32) -> u8 {
 
 /// Maps a stored pixel `(x, y)` to its displayed position for `orientation`.
 const fn displayed_position(orientation: u8, x: usize, y: usize) -> (usize, usize) {
-    let last = GRAY_SIDE - 1;
+    displayed_position_in(GRAY_SIDE, orientation, x, y)
+}
+
+/// Same mapping for a square grid of `side` cells.
+pub(crate) const fn displayed_position_in(
+    side: usize,
+    orientation: u8,
+    x: usize,
+    y: usize,
+) -> (usize, usize) {
+    let last = side - 1;
     match orientation {
         2 => (last - x, y),
         3 => (last - x, last - y),

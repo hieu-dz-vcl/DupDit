@@ -218,6 +218,7 @@ mod tests {
             dhash64: hash,
             dhash256: [0; 32],
             gray256: Box::new([100; 256 * 256]),
+            chroma: None,
             full_hash: None,
         }
     }
@@ -440,6 +441,7 @@ mod randomized_invariant_tests {
             dhash64: hash,
             dhash256: [((id.wrapping_mul(17)) & 0xff) as u8; 32],
             gray256: Box::new([((id * 13) % 256) as u8; 256 * 256]),
+            chroma: None,
             full_hash: None,
         }
     }

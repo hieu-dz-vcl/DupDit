@@ -68,8 +68,10 @@ So theo pixel đã giải mã nên PNG, JPG, WebP cùng nội dung vẫn khớp.
 - **Xác minh, phải qua đủ cả ba**:
   1. Tỉ lệ khung hình lệch ≤ 2%: `|w1·h2 − w2·h1| ≤ 0.02·w1·h2`.
   2. Hamming dHash 256 bit ≤ 4 × `max_dist`.
-  3. Trên ảnh xám 256×256, chia thành 64×64 khối (mỗi khối 4×4 điểm), lấy chênh lệch tuyệt đối trung bình từng khối; **khối lớn nhất ≤ 8.5**.
-- Ngưỡng (10, 4×, 8.5) là giá trị khởi điểm từ ảnh mẫu tự tạo, **cần hiệu chỉnh trên dữ liệu thật**, nên lộ ra thành thanh độ nhạy. Giới hạn đã biết: hai phiên bản của cùng một ảnh chỉ khác một vài chi tiết rất nhỏ có thể bị ghép nhầm hoặc bỏ sót; nhóm nghi ngờ nên gắn nhãn "có thể là bản sửa đổi".
+  3. Trên ảnh xám 256×256, chia thành 16×16 khối (mỗi khối 16×16 điểm), lấy trung bình từng khối, bù một cặp gain/offset toàn cục (bình phương tối thiểu, gain kẹp 0.3–3.0); **chênh lệch khối lớn nhất ≤ `block_mean_max` (16.0)**. Chịu được đổi sáng/tương phản và nén; loại sửa cục bộ (logo, chữ, watermark).
+  4. Cổng màu: chữ ký màu 16×16 (u=(R−G)/2, v=((R+G)/2−B)/2); khoảng cách trung bình ≤ `chroma_max` (12.0) và cùng trạng thái có/không điểm trong suốt. Bỏ qua nếu một bên không có chữ ký (TIFF).
+  5. Ảnh ít chi tiết (PDQ quality < 50) chỉ khớp khi từng điểm ảnh chênh ≤ 2 mức xám.
+- Ngưỡng (10, 4×, 16.0, 12.0) là giá trị khởi điểm từ ảnh mẫu tự tạo, **cần hiệu chỉnh trên dữ liệu thật**, nên lộ ra thành thanh độ nhạy. Giới hạn đã biết: hai phiên bản của cùng một ảnh chỉ khác một vài chi tiết rất nhỏ có thể bị ghép nhầm hoặc bỏ sót; nhóm nghi ngờ nên gắn nhãn "có thể là bản sửa đổi".
 
 ### 4.6 Gom nhóm **[CHỐT]**
 

@@ -62,14 +62,16 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
         let _permit = budget.acquire(reservation);
 
         let mut resizer = AreaResizer::new(width, height)?;
+        let mut chroma = super::chroma::ChromaAccumulator::new(width, height);
         let mut gray_row = zeroed_buffer(width as usize, "PNG dòng xám")?;
         let mut buffer = zeroed_buffer(frame, "PNG xen kẽ")?;
         reader.next_frame(&mut buffer).map_err(png_error)?;
         for row in buffer.chunks_exact(line) {
+            chroma.push_row(layout, row);
             row_to_gray(layout, row, &mut gray_row);
             resizer.push_row(&gray_row)?;
         }
-        Raw::from_resizer(resizer, width, height)
+        Ok(Raw::from_resizer(resizer, width, height)?.with_chroma(chroma))
     } else {
         let line_bytes = u64::try_from(line).map_err(|_| too_large("PNG"))?;
         let row_bytes = line_bytes
@@ -82,16 +84,18 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
         let _permit = budget.acquire(reservation);
 
         let mut resizer = AreaResizer::new(width, height)?;
+        let mut chroma = super::chroma::ChromaAccumulator::new(width, height);
         let mut gray_row = zeroed_buffer(width as usize, "PNG dòng xám")?;
         for _ in 0..height {
             let row = reader
                 .next_row()
                 .map_err(png_error)?
                 .ok_or_else(|| DecodeError::Corrupt("PNG: thiếu dữ liệu ảnh".into()))?;
+            chroma.push_row(layout, row.data());
             row_to_gray(layout, row.data(), &mut gray_row);
             resizer.push_row(&gray_row)?;
         }
-        Raw::from_resizer(resizer, width, height)
+        Ok(Raw::from_resizer(resizer, width, height)?.with_chroma(chroma))
     }
 }
 
