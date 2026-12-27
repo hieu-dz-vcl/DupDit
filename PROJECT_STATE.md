@@ -9,6 +9,8 @@ _Last verified: 2026-12-24 (UTC)_
 - Mark work complete only after checking relevant code/PR/CI or local acceptance test.
 
 ## Current repository snapshot
+
+- Matching specification updated on 2026-12-27: see `docs/DECISIONS.md` ADR-020, `docs/SPEC.md`, `docs/ARCHITECTURE.md` and `docs/benchmark/near_duplicate_search.md`. This is a docs-only direction update; implementation still uses legacy exact/dHash code until a separate implementation task.
 - Repository: `hieu-dz-vcl/DupDit`; default branch: `main`.
 - Branch inventory: 50 branches observed on 2026-12-24. Do not bulk-delete; classify by open PR, ancestry and unique commits first.
 - Graphify is connected; its index can lag GitHub and must be treated as navigation only.
@@ -25,11 +27,11 @@ _Last verified: 2026-12-24 (UTC)_
 - #22: 200 MiB image file limit.
 
 ## Active priorities
-1. Stabilize open PR chains: #38 is the base for #40; verify CI bottom-up and do not merge dependent work before its base is validated.
-2. Verify #32/#30 and #35/#37 overlap/ancestry; choose one canonical implementation per concern.
-3. Keep #36 draft until labelled search-quality evaluation exists. Candidate recall, final verifier recall, and hard-negative false-positive rate must be reported separately.
-4. Build a private, project-separated labelled corpus with positive and hard-negative pairs across varied image content and visual styles, including visually similar layouts with different underlying content. No benchmark score is currently established.
-5. Classify all 50 branches against open PRs and unique commits before deleting anything.
+1. Matching direction is now ADR-020: one pipeline, pHash candidate retrieval + SSIM verification, focused on versions of the same source image after recompression, resize/downsampling and format conversion.
+2. PR #36's dHash64 + pHash64 multi-hash experiment is superseded as a product direction; do not merge it as the final matching solution without re-scoping and benchmark evidence.
+3. Build a private labelled corpus with positive variants and hard negatives across varied image content. Measure candidate recall, final recall and hard-negative false-positive rate before selecting thresholds.
+4. Treat current exact/dHash/SamePixels implementation as legacy code. Do not expand it; replace/remove only after the pHash + SSIM path is tested and safe.
+5. Continue branch/PR cleanup by ancestry and unique commits; do not bulk-delete branches.
 6. Require each agent task to state one objective, scope, dependencies, acceptance criteria, tests, and evidence. No parallel tasks that edit the same subsystem without an explicit dependency plan.
 
 ## Low-context handoff protocol
