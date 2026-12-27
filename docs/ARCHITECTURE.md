@@ -96,13 +96,13 @@ pub struct ScanHandle { pub events: Receiver<ScanEvent> /* + pause/resume/stop/j
 impl Scanner { pub fn start(cfg: ScanConfig, platform: Arc<dyn Platform>) -> Result<ScanHandle>; }
 ```
 
-## 5. Giải mã ra ảnh xám 256×256 (`decode`)
+## 5. Giải mã và chuẩn hóa ảnh (`decode`)
 
-Mục tiêu duy nhất của `decode` cho mỗi file: trả về `{ width, height, orientation, has_exif, gray256: [u8; 65536] }` mà **không giữ cả ảnh trong bộ nhớ** khi có thể tránh.
+Mục tiêu của `decode` là trả về metadata ảnh, biểu diễn phù hợp để tạo pHash và dữ liệu pixel chuẩn hóa phục vụ SSIM. Không được ép méo tỷ lệ khung hình ở bước xác minh SSIM; cách tạo đầu vào pHash và cách chuẩn hóa cặp ảnh cho SSIM phải được thiết kế/benchmark riêng.
 
 - **Chọn bộ giải mã theo magic bytes**, không theo đuôi file.
-- **Thu nhỏ bằng trung bình theo vùng (box/area average)** về đúng 256×256, **không giữ tỉ lệ khung hình** (khớp thuật toán dHash trong SPEC). Thực hiện **theo luồng**: duy trì 256 bộ cộng dồn theo chiều dọc, mỗi dòng nguồn đọc xong được cộng vào các hàng đích theo trọng số phần giao, rồi bỏ dòng đó.
-- **Ảnh xám**: RGB → xám bằng trọng số Rec.601 (`0.299R + 0.587G + 0.114B`) trên giá trị 8-bit; 16-bit dịch phải 8 bit; kênh alpha ghép lên nền trắng trước khi chuyển xám.
+- Giải mã theo luồng hoặc thu nhỏ sớm khi decoder hỗ trợ để kiểm soát RAM. Giữ tỷ lệ khung hình cho dữ liệu SSIM; pHash có thể dùng một biểu diễn chuẩn hóa riêng. Không chốt kích thước/letterbox/resampling trước benchmark.
+- **Ảnh xám**: RGB → xám bằng trọng số Rec.601 (`0.299R + 0.587G + 0.114B`) trên giá trị 8-bit; 16-bit dịch phải 8 bit; kênh alpha ghép lên nền trắng trước khi chuyển xám khi tạo pHash/SSIM input.
 - **EXIF Orientation** áp dụng lên **ma trận 256×256 đã thu nhỏ** (lật hoặc chuyển vị), không phải lên ảnh nguồn. Cách này đúng vì trung bình theo vùng giao hoán với lật/chuyển vị, và rẻ hơn nhiều. Với Orientation 5 đến 8 thì hoán đổi `width` và `height` lưu lại.
 - **JPEG**: dùng `jpeg-decoder` (Rust thuần), chọn IDCT 1/2, 1/4 hoặc 1/8 sao cho cạnh ngắn sau giải mã vẫn ≥ 256 nếu kích thước nguồn cho phép, rồi thu nhỏ nốt về 256×256. Không giải mã JPEG thành ảnh RGB toàn kích thước trước khi thu nhỏ. CMYK/YCCK được chuyển sang RGB rồi xám; JPEG xám 16-bit/lossless hiện báo bỏ qua. Cần kiểm tra thêm bộ ảnh CMYK/YCCK thực tế và mức dùng RAM của JPEG progressive lớn.
 - **PNG**: crate `png`, đọc từng dòng. PNG xen kẽ (Adam7) không đọc từng dòng được: xử lý theo ngân sách bộ nhớ như định dạng không theo luồng. Mọi bộ đệm lớn được xin ngân sách trước; cấp phát thất bại được chuyển thành lỗi skipped.
