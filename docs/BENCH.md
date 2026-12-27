@@ -1,3 +1,7 @@
+# Benchmark decode và matching
+
+> Các số đo dHash/exact cũ bên dưới (nếu có) chỉ là lịch sử, không đại diện cho thuật toán matching mục tiêu hiện tại. Theo ADR-020, benchmark matching tiếp theo phải dùng pHash candidate retrieval + SSIM verification và protocol tại `docs/benchmark/near_duplicate_search.md`.
+
 # M1c decode/hash benchmark
 
 ## Trạng thái
@@ -10,7 +14,7 @@ CI Linux hiện chạy test benchmark tổng hợp PNG 11.800×11.800 (139.24 MP
 
 | Ca | Mục tiêu | Trạng thái |
 |---|---|---|
-| JPEG baseline | Decode + dHash64/dHash256 | Có test hồi quy; chưa benchmark |
+| JPEG baseline | Decode/normalize + pHash + SSIM | Có test hồi quy; chưa benchmark |
 | JPEG progressive | Đường giải mã progressive và peak RSS | Chưa có fixture xác minh |
 | JPEG CMYK/YCCK | Diễn giải màu và hash | Chưa có fixture xác minh |
 | PNG non-interlaced | Streaming theo dòng | Có test hồi quy; chưa benchmark |
