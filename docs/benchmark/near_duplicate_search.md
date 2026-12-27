@@ -1,103 +1,83 @@
-# Near-duplicate search benchmark
+# Benchmark matching phiên bản cùng ảnh
 
-Status: benchmark protocol and empty manifest templates. No image corpus or labels are committed.
+Status: protocol mới theo ADR-020. Chưa có corpus gán nhãn hoặc ngưỡng production được xác nhận.
 
-## Purpose
+## Mục tiêu
 
-Compare the current dHash64 candidate path with the experimental dHash64 OR pHash64 path without changing production matching rules. The benchmark must answer two separate questions:
+Đánh giá một pipeline thống nhất: decode + normalize → pHash tìm ứng viên → SSIM xác minh → gom nhóm trực tiếp theo ảnh chuẩn.
 
-1. Does candidate retrieval find more known positive pairs?
-2. After the unchanged verifier runs, are more positives accepted without admitting hard negatives?
+Không benchmark nhiều chế độ hash như các lựa chọn sản phẩm. Không lấy exact duplicate theo byte làm mục tiêu hoặc metric matching.
 
-Do not use synthetic-only results to select production thresholds.
+## Dataset
 
-## Dataset design
+Tạo corpus riêng tư, lưu ảnh cục bộ; Git chỉ chứa manifest ẩn danh và số liệu tổng hợp. Không commit bytes ảnh, tên file gốc, đường dẫn tuyệt đối hoặc thông tin nhận dạng.
 
-Build a private, locally stored corpus. Keep image bytes out of Git; commit only anonymized manifests and aggregate results. Use stable random IDs (not original filenames or absolute paths).
+Positive pairs phải là các phiên bản từ cùng ảnh nguồn:
+- Nén JPEG qua nhiều mức/chuyển mã nhiều lần.
+- Resize/giảm độ phân giải ở nhiều tỷ lệ.
+- Chuyển đổi JPG, PNG, WebP và các định dạng được hỗ trợ.
+- Kết hợp resize + recompression + format conversion như chuỗi upload/download thực tế.
 
-Include these labelled pair families:
+Hard negatives:
+- Ảnh khác nội dung nhưng cùng chủ thể.
+- Bố cục, góc chụp, màu sắc, texture hoặc pattern gần giống.
+- Ảnh khác nhau có cấu trúc thị giác tương tự.
 
-| Label | Pair families | Expected outcome |
-|---|---|---|
-| positive | Same source image resized, recompressed, converted between supported formats, mild brightness/contrast change, small crop/scan variation, small edit that preserves the same underlying image | Same image / near duplicate |
-| hard_negative | Different images with similar composition, framing, dominant colors, textures, repeated patterns, or layout but different underlying content; unrelated images with similar visual statistics | Must remain separate |
-| easy_negative | Clearly unrelated images | Must remain separate |
-| uncertain | Ambiguous revisions or insufficient provenance | Exclude from headline metrics |
+Easy negatives: ảnh rõ ràng không liên quan. Uncertain: provenance không đủ rõ; loại khỏi headline metrics.
 
-Important: two visually similar images with materially different content are hard negatives even when their framing, layout, or repeated visual elements match. Do not label them positive merely because they look similar.
+Không gán positive cho ảnh bị crop, thêm watermark/chữ, đổi màu có chủ ý hoặc chỉnh sửa nội dung; các trường hợp này ngoài phạm vi hiện tại.
 
-### Split policy
+Chia development, validation và held-out test theo ảnh nguồn/bộ sưu tập nguồn, không chia các biến thể của cùng ảnh sang nhiều split. Đóng băng held-out labels trước khi tuning.
 
-Split by originating project/source collection, not by individual pair. All variants of one source image and all pairs derived from one project must stay in the same split. Recommended split: 60% development, 20% validation, 20% held-out test. Freeze test labels before tuning.
+## Manifest
 
-Target a representative 40k-image run first, then 200k. Preserve the natural class imbalance; report positive and hard-negative counts explicitly. If the private corpus is smaller, report the actual size rather than extrapolating.
+- `images.csv`: `image_id,relative_path,sha256,width,height,format,source_image_id,variant_family,split`.
+- `pairs.csv`: `pair_id,left_image_id,right_image_id,label,case_family,split,annotation_note`.
 
-## Manifest format
+Allowed labels: `positive`, `hard_negative`, `easy_negative`, `uncertain`.
+Paths relative to corpus root; ID ngẫu nhiên; mapping ID ↔ file gốc chỉ lưu riêng trên máy.
 
-Use UTF-8 CSV. Paths must be relative to a local corpus root and must not contain user names, machine names, or absolute paths.
+## Pipeline và tham số cần đánh giá
 
-- `images.csv`: one row per image. Required columns: `image_id,relative_path,sha256,width,height,format,source_project_id,source_image_id,variant_family,split`.
-- `pairs.csv`: one row per labelled pair. Required columns: `pair_id,left_image_id,right_image_id,label,case_family,split,annotation_note`.
+- Normalize: EXIF Orientation, alpha/background, color space, aspect ratio và kích thước đầu vào SSIM.
+- pHash: kích thước fingerprint, radius Hamming, candidate index.
+- SSIM: implementation, channel/luminance choice, window/scale, threshold.
+- Grouping: reference-based; mọi thành viên phải pass verifier với ảnh chuẩn.
 
-Allowed pair labels: `positive`, `hard_negative`, `easy_negative`, `uncertain`.
-Allowed split values: `development`, `validation`, `test`.
+Không chốt tham số bằng cảm tính. Bắt đầu với pHash + SSIM như một cấu hình duy nhất; chỉ thay đổi tham số trong thí nghiệm có ghi lại commit và dataset hash. Candidate index phải được đối chiếu với brute-force pHash trên subset để phát hiện lỗi bỏ sót do index.
 
-Do not store original filenames in annotation notes. Keep the mapping from anonymized IDs to original files locally and separately.
+## Metrics bắt buộc
 
-## Compared configurations
+Báo riêng development, validation, held-out test:
+- Candidate recall = positive pairs được pHash candidate retrieval tìm thấy / tổng positive pairs.
+- Final recall = positive pairs được SSIM chấp nhận / tổng positive pairs.
+- Hard-negative false-positive rate = hard negatives bị SSIM chấp nhận / tổng hard negatives.
+- Easy-negative false-positive rate riêng.
+- TP/FP/FN/TN dạng số đếm, không chỉ phần trăm.
+- Candidate pairs/image, số lần SSIM, thời gian decode/normalize, pHash, candidate search, SSIM, tổng thời gian và peak RSS.
+- Pairwise precision/recall, invalid group merges, split errors, transitive-only memberships.
 
-Run the same image bytes, decode settings, thresholds and machine for each configuration:
-
-A. dHash64 only, current candidate radius.
-B. dHash64 OR pHash64, same radius on each channel (experimental PR #36).
-C. Optional diagnostic oracle: brute-force dHash64 pair enumeration on a manageable subset, to validate candidate-index recall and catch index implementation errors.
-
-Do not alter the SPEC verifier gates during this comparison. Record the exact commit SHA, build profile, config values and dataset manifest hash for every run.
-
-## Metrics
-
-Report metrics separately for each split and pair family:
-
-- Candidate recall = labelled positive pairs retrieved by candidate generation / all labelled positive pairs.
-- Final recall = labelled positive pairs accepted by the unchanged verifier / all labelled positive pairs.
-- Hard-negative false-positive rate = hard-negative pairs accepted by verifier / all labelled hard-negative pairs.
-- Easy-negative false-positive rate, separately.
-- Candidate pair count and candidate pairs per image.
-- Verification count, elapsed scan time, decode/hash time, candidate-search time, verification time, peak RSS.
-- For grouping: pairwise precision/recall and explicit count of invalid group merges, split errors and transitive-only memberships.
-
-Never report candidate recall as final matching recall. Include raw confusion-matrix counts (TP, FP, FN, TN), not percentages alone. Report p50/p95 latency where meaningful.
+Không lấy candidate recall thay cho final recall. Không báo một điểm accuracy chung che khuất false positives trên hard negatives.
 
 ## Acceptance gates
 
-1. No regression in candidate recall on the held-out positive set.
-2. Any claimed recall gain must be accompanied by hard-negative false-positive rate and candidate-volume changes.
-3. No accepted pair may violate the current verifier rules.
-4. The hard-negative set must have zero false-positive merges for release acceptance. Investigate every failure; do not hide it in an aggregate score.
-5. Grouping must remain reference-based, not transitive. Validate the final reference and membership set, not just pairwise candidate counts.
-6. Record repeat-run variance and peak memory. The 200k run must remain within the product memory budget.
+1. Held-out positive recall đạt mục tiêu đã được người dùng duyệt; không tự đặt ngưỡng nghiệm thu.
+2. Hard-negative false-positive merges phải bằng 0 để được đề xuất release; điều tra từng lỗi.
+3. Báo candidate recall và final recall riêng.
+4. Grouping reference-based, không có thành viên nào không khớp trực tiếp ảnh chuẩn.
+5. Lặp lại được; ghi commit SHA, config, dataset manifest SHA-256, máy, thời gian và peak RAM.
+6. Không tuyên bố pHash + SSIM đã tốt hơn AllDup hoặc đã đạt yêu cầu nếu chưa có benchmark so sánh trên cùng corpus.
 
-These are release gates, not a claim that current code already passes them.
+## Báo cáo mỗi lần chạy
 
-## Annotation quality
+- Ngày, CPU/RAM/OS, commit SHA, build profile.
+- Dataset manifest SHA-256, split, số ảnh/cặp positive/hard-negative/easy-negative.
+- Normalize config, pHash config, SSIM implementation/threshold.
+- TP/FP/FN/TN; candidate recall; final recall; hard-negative FPR.
+- Candidate count, verifier count, thời gian từng giai đoạn, peak RSS.
+- Các pair ID lỗi và nguyên nhân.
+- Kết luận: reject / investigate / eligible for further validation.
 
-Each positive/hard-negative pair should have a documented provenance and a clear reason for its label. Have a second reviewer independently inspect all hard negatives and a sample of positives. Resolve disagreements before freezing the test split. Keep uncertain pairs out of headline metrics.
+## Giới hạn hiện tại
 
-## Run report template
-
-For every run record:
-
-- Date and machine CPU/RAM/OS
-- Commit SHA and dirty/clean state
-- Dataset manifest SHA-256 and split
-- Number of images, positive pairs, hard negatives and easy negatives
-- Configuration and all thresholds
-- TP / FP / FN / TN
-- Candidate recall, final recall, hard-negative FPR
-- Candidate count, verification count, elapsed time, peak RSS
-- Failed examples by anonymized pair ID and failure reason
-- Decision: reject / investigate / eligible for further validation
-
-## Current limitation
-
-The repository does not contain the private labelled image corpus. This protocol creates a reproducible evaluation contract, but no benchmark score can be produced until the user supplies or assembles the local corpus and annotations.
+Repo chưa có corpus ảnh thật đã gán nhãn. Protocol này chỉ định cách đánh giá; chưa có số liệu chứng minh ngưỡng hoặc chất lượng matching.

@@ -1,5 +1,7 @@
 # Trạng thái dự án
 
+> **Định hướng mới 2026-12-27:** matching tập trung tìm các phiên bản của cùng ảnh sau upload/download, nén, resize/giảm độ phân giải và chuyển đổi định dạng. Hướng kiến trúc là pHash tìm ứng viên + SSIM xác minh. Không còn yêu cầu tìm file trùng 100% theo byte. Code exact/dHash hiện tại là triển khai cũ, chưa được thay thế; không nhầm trạng thái code với định hướng mới.
+
 Cập nhật lần cuối: 2026-12-25, sau khi bổ sung property test bất biến nhóm M1e (PR #30).
 
 ## Đang ở đâu
@@ -45,6 +47,8 @@ Cập nhật lần cuối: 2026-12-25, sau khi bổ sung property test bất bi�
 - Nhánh M1f cũ cũng chỉ là placeholder; phần CLI mới đã được merge qua PR #11.
 
 ## Việc tiếp theo
+
+0. Ưu tiên benchmark pHash + SSIM theo ADR-020 trên positive pairs và hard negatives trước khi thay code; không mở rộng exact duplicate path.
 
 1. Hoàn tất nghiệm thu M1c bằng benchmark RAM/thời gian trên ảnh 172 MP và bộ mẫu JPEG progressive/CMYK/YCCK.
 2. Nghiệm thu M1e trên toàn bộ bảng SPEC và bổ sung case chuỗi không bắc cầu/ảnh khác nội dung nhưng có bố cục tương tự nếu bộ mẫu chưa phủ; property tests (gia tăng == batch, bất biến nhóm) đã có.

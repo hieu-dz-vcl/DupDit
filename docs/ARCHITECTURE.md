@@ -25,11 +25,11 @@ Quy tắc phụ thuộc: `app` và `cli` phụ thuộc `core`; `core` không ph�
 |---|---|---|
 | `config` | `ScanConfig`, hằng số mặc định, `HASH_VERSION` | Mọi ngưỡng ở đây |
 | `walk` | Duyệt thư mục song song, lọc thư mục bỏ qua, chống lặp thư mục lồng nhau, không theo symlink/junction | Chỉ lấy metadata, chưa mở file |
-| `exact` | Gom theo dung lượng rồi hash toàn file (blake3) cho nhóm có ≥ 2 file | Không giải mã. Ra nhóm "giống hệt" đầu tiên |
+| `fingerprint` | Tạo pHash từ ảnh đã chuẩn hóa | Dùng để tìm ứng viên phiên bản cùng ảnh |
 | `decode` | Giải mã **theo luồng** ra ảnh xám 256×256, đọc kích thước, EXIF | Mục 5. Có ngân sách bộ nhớ |
-| `hash` | Từ ảnh xám 256×256 suy ra dHash 64 bit, dHash 256 bit | Thuật toán cố định, đổi thì tăng `HASH_VERSION` |
+| `hash` | Tạo pHash từ ảnh đã chuẩn hóa | Thuật toán cố định, đổi thì tăng `HASH_VERSION` |
 | `cache` | SQLite: lưu/đọc kết quả mỗi file, khóa (đường dẫn, dung lượng, ngày sửa) | Mục 6 |
-| `matcher` | Chỉ mục dHash64, tìm ứng viên (vét cạn popcount), `verify` 3 bước | Mục 7 |
+| `matcher` | Chỉ mục pHash tìm ứng viên; xác minh bằng SSIM | Mục 7 |
 | `group` | `GroupStore`: gom nhóm có ảnh chuẩn, cập nhật gia tăng, phát sự kiện thay đổi | Mục 7 |
 | `rank` | So sánh chất lượng: độ phân giải, dung lượng, EXIF, ngày sửa, đường dẫn | Một hàm `cmp_quality` duy nhất |
 | `scan` | Điều phối pipeline, luồng, tạm dừng/tiếp tục/dừng, phát `ScanEvent` | Mục 4 |
@@ -49,9 +49,9 @@ pub struct FileInfo {
     pub has_exif: bool, pub ext: String,
 }
 
-pub enum MatchKind { Reference, Exact, SamePixels, Near }
+pub enum MatchKind { Reference, SameSourceVariant }
 
-pub struct Member { pub file: FileId, pub kind: MatchKind, pub dist64: Option<u32> }
+pub struct Member { pub file: FileId, pub kind: MatchKind, pub phash_distance: Option<u32>, pub ssim: Option<f32> }
 
 pub struct Group {
     pub id: GroupId,
@@ -68,44 +68,41 @@ pub enum ScanEvent {
 }
 ```
 
-`MatchKind` tính **so với ảnh chuẩn của nhóm**. `SamePixels` chỉ gán khi đã xác nhận pixel bằng nhau (mục 4.4 của SPEC, làm sau cùng và chỉ cho nhóm đã gắn cờ).
+`MatchKind` tính **so với ảnh chuẩn của nhóm**. Mọi thành viên phải vượt qua SSIM verifier trực tiếp với ảnh chuẩn.
 
 ## 4. Pipeline quét và luồng chạy
 
 ```
- walk ──► exact (size → blake3) ──► emit nhóm "giống hệt" sớm
-   │
-   └────► decode+hash (pool I/O + pool CPU) ──► cache writer ──► matcher/group ──► ScanEvent ──► UI/CLI
+ walk ──► decode + normalize ──► pHash + normalized pixels ──► cache writer ──► pHash candidates ──► SSIM verify ──► group ──► ScanEvent ──► UI/CLI
 ```
 
 Các điểm thiết kế:
 
 1. **Walk** liệt kê toàn bộ file ứng viên chỉ bằng metadata (nhanh), lọc theo đuôi, dung lượng tối thiểu, thư mục bỏ qua. Kết quả là danh sách file chờ xử lý, **xen kẽ giữa các thư mục gốc** (round-robin) để bản trùng ở thư mục xa gặp nhau sớm.
-2. **Exact** chạy trước: file có dung lượng trùng với file khác thì hash toàn file; trùng hash thành nhóm `Exact` và phát ngay, chưa cần giải mã. (Tối ưu về sau: hash luôn trong lúc đọc để giải mã, chỉ làm khi đo thấy đọc đĩa hai lần là nút thắt.)
-3. **Decode+hash**: mỗi file đọc một lần ra `Gray256` + metadata; suy ra dHash64, dHash256; ghi vào cache. File đã có trong cache (cùng đường dẫn, dung lượng, ngày sửa, `HASH_VERSION`) thì bỏ qua bước này.
-4. **Matcher/Group** chạy trong **một luồng riêng sở hữu `GroupStore`**. Scanner gom tối đa 32 kết quả đã hash rồi gọi `upsert_many` một lần; nhờ đó các lần dựng lại nhóm chuẩn và so sánh snapshot để phát `ScanEvent` được khấu hao theo lô. Lô cuối được flush trước `Finished`; bộ đệm lô giới hạn số ảnh xám đang chờ ở mức nhỏ, cố định. Một luồng duy nhất giữ nhóm nhất quán, không cần khóa.
-5. **Kênh** có giới hạn (bounded, crossbeam-channel) để chặn bộ nhớ phình khi một tầng chậm. Ghi cache theo lô (mỗi khoảng 50 file một transaction).
-6. **Điều khiển**: tạm dừng, tiếp tục, dừng qua `ScanHandle`. Dùng cờ nguyên tử (hủy) và `Condvar` (tạm dừng); mọi tầng kiểm tra cờ giữa các file. Dừng đột ngột (kill) vẫn an toàn vì cache commit theo lô: chạy lại sẽ tiếp tục từ cache.
-7. **HDD hay SSD** (qua `Platform::is_ssd`): HDD dùng 1 đến 2 luồng đọc, đọc theo thứ tự đường dẫn; SSD dùng nhiều luồng. Pool I/O và pool CPU tách riêng (rayon pool riêng cho hash). Người dùng ghi đè được bằng `ScanConfig`.
-8. **Ngân sách bộ nhớ**: một bộ đếm dùng chung (semaphore theo byte) mà mọi bộ giải mã phải xin trước khi cấp bộ đệm lớn. Nếu một yêu cầu vượt ngân sách thì nó chờ các yêu cầu khác giải phóng bộ nhớ rồi chạy một mình. Hiện vẫn có chốt an toàn 2 GiB cho từng bộ đệm lớn do thư viện giải mã cấp phát; ảnh cần một bộ đệm đơn lớn hơn mức này sẽ được ghi vào skipped, không cố cấp phát vô hạn. Đây là giới hạn an toàn theo bộ đệm, không phải giới hạn kích thước ảnh chung.
+2. **Decode + normalize**: mỗi file đọc một lần, áp dụng EXIF Orientation và chuẩn hóa pixel/không gian màu. Tạo pHash cùng dữ liệu cần cho SSIM; ghi vào cache. File đã có trong cache (cùng đường dẫn, dung lượng, ngày sửa, `HASH_VERSION`) thì bỏ qua bước này.
+3. **Matcher/Group** chạy trong **một luồng riêng sở hữu `GroupStore`**. Scanner gom tối đa 32 kết quả đã hash rồi gọi `upsert_many` một lần; nhờ đó các lần dựng lại nhóm chuẩn và so sánh snapshot để phát `ScanEvent` được khấu hao theo lô. Lô cuối được flush trước `Finished`; bộ đệm lô giới hạn số ảnh xám đang chờ ở mức nhỏ, cố định. Một luồng duy nhất giữ nhóm nhất quán, không cần khóa.
+4. **Kênh** có giới hạn (bounded, crossbeam-channel) để chặn bộ nhớ phình khi một tầng chậm. Ghi cache theo lô (mỗi khoảng 50 file một transaction).
+5. **Điều khiển**: tạm dừng, tiếp tục, dừng qua `ScanHandle`. Dùng cờ nguyên tử (hủy) và `Condvar` (tạm dừng); mọi tầng kiểm tra cờ giữa các file. Dừng đột ngột (kill) vẫn an toàn vì cache commit theo lô: chạy lại sẽ tiếp tục từ cache.
+6. **HDD hay SSD** (qua `Platform::is_ssd`): HDD dùng 1 đến 2 luồng đọc, đọc theo thứ tự đường dẫn; SSD dùng nhiều luồng. Pool I/O và pool CPU tách riêng (rayon pool riêng cho hash). Người dùng ghi đè được bằng `ScanConfig`.
+7. **Ngân sách bộ nhớ**: một bộ đếm dùng chung (semaphore theo byte) mà mọi bộ giải mã phải xin trước khi cấp bộ đệm lớn. Nếu một yêu cầu vượt ngân sách thì nó chờ các yêu cầu khác giải phóng bộ nhớ rồi chạy một mình. Hiện vẫn có chốt an toàn 2 GiB cho từng bộ đệm lớn do thư viện giải mã cấp phát; ảnh cần một bộ đệm đơn lớn hơn mức này sẽ được ghi vào skipped, không cố cấp phát vô hạn. Đây là giới hạn an toàn theo bộ đệm, không phải giới hạn kích thước ảnh chung.
 
 API mức cao:
 
 ```rust
 pub struct ScanConfig { /* roots, min_short_side=200, min_bytes=10*1024, excluded_dirs,
-                           max_dist=10, ratio_tol=0.02, dist256_mult=4, block_max=8.5,
+                           phash_radius, ssim_threshold, normalized_size,
                            cache_path, io_threads, cpu_threads, mem_budget_bytes */ }
 pub struct ScanHandle { pub events: Receiver<ScanEvent> /* + pause/resume/stop/join */ }
 impl Scanner { pub fn start(cfg: ScanConfig, platform: Arc<dyn Platform>) -> Result<ScanHandle>; }
 ```
 
-## 5. Giải mã ra ảnh xám 256×256 (`decode`)
+## 5. Giải mã và chuẩn hóa ảnh (`decode`)
 
-Mục tiêu duy nhất của `decode` cho mỗi file: trả về `{ width, height, orientation, has_exif, gray256: [u8; 65536] }` mà **không giữ cả ảnh trong bộ nhớ** khi có thể tránh.
+Mục tiêu của `decode` là trả về metadata ảnh, biểu diễn phù hợp để tạo pHash và dữ liệu pixel chuẩn hóa phục vụ SSIM. Không được ép méo tỷ lệ khung hình ở bước xác minh SSIM; cách tạo đầu vào pHash và cách chuẩn hóa cặp ảnh cho SSIM phải được thiết kế/benchmark riêng.
 
 - **Chọn bộ giải mã theo magic bytes**, không theo đuôi file.
-- **Thu nhỏ bằng trung bình theo vùng (box/area average)** về đúng 256×256, **không giữ tỉ lệ khung hình** (khớp thuật toán dHash trong SPEC). Thực hiện **theo luồng**: duy trì 256 bộ cộng dồn theo chiều dọc, mỗi dòng nguồn đọc xong được cộng vào các hàng đích theo trọng số phần giao, rồi bỏ dòng đó.
-- **Ảnh xám**: RGB → xám bằng trọng số Rec.601 (`0.299R + 0.587G + 0.114B`) trên giá trị 8-bit; 16-bit dịch phải 8 bit; kênh alpha ghép lên nền trắng trước khi chuyển xám.
+- Giải mã theo luồng hoặc thu nhỏ sớm khi decoder hỗ trợ để kiểm soát RAM. Giữ tỷ lệ khung hình cho dữ liệu SSIM; pHash có thể dùng một biểu diễn chuẩn hóa riêng. Không chốt kích thước/letterbox/resampling trước benchmark.
+- **Ảnh xám**: RGB → xám bằng trọng số Rec.601 (`0.299R + 0.587G + 0.114B`) trên giá trị 8-bit; 16-bit dịch phải 8 bit; kênh alpha ghép lên nền trắng trước khi chuyển xám khi tạo pHash/SSIM input.
 - **EXIF Orientation** áp dụng lên **ma trận 256×256 đã thu nhỏ** (lật hoặc chuyển vị), không phải lên ảnh nguồn. Cách này đúng vì trung bình theo vùng giao hoán với lật/chuyển vị, và rẻ hơn nhiều. Với Orientation 5 đến 8 thì hoán đổi `width` và `height` lưu lại.
 - **JPEG**: dùng `jpeg-decoder` (Rust thuần), chọn IDCT 1/2, 1/4 hoặc 1/8 sao cho cạnh ngắn sau giải mã vẫn ≥ 256 nếu kích thước nguồn cho phép, rồi thu nhỏ nốt về 256×256. Không giải mã JPEG thành ảnh RGB toàn kích thước trước khi thu nhỏ. CMYK/YCCK được chuyển sang RGB rồi xám; JPEG xám 16-bit/lossless hiện báo bỏ qua. Cần kiểm tra thêm bộ ảnh CMYK/YCCK thực tế và mức dùng RAM của JPEG progressive lớn.
 - **PNG**: crate `png`, đọc từng dòng. PNG xen kẽ (Adam7) không đọc từng dòng được: xử lý theo ngân sách bộ nhớ như định dạng không theo luồng. Mọi bộ đệm lớn được xin ngân sách trước; cấp phát thất bại được chuyển thành lỗi skipped.
@@ -125,9 +122,8 @@ CREATE TABLE files (
   path BLOB NOT NULL,            -- OsStr::as_encoded_bytes(), xem ghi chú
   size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL,
   width INTEGER, height INTEGER, has_exif INTEGER, ext TEXT,
-  dhash64 INTEGER, dhash256 BLOB,          -- 8 byte, 32 byte
-  gray256 BLOB,                            -- nén (zstd), 65536 byte khi giải nén
-  full_hash BLOB,                          -- blake3, NULL nếu chưa cần
+  phash BLOB,                               -- perceptual fingerprint
+  normalized_image BLOB,                  -- dữ liệu chuẩn hóa phục vụ SSIM, nén
   UNIQUE (path, size, mtime_ns)
 );
 CREATE TABLE skipped (path BLOB PRIMARY KEY, reason TEXT, at INTEGER);
@@ -141,25 +137,29 @@ CREATE TABLE action_log (id INTEGER PRIMARY KEY, at INTEGER, op TEXT, src BLOB, 
 
 ## 7. So khớp và gom nhóm (`matcher`, `group`)
 
-**Chỉ mục**: `Vec<u64>` dHash64 và các mảng song song (id, kích thước, hạng). Tìm ứng viên cho một ảnh mới = quét vét cạn mảng, đếm `popcount(a ^ b) ≤ max_dist`. Với 40.000 đến 200.000 ảnh việc này chỉ tốn micro giây đến vài trăm micro giây mỗi ảnh. Multi-index hashing chỉ làm khi benchmark chứng minh cần (ADR-005).
+**Mục tiêu:** nhận ra các phiên bản của cùng một ảnh sau nén, resize/giảm độ phân giải và chuyển đổi định dạng. Không xây dựng luồng tìm file trùng 100% theo byte.
 
-**Xác minh** `verify(ref, cand) -> bool`, phải qua cả ba:
-1. Tỉ lệ khung hình: `|w1·h2 − w2·h1| ≤ ratio_tol · w1·h2`.
-2. `hamming(dhash256) ≤ dist256_mult · max_dist`.
-3. Trên hai `gray256`, chia 64×64 khối 4×4; với mỗi khối lấy trung bình `|a − b|`; **khối lớn nhất ≤ block_max**.
+**Tìm ứng viên bằng pHash**
+- Tạo pHash từ ảnh đã giải mã, áp dụng EXIF Orientation và chuẩn hóa nhất quán.
+- Dùng Hamming distance trên pHash để lấy ứng viên.
+- Chỉ mục phải có kiểm thử candidate recall so với vét cạn trên cùng tập dữ liệu. Không dùng cách chia bucket/band không chứng minh được recall.
+- Bán kính pHash là tham số cấu hình; chưa chốt cho tới khi benchmark trên dữ liệu gán nhãn.
 
-`verify` là hàm thuần, chạy được trong test không cần đĩa, và là nơi duy nhất quyết định "trùng".
+**Xác minh bằng SSIM**
+- Chuẩn hóa hai ảnh về cùng kích thước và cách biểu diễn trước khi tính SSIM.
+- SSIM là cổng xác minh sau candidate retrieval.
+- Cách resize, kích thước chuẩn hóa, phạm vi màu và ngưỡng SSIM phải được đánh giá trên positive pairs và hard negatives.
+- Không chốt một con số SSIM theo cảm tính. Lưu cấu hình và phiên bản thuật toán vào cache/versioning.
 
-**Gom nhóm gia tăng** (khi ảnh `X` mới có hash):
-1. Lấy ứng viên (cả ảnh chuẩn của các nhóm lẫn ảnh lẻ chưa vào nhóm).
-2. Với mỗi nhóm có ảnh chuẩn `R` là ứng viên: nếu `verify(R, X)` thì `X` có thể vào nhóm đó. Nếu `X` khớp nhiều nhóm, chọn nhóm có khoảng cách dHash nhỏ nhất, hòa thì nhóm có ảnh chuẩn tốt hơn (**khả năng cần tinh chỉnh khi thử dữ liệu thật**, ghi vào STATUS nếu gặp).
-3. Nếu `X` tốt hơn `R` theo `cmp_quality`: `X` làm ảnh chuẩn mới; **xác minh lại từng thành viên cũ với `X`**; ai không còn khớp thì tách ra và đi lại từ bước 1 như ảnh mới. (Phải lặp tới khi ổn định; có giới hạn số vòng để chống lặp vô hạn.)
-4. Nếu `X` không vào nhóm nào: so với các ảnh lẻ; nếu `verify(tốt hơn, kém hơn)` thì lập nhóm mới với ảnh tốt hơn làm chuẩn.
-5. Phát `GroupAdded` / `GroupChanged` / `GroupRemoved` tương ứng.
+**Gom nhóm**
+1. Với ảnh mới, lấy ứng viên theo pHash.
+2. Xác minh từng ứng viên trực tiếp với ảnh chuẩn bằng SSIM.
+3. Nếu khớp nhiều nhóm, chọn theo điểm SSIM cao nhất; tie-break ổn định.
+4. Nếu ảnh mới có chất lượng cao hơn ảnh chuẩn: đổi ảnh chuẩn và xác minh lại mọi thành viên cũ; ai không còn khớp thì tách ra.
+5. Không ghép bắc cầu. Mọi thành viên trong nhóm phải khớp trực tiếp ảnh chuẩn.
+6. Kết quả gia tăng phải tương đương `group_batch`; giữ test bất biến nhóm hiện có.
 
-**Kết quả cuối phải độc lập thứ tự đến**. Để bảo đảm, có một hàm `group_batch(files)` (sắp theo chất lượng giảm dần, thuật toán trong SPEC 4.6) đóng vai **bản chuẩn đối chiếu**; test so sánh kết quả gia tăng với `group_batch` trên các bộ mẫu và trên dữ liệu ngẫu nhiên. Nếu có chênh lệch không tránh được, thêm bước "settle" cuối lần quét chạy `group_batch` rồi phát các thay đổi; quyết định khi làm M1e, ghi vào DECISIONS.
-
-`rank::cmp_quality(a, b)`: độ phân giải (w·h) giảm dần, dung lượng giảm dần, có EXIF trước, ngày sửa, đường dẫn. Là **thứ tự toàn phần ổn định** (không bao giờ trả "bằng nhau" cho hai file khác nhau, nhờ đường dẫn).
+`rank::cmp_quality(a, b)`: độ phân giải (w·h) giảm dần, dung lượng giảm dần, có EXIF trước, ngày sửa, đường dẫn. Đây là thứ tự hiển thị/chọn ảnh chuẩn, không phải tín hiệu kết luận hai ảnh cùng nguồn.
 
 ## 8. Xử lý file (`actions`)
 

@@ -1,10 +1,12 @@
 # DupDit
 
-Phần mềm Windows (viết bằng Rust) tìm **ảnh trùng** trên ổ cứng lớn. Chọn thư mục để quét, DupDit gom các ảnh cùng nội dung thành nhóm, mỗi nhóm hiện thành một dòng ảnh nằm ngang để so sánh. Bạn tick ảnh thừa rồi bấm **Delete selected**, **Move selected** hoặc **Copy selected**.
+Phần mềm Windows (viết bằng Rust) tìm **các phiên bản của cùng một ảnh** trên ổ cứng lớn. Chọn thư mục để quét, DupDit gom các ảnh cùng nội dung thành nhóm, mỗi nhóm hiện thành một dòng ảnh nằm ngang để so sánh. Bạn tick ảnh thừa rồi bấm **Delete selected**, **Move selected** hoặc **Copy selected**.
+
+DupDit tập trung nhận diện ảnh cùng nguồn sau khi upload/download, nén lại, giảm độ phân giải hoặc chuyển đổi định dạng. Hướng matching là pHash tìm ứng viên + SSIM xác minh, không phải tìm file trùng 100% theo byte.
 
 Mục tiêu: nhanh, một file `.exe` không cần cài, quét ngầm (nhóm nào tìm thấy hiện ngay), xử lý được ảnh có độ phân giải rất cao, và an toàn: quét chỉ đọc, chỉ xóa/dời/copy khi bạn bấm nút trên ảnh đã tick.
 
-**Trạng thái: đang phát triển (đã hoàn thành khung M0, `testkit` M1a, và `walk`/`exact`/`rank` M1b; chưa có giải mã ảnh và giao diện hoàn chỉnh).** Xem [docs/STATUS.md](docs/STATUS.md).
+**Trạng thái: đang phát triển.** Decode, cache, matcher dHash và prototype UI đã có trong code; matching pHash + SSIM theo định hướng mới chưa được triển khai. Xem [docs/STATUS.md](docs/STATUS.md). Xem [docs/STATUS.md](docs/STATUS.md).
 
 ## Build và kiểm thử
 

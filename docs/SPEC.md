@@ -52,32 +52,38 @@ Nhãn: **[CHỐT]** người dùng đã nói rõ, bắt buộc. **[ĐỀ XUẤT]
 
 ### 4.3 Dữ liệu lưu mỗi ảnh (cache SQLite)
 
-Đường dẫn, dung lượng, ngày sửa, rộng, cao, có EXIF, đuôi file, dHash 8×8 (64 bit), dHash 16×16 (256 bit), ảnh xám 256×256 nén, hash toàn file (chỉ khi cần). Khóa theo (đường dẫn, dung lượng, ngày sửa): ảnh chưa đổi thì lần sau lấy lại, không đọc lại. Commit mỗi vài chục ảnh để tắt đột ngột vẫn tiếp tục được.
+Đường dẫn, dung lượng, ngày sửa, rộng, cao, EXIF, đuôi file, pHash và ảnh đã chuẩn hóa phục vụ SSIM. Cache khóa theo (đường dẫn, dung lượng, ngày sửa, HASH_VERSION); ảnh không đổi thì không giải mã lại.
 
-### 4.4 Ba mức trùng
+### 4.4 Mục tiêu matching: tìm các phiên bản của cùng một ảnh
 
-1. **Giống hệt từng byte**: cùng dung lượng và cùng hash toàn file. Không cần giải mã, làm đầu tiên.
-2. **Cùng pixel, khác định dạng**: giải mã đầy đủ cho pixel bằng nhau. Chỉ xác nhận cho nhóm đã bị gắn cờ, không chạy cả ổ.
-3. **Gần giống**: nén lại, thu nhỏ, đổi định dạng. Dùng dHash rồi xác minh.
+**[CHỐT]** DupDit tập trung tìm các phiên bản của cùng một ảnh sau khi upload/download qua nền tảng, bị nén lại, giảm độ phân giải/resize hoặc chuyển đổi định dạng. Không cần phát hiện file trùng 100% theo byte hay xây dựng chế độ exact duplicate.
 
-So theo pixel đã giải mã nên PNG, JPG, WebP cùng nội dung vẫn khớp. Mặc định không bắt ảnh bị cắt, xoay lệch hay đổi màu.
+Một pipeline duy nhất:
 
-### 4.5 Gần giống: tìm ứng viên rồi xác minh
+1. **Decode + normalize:** giải mã, áp dụng EXIF Orientation, chuẩn hóa màu/alpha và tạo biểu diễn ảnh dùng chung.
+2. **Tìm ứng viên bằng pHash:** dùng khoảng cách Hamming giữa perceptual hashes để lấy các ảnh có khả năng cùng nguồn.
+3. **Xác minh bằng SSIM:** chuẩn hóa hai ảnh về cùng kích thước và dùng Structural Similarity Index để xác minh cấu trúc/nội dung còn tương ứng.
+4. **Gom nhóm:** mọi thành viên phải xác minh trực tiếp với ảnh chuẩn; không ghép bắc cầu.
 
-- **Ứng viên**: khoảng cách Hamming dHash 64 bit ≤ `max_dist` (mặc định **10**). Phải **không bỏ sót**: so vét cạn bằng popcount, hoặc multi-index hashing chia 64 bit thành `max_dist + 1` đoạn.
-- **Xác minh, phải qua đủ cả ba**:
-  1. Tỉ lệ khung hình lệch ≤ 2%: `|w1·h2 − w2·h1| ≤ 0.02·w1·h2`.
-  2. Hamming dHash 256 bit ≤ 4 × `max_dist`.
-  3. Trên ảnh xám 256×256, chia thành 64×64 khối (mỗi khối 4×4 điểm), lấy chênh lệch tuyệt đối trung bình từng khối; **khối lớn nhất ≤ 8.5**.
-- Ngưỡng (10, 4×, 8.5) là giá trị khởi điểm từ ảnh mẫu tự tạo, **cần hiệu chỉnh trên dữ liệu thật**, nên lộ ra thành thanh độ nhạy. Giới hạn đã biết: hai phiên bản của cùng một ảnh chỉ khác một vài chi tiết rất nhỏ có thể bị ghép nhầm hoặc bỏ sót; nhóm nghi ngờ nên gắn nhãn "có thể là bản sửa đổi".
+pHash chỉ tìm ứng viên, không phải kết luận trùng. SSIM là cổng xác minh. Kích thước chuẩn hóa, pHash radius, cách tính SSIM và SSIM threshold phải được benchmark trên dữ liệu gán nhãn trước khi chốt; không tự đặt ngưỡng theo cảm tính.
+
+Phạm vi dương tính bắt buộc: cùng ảnh sau nén, resize/giảm độ phân giải và chuyển đổi JPG/PNG/WebP cùng các định dạng được hỗ trợ. Không nhắm tới crop, watermark, thêm chữ, đổi màu có chủ ý, chỉnh sửa nội dung hoặc ảnh chỉ cùng chủ thể/bố cục.
+
+### 4.5 Đánh giá chất lượng matching
+
+- Dataset đa dạng nội dung/phong cách, gồm ảnh nguồn và biến thể qua nhiều mức nén, resize, chuyển đổi định dạng.
+- Có hard negatives: ảnh khác nội dung nhưng gần giống về bố cục, màu sắc, texture hoặc chủ thể; chúng phải không bị ghép.
+- Báo riêng candidate recall, final recall, hard-negative false-positive rate, số cặp ứng viên, thời gian và RAM.
+- Chỉ mục pHash phải được kiểm tra recall so với vét cạn trên cùng tập dữ liệu.
+- Ngưỡng chỉ được chốt sau benchmark; không giữ mặc định các ngưỡng dHash cũ.
+- Ảnh tốt nhất trong nhóm xếp đầu theo độ phân giải, sau đó dung lượng, EXIF và tie-break hiện có.
 
 ### 4.6 Gom nhóm **[CHỐT]**
 
 - Sắp ảnh theo chất lượng giảm dần. Ảnh tốt nhất chưa thuộc nhóm nào là **ảnh chuẩn** (reference).
-- Mọi ảnh khác phải được xác minh **trực tiếp với ảnh chuẩn**, **không ghép bắc cầu** (A~B, B~C không suy ra A~C).
-- Quét ngầm gặp ảnh tốt hơn ảnh chuẩn: đổi ảnh chuẩn, xác minh lại mọi thành viên, ai không còn khớp thì tách ra.
-- **[ĐỀ XUẤT]** Báo mọi nhóm khớp, không lọc kiểu "chỉ khi bản kia kém chất lượng".
-- Nhóm 2 ảnh hiện như một cặp.
+- Mọi ảnh khác phải được xác minh **trực tiếp với ảnh chuẩn**, **không ghép bắc cầu**.
+- Quét ngầm gặp ảnh tốt hơn ảnh chuẩn: đổi ảnh chuẩn, xác minh lại mọi thành viên; ai không còn khớp thì tách ra.
+- Nhóm chỉ xuất hiện khi có ít nhất hai phiên bản được xác minh là cùng ảnh.
 
 ### 4.7 Xếp hạng chất lượng (thứ tự cột) **[CHỐT]**: ảnh tốt nhất ở cột ngoài cùng bên trái
 
@@ -86,22 +92,19 @@ So theo pixel đã giải mã nên PNG, JPG, WebP cùng nội dung vẫn khớp.
 3. Có EXIF camera đứng trước.
 4. Hòa nữa: ngày sửa rồi đường dẫn, chỉnh được (ngày cũ hay mới đứng trước: **câu hỏi mở**).
 
-**[ĐỀ XUẤT]** Mỗi cột hiện thêm ước lượng chất lượng nén JPEG (từ bảng lượng tử) và độ nét (phương sai Laplacian trên ảnh thu nhỏ). Chỉ để cảnh báo ảnh độ phân giải cao nhưng mờ, **không tự đổi thứ tự cột**.
+**[ĐỀ XUẤT]** Mỗi cột hiện thêm ước lượng chất lượng nén JPEG và độ nét. Chỉ để cảnh báo ảnh độ phân giải cao nhưng mờ, **không tự đổi thứ tự cột**.
 
 ### 4.8 Lỗi đã gặp khi thử nghiệm (không được lặp lại)
 
 | Cách làm sai | Hậu quả | Cách đúng |
 |---|---|---|
-| Chỉ dùng dHash 8×8 để kết luận trùng | Hai ảnh đồ họa nền sáng, có bố cục tương tự nhưng nội dung khác nhau, bị coi là trùng (190/190 cặp khác nhau có khoảng cách ≤ 8) | Luôn xác minh thêm (4.5) |
-| Chia dHash thành vài băng, chỉ so ảnh cùng băng | Bỏ sót nhiều (4 băng × 16 bit chỉ tìm ra khoảng 33% cặp ở khoảng cách 8) | Vét cạn hoặc multi-index đủ `max_dist + 1` đoạn |
-| Bỏ qua âm thầm nhóm ứng viên quá lớn | Mất kết quả mà không ai biết | Không bỏ qua, hoặc báo rõ |
-| Ghép bắc cầu | Kéo vào nhóm ảnh thật ra khác | So trực tiếp với ảnh chuẩn |
-| Không đổi TIFF 16-bit về 8-bit | Hash toàn số 0, mọi ảnh loại này giống nhau | Dịch phải 8 bit |
-| Xếp hạng theo EXIF hoặc đuôi file trước độ phân giải | Ảnh thu nhỏ có EXIF thắng ảnh gốc lớn hơn | Độ phân giải xếp đầu |
-| Đọc DateTimeOriginal ở IFD0 | Luôn coi là không có EXIF | Đọc ở Exif sub-IFD |
-| Bỏ qua EXIF Orientation | Ảnh xoay không khớp ảnh gốc | Xoay trước khi hash |
-| Dung lượng tối thiểu quá cao | Lọt ảnh PNG dung lượng nhỏ | Ngưỡng chỉnh được, mặc định thấp |
-| Không kiểm tra dung lượng trước khi giải mã | File ảnh quá lớn có thể làm tốn RAM hoặc crash | Bỏ qua file trên 200 MiB, ghi vào `skipped.txt` |
+| Dùng pHash để tự kết luận cùng ảnh | Ảnh khác nội dung nhưng có thống kê thị giác gần nhau có thể bị ghép | Luôn xác minh bằng SSIM và hard-negative benchmark |
+| Chọn ngưỡng pHash/SSIM bằng cảm tính | Bỏ sót hoặc ghép nhầm không kiểm soát | Hiệu chỉnh trên development/validation, báo held-out test |
+| Chỉ kiểm tra candidate recall | Có thể tìm được ứng viên nhưng verifier lại loại nhầm | Báo cả candidate recall và final recall |
+| Chỉ mục pHash không bảo đảm recall | Bỏ sót phiên bản cùng ảnh | Đối chiếu với vét cạn trên tập kiểm thử |
+| Ghép bắc cầu | Kéo vào nhóm ảnh không khớp trực tiếp | So trực tiếp với ảnh chuẩn |
+| Bỏ qua EXIF Orientation hoặc xử lý alpha/màu không nhất quán | Cùng ảnh có thể không khớp sau giải mã | Chuẩn hóa nhất quán trước khi tạo pHash/SSIM |
+| Không kiểm tra dung lượng trước khi giải mã | File ảnh quá lớn có thể làm tốn RAM hoặc crash | Bỏ qua file trên 200 MiB, ghi vào skipped.txt |
 
 ## 5. Giao diện
 
@@ -119,13 +122,13 @@ Một cửa sổ chính là danh sách nhóm cuộn dọc. Mỗi nhóm là một
 
 - Quét chạy nền. Nhóm tìm thấy là hiện ngay (có thể gom lô, ví dụ mỗi 100 nhóm). Giao diện **không bao giờ đứng**.
 - Nhóm mới **nối vào cuối** và không làm nhảy vị trí cuộn. Có bộ đếm "+N mới".
-- Một nhóm chỉ hiện khi ảnh thứ hai của nó đã được quét. Để bản trùng ở thư mục xa hiện sớm: làm bước "giống hệt từng byte" trước và quét xen kẽ giữa các thư mục.
+- Một nhóm chỉ hiện khi ảnh thứ hai của nó đã được quét. Để bản trùng ở thư mục xa hiện sớm: làm bước tìm ứng viên pHash trước và quét xen kẽ giữa các thư mục.
 - Nhóm đang hiện nhận ảnh tốt hơn: ảnh mới vào đúng cột trái, **vị trí cuộn ngang được bù** bằng độ rộng cột mới để ảnh đang xem không xê dịch. Cột mới có nhãn "mới" vài giây.
 
 ### 5.3 Sắp xếp và lọc
 
 - **[CHỐT]** Sắp xếp dòng theo dung lượng, ngày, vị trí (thư mục).
-- **[ĐỀ XUẤT]** Thêm: dung lượng tiết kiệm được, số file trong nhóm, độ giống, độ phân giải, tên. Lọc theo mức trùng, nhóm có ảnh mất EXIF, nhóm có file nhẹ hơn 50% ảnh chuẩn.
+- **[ĐỀ XUẤT]** Thêm: dung lượng tiết kiệm được, số file trong nhóm, độ giống, độ phân giải, tên. Lọc theo độ tương đồng, nhóm có ảnh mất EXIF, nhóm có file nhẹ hơn 50% ảnh chuẩn.
 - Sắp xếp chỉ đổi thứ tự **dòng**; thứ tự **cột** luôn theo 4.7. Mặc định nhóm mới nối cuối, chỉ vào đúng chỗ khi bấm sắp xếp lại; có công tắc "chèn trực tiếp".
 
 ### 5.4 Cuộn và phóng **[CHỐT]**: ba kiểu cuộn không đụng nhau
@@ -147,7 +150,7 @@ Một cửa sổ chính là danh sách nhóm cuộn dọc. Mỗi nhóm là một
 - **Sau mỗi thao tác [CHỐT]**: Delete và Move đưa file ra khỏi nhóm; nhóm còn ≤ 1 ảnh thì biến khỏi danh sách. Các nhóm khác chứa file đó cũng cập nhật. File biến mất vì lý do khác (xóa trong Explorer) cũng bị loại khi phát hiện.
 - **Được phép xóa hết** mọi file của một nhóm. **[ĐỀ XUẤT]** Nếu lựa chọn gồm trọn một nhóm thì hiện hộp xác nhận (tắt được trong cài đặt). Mọi hộp xác nhận xóa ghi số file và tổng dung lượng.
 - **[ĐỀ XUẤT]** Nhật ký mọi Delete, Move, Copy (CSV hoặc SQLite cạnh app) để hoàn tác: Move đảo ngược, Delete khôi phục từ Thùng rác.
-- **[ĐỀ XUẤT]** Xuất CSV: `group_id, rank, path, width, height, size_bytes, has_exif, match` (rank 1 là ảnh chuẩn; match là giống hệt, cùng pixel hoặc gần giống).
+- **[ĐỀ XUẤT]** Xuất CSV: `group_id, rank, path, width, height, size_bytes, has_exif, match` (rank 1 là ảnh chuẩn; match là phiên bản cùng ảnh đã được pHash + SSIM xác minh).
 
 ## 7. Tốc độ và điều khiển quét
 
@@ -155,7 +158,7 @@ Một cửa sổ chính là danh sách nhóm cuộn dọc. Mỗi nhóm là một
 - **Đo trước khi tối ưu.** Benchmark tách thời gian đọc đĩa khỏi thời gian CPU. Nếu là HDD thì nút thắt là đọc đĩa.
 - **[ĐỀ XUẤT]** Tạm dừng, tiếp tục, dừng; hạ ưu tiên CPU và I/O để máy vẫn dùng được; ước tính thời gian còn lại.
 - **[SAU]** Liệt kê file bằng bảng MFT khi có quyền admin.
-- Mốc tham khảo (máy 2 nhân, dữ liệu giả): so khớp 200.000 ảnh khoảng 18 giây bằng vét cạn; quét trọn 8 ảnh PNG 139 triệu pixel (nền trắng, dễ nén) khoảng 1,4 giây. Bản Rust phải nhanh hơn.
+- Mốc tham khảo (máy 2 nhân, dữ liệu giả): tìm ứng viên pHash và xác minh SSIM trên 200.000 ảnh (đo benchmark thực tế); quét trọn 8 ảnh PNG 139 triệu pixel (nền trắng, dễ nén) khoảng 1,4 giây. Bản Rust phải nhanh hơn.
 
 ## 8. Nghiệm thu
 
@@ -165,12 +168,12 @@ Tự sinh bộ ảnh mẫu trong thư mục tạm. Kết quả đúng:
 |---|---|
 | Ảnh gốc 2000×1500 và bản 600×450 có EXIF | Cùng nhóm, bản 2000×1500 ở cột trái |
 | WebP 2000×1500 (nhẹ) và JPG 1200×900 (nặng hơn) | Cùng nhóm, WebP ở cột trái (độ phân giải thắng dung lượng) |
-| Hai file giống hệt từng byte, tên có dấu, nháy đơn, nháy kép, `&` | Nhóm "giống hệt", đường dẫn hiển thị và copy đúng |
+| Hai phiên bản cùng ảnh khác định dạng/độ phân giải, tên có dấu và ký tự đặc biệt | Cùng nhóm; đường dẫn hiển thị và thao tác file đúng |
 | Hai ảnh có bố cục tương tự nhưng nội dung khác nhau | **Không** cùng nhóm |
 | Cùng một ảnh ở hai độ phân giải (PNG và JPG, khoảng 50%) | Cùng nhóm |
 | TIFF 16-bit xám: bản gốc và bản thu nhỏ; hai TIFF không liên quan | Gốc và nhỏ cùng nhóm; hai ảnh không liên quan thì không |
 | Ảnh có EXIF Orientation = 6 và bản đã xoay thật | Cùng nhóm |
-| Chuỗi A, B, C với A và C cách nhau 16 bit | A và B cùng nhóm; C **không** vào nếu không khớp trực tiếp với A |
+| Chuỗi A, B, C trong đó C chỉ giống B nhưng không giống trực tiếp A | A và B cùng nhóm; C **không** vào nhóm A |
 | File hỏng | Vào `skipped.txt`, quét vẫn chạy tiếp |
 | Ảnh có dung lượng ≤ 200 MiB, kể cả ảnh độ phân giải cao | Xử lý được trong ngân sách bộ nhớ |
 | Ảnh có dung lượng > 200 MiB | Bị bỏ qua, ghi rõ lý do vào `skipped.txt`, lượt quét tiếp tục |
@@ -185,8 +188,8 @@ Kiểm thử cả hệ thống:
 
 ## 9. Làm sau, không làm, câu hỏi mở
 
-**[SAU]** (chưa duyệt, chỉ làm khi người dùng yêu cầu): bảo vệ khi xóa (so từng byte lần cuối với bản "giống hệt"); hoàn tác; phím tắt; "không phải trùng" nhớ vĩnh viễn và thư mục bảo vệ; quy tắc chọn thông minh; thanh độ nhạy và nhãn mức trùng; bảng tiết kiệm dung lượng; thư mục nhân bản và hardlink NTFS; quét lại gia tăng và kéo thả thư mục.
+**[SAU]** (chưa duyệt, chỉ làm khi người dùng yêu cầu): bảo vệ khi xóa (so từng byte lần cuối với ảnh chuẩn của nhóm); hoàn tác; phím tắt; "không phải trùng" nhớ vĩnh viễn và thư mục bảo vệ; quy tắc chọn thông minh; thanh độ nhạy và nhãn mức trùng; bảng tiết kiệm dung lượng; thư mục nhân bản và hardlink NTFS; quét lại gia tăng và kéo thả thư mục.
 
 **[KHÔNG]** (đã từ chối): cửa sổ xem phóng to riêng, chớp qua lại, bản đồ nhiệt khác biệt; khung danh sách nhóm bên trái với nút Next; giao diện web hay cổng localhost; cho ảnh trong nhóm xuống dòng hay chia đều chiều ngang; chặn việc xóa hết file của một nhóm (chỉ hỏi xác nhận).
 
-**Câu hỏi mở** (hỏi người dùng khi tới lúc): dùng cá nhân hay phát cho người khác (quyết định repo public/private, giấy phép, ký số); mặc định Move/Copy ở mục 6 đã đúng ý chưa; giá trị mặc định dung lượng tối thiểu, `max_dist`, ngưỡng khối (chốt sau khi thử dữ liệu thật); tiêu chí hòa cuối khi xếp hạng; có cần HEIC không.
+**Câu hỏi mở** (hỏi người dùng khi tới lúc): dùng cá nhân hay phát cho người khác (quyết định repo public/private, giấy phép, ký số); mặc định Move/Copy ở mục 6 đã đúng ý chưa; giá trị mặc định dung lượng tối thiểu, pHash radius, SSIM threshold (chốt sau khi thử dữ liệu thật); tiêu chí hòa cuối khi xếp hạng; có cần HEIC không.
