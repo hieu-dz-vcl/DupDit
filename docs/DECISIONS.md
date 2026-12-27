@@ -11,11 +11,11 @@ Trạng thái: **Tạm** (SPEC ghi "đề xuất"). Lý do: thuần Rust, không
 ## ADR-003. Cargo workspace 4 crate: core, testkit, cli, app
 Trạng thái: **Tạm**. `core` chứa toàn bộ logic và chạy test được trên Linux (môi trường cloud không cài được target Windows). `cli` để test tự động và đo tốc độ. `testkit` dùng chung cho test/bench. `app` chỉ là giao diện.
 
-## ADR-004. Mọi hash suy ra từ một ảnh xám 256×256
-Trạng thái: **Tạm**. Giải mã một lần ra `gray256` (thu nhỏ trung bình theo vùng, không giữ tỉ lệ), từ đó tính dHash64, dHash256 và dùng luôn cho bước xác minh khối 64×64. Ưu điểm: một lần đọc đĩa, ba kết quả nhất quán, cache gọn. Chi phí: lưu `gray256` nén (xem rủi ro dung lượng ở ARCHITECTURE mục 6). Đổi cách tính ⇒ tăng `HASH_VERSION`.
+## ADR-004. (Đã thay thế) Đặc trưng dHash từ ảnh xám 256×256
+Trạng thái: **Bị thay thế bởi ADR-020**. Thiết kế dHash64/dHash256 và xác minh theo khối không còn là hướng matching được yêu cầu.
 
-## ADR-005. Tìm ứng viên bằng vét cạn popcount
-Trạng thái: **Tạm**. 40.000 đến 200.000 ảnh quét vét cạn chỉ tốn micro giây đến vài trăm micro giây mỗi ảnh và **không bỏ sót** (SPEC 4.5). Multi-index hashing chỉ làm khi benchmark ở M1f chứng minh vét cạn quá chậm trên quy mô thật. Cấm cách chia băng và chỉ so cùng băng (đã thử, bỏ sót 67%).
+## ADR-005. (Đã thay thế) Tìm ứng viên bằng dHash/popcount
+Trạng thái: **Bị thay thế bởi ADR-020**. Không tiếp tục mở rộng chỉ mục dHash; candidate retrieval mới dựa trên pHash và phải đo recall.
 
 ## ADR-006. Gom nhóm theo ảnh chuẩn, không bắc cầu
 Trạng thái: **Chốt** (SPEC 4.6). Mọi thành viên xác minh trực tiếp với ảnh chuẩn. Quét ngầm gặp ảnh tốt hơn thì đổi ảnh chuẩn và xác minh lại cả nhóm. Có `group_batch` làm bản chuẩn đối chiếu cho gom nhóm gia tăng.
@@ -59,3 +59,14 @@ Trạng thái: **Chốt theo yêu cầu người dùng ngày 2026-12-23**. DupDi
 
 ## ADR-019. Không cần bước settle riêng cho GroupStore
 Trạng thái: **Chốt** sau M1e. `GroupStore` cập nhật gia tăng bằng cách rebuild snapshot từ batch builder ngay khi mutation có thể ảnh hưởng nhóm. Vì vậy kết quả gia tăng luôn đối xứng với `group_batch` và không cộng dồn sai bắc cầu. Một bước settle cuối thêm sẽ tăng chi phí nhưng không bổ sung trạng thái chính xác; nếu benchmark tương lai phát hiện rebuild gây tắc UI/scan thì tối ưu bằng diff và giữ batch builder làm oracle, không thay đổi API hay kết quả.
+
+## ADR-020. Matching tập trung tìm các phiên bản của cùng một ảnh bằng pHash + SSIM
+Trạng thái: **Chốt về mục tiêu và hướng kiến trúc; ngưỡng còn chờ benchmark** (người dùng xác nhận ngày 2026-12-27).
+
+- Mục tiêu duy nhất: tìm các phiên bản của cùng một ảnh sau upload/download qua nền tảng, nén lại, giảm độ phân giải/resize và chuyển đổi định dạng.
+- Không cần chức năng tìm file trùng 100% theo byte; không coi exact hash, same-pixel hay nhiều chế độ hash là mục tiêu sản phẩm.
+- Pipeline thống nhất: decode + normalize → pHash candidate retrieval → SSIM verification → reference-based grouping.
+- pHash chỉ tìm ứng viên; SSIM xác minh. Không ghép chỉ dựa trên pHash.
+- Không nhắm tới crop, watermark, thêm chữ, đổi màu có chủ ý, chỉnh sửa nội dung hoặc ảnh chỉ cùng chủ thể/bố cục.
+- Kích thước chuẩn hóa, pHash radius, SSIM threshold và cách tính SSIM chưa được chốt bằng con số. Phải đo trên positive pairs và hard negatives, báo candidate recall, final recall và hard-negative false-positive rate trước khi triển khai/nghiệm thu.
+- Các module exact/SamePixels và dHash verifier hiện có trong code là phần triển khai cũ; không mở rộng chúng. Việc gỡ bỏ/đơn giản hóa code cũ là công việc riêng, sau khi xác nhận đường chạy mới và tránh phá các thao tác an toàn/cache không liên quan.
