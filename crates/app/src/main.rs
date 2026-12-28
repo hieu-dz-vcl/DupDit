@@ -361,6 +361,7 @@ impl DupDitApp {
                                         egui::vec2(CARD_WIDTH, ROW_HEIGHT - 12.0),
                                         egui::Layout::left_to_right(egui::Align::Center),
                                         |ui| {
+                                            egui::Frame::group(ui.style()).show(ui, |ui| {
                                             let mut checked = self.selected.contains(&image.path);
                                             if ui.checkbox(&mut checked, "").changed() {
                                                 if checked {
@@ -380,9 +381,9 @@ impl DupDitApp {
                                             }
                                             ui.vertical(|ui| {
                                                 ui.strong(if image_index == 0 {
-                                                    "Ảnh tham chiếu"
+                                                    "Ảnh đại diện"
                                                 } else {
-                                                    "Phiên bản khác"
+                                                    "Cùng nhóm"
                                                 });
                                                 ui.label(format_bytes(image.size));
                                                 ui.label(
@@ -400,6 +401,7 @@ impl DupDitApp {
                                                         .display()
                                                         .to_string(),
                                                 );
+                                            });
                                             });
                                         },
                                     );
