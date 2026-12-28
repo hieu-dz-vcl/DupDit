@@ -11,6 +11,7 @@ Dự án làm qua **nhiều session**, mỗi session là một chat mới không
 3. `docs/ARCHITECTURE.md`: crate, module, dữ liệu, luồng chạy
 4. `docs/SPEC.md`: yêu cầu sản phẩm, đối chiếu khi làm tính năng
 5. `docs/DECISIONS.md`: vì sao chọn như vậy, đừng đảo ngược khi chưa hỏi người dùng
+6. `docs/GRAPHIFY.md`: quy trình dùng Graphify để truy vấn code, truy vết ảnh hưởng và tránh nhiễu
 
 Bản đặc tả gốc (HTML, đọc cho người) nằm trong claude.ai Project "dupdit", file `DupScanner_SPEC.html`. `docs/SPEC.md` là bản cô đọng để code theo. Nếu hai bản lệch nhau hoặc người dùng nói khác trong chat, người dùng thắng và phải sửa `docs/SPEC.md`.
 
