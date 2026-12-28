@@ -10,8 +10,8 @@ use eframe::egui;
 use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan};
 
 const BEIGE_BG: egui::Color32 = egui::Color32::from_rgb(246, 240, 228);
-const ROW_HEIGHT: f32 = 160.0;
-const CARD_WIDTH: f32 = 420.0;
+const ROW_HEIGHT: f32 = 172.0;
+const CARD_WIDTH: f32 = 380.0;
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -74,10 +74,8 @@ fn install_readable_beige_theme(ctx: &egui::Context) {
         egui::Stroke::new(1.0, egui::Color32::from_rgb(104, 91, 74));
     style.visuals.widgets.active.fg_stroke.color = egui::Color32::from_rgb(35, 31, 25);
 
-    for font in style.text_styles.values_mut() {
-        font.size *= 1.5;
-    }
-    style.spacing.item_spacing = egui::vec2(10.0, 8.0);
+    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+    style.spacing.button_padding = egui::vec2(10.0, 6.0);
     ctx.set_style_of(egui::Theme::Light, style);
 }
 
@@ -151,13 +149,13 @@ impl eframe::App for DupDitApp {
                     ui.label(&self.status);
                 });
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("Thư mục");
+                    ui.label("Thư mục quét");
                     ui.add(
                         egui::TextEdit::singleline(&mut self.folder_input)
                             .desired_width(360.0)
                             .hint_text(r"C:\Ảnh cần quét"),
                     );
-                    if ui.button("Thêm đường dẫn").clicked() {
+                    if ui.button("Thêm thư mục").clicked() {
                         self.add_folder(PathBuf::from(self.folder_input.trim()));
                     }
                     if ui.button("Chọn thư mục…").clicked()
@@ -210,16 +208,16 @@ impl eframe::App for DupDitApp {
                     }
                     ui.separator();
                     ui.label(format!("{} nhóm", self.groups.len()));
-                    ui.label(format!("{} ảnh đã tick", self.selected.len()));
-                    if ui.button("Bỏ chọn").clicked() {
+                    ui.label(format!("{} ảnh đã chọn", self.selected.len()));
+                    if ui.button("Bỏ chọn tất cả").clicked() {
                         self.selected.clear();
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    ui.add_enabled(false, egui::Button::new("Delete selected"));
-                    ui.add_enabled(false, egui::Button::new("Move selected"));
-                    ui.add_enabled(false, egui::Button::new("Copy selected"));
-                    ui.label("Thao tác file sẽ được bật sau khi hoàn tất lớp kiểm tra an toàn.");
+                    ui.add_enabled(false, egui::Button::new("Xóa đã chọn"));
+                    ui.add_enabled(false, egui::Button::new("Di chuyển"));
+                    ui.add_enabled(false, egui::Button::new("Sao chép"));
+                    ui.weak("Thao tác file chưa khả dụng trong bản thử nghiệm.");
                 });
                 if !self.summary.is_empty() {
                     ui.small(&self.summary);
@@ -228,7 +226,7 @@ impl eframe::App for DupDitApp {
 
                 if self.groups.is_empty() {
                     ui.centered_and_justified(|ui| {
-                        ui.label("Chưa có kết quả. Chế độ hiện tại tìm file giống hệt từng byte.");
+                        ui.label("Chưa có kết quả. Bản hiện tại mới kiểm tra file giống hệt từng byte; matching phiên bản ảnh chưa được nối vào giao diện.");
                     });
                     return;
                 }
@@ -372,9 +370,9 @@ impl DupDitApp {
                                                 }
                                             }
                                             if let Some(texture_id) = texture_id {
-                                                ui.image((*texture_id, egui::vec2(64.0, 64.0)));
+                                                ui.image((*texture_id, egui::vec2(88.0, 88.0)));
                                             } else {
-                                                ui.allocate_ui(egui::vec2(64.0, 64.0), |ui| {
+                                                ui.allocate_ui(egui::vec2(88.0, 88.0), |ui| {
                                                     ui.centered_and_justified(|ui| {
                                                         ui.weak("No preview");
                                                     });
@@ -382,9 +380,9 @@ impl DupDitApp {
                                             }
                                             ui.vertical(|ui| {
                                                 ui.strong(if image_index == 0 {
-                                                    "BẢN TRÙNG 1"
+                                                    "Ảnh tham chiếu"
                                                 } else {
-                                                    "BẢN TRÙNG"
+                                                    "Phiên bản khác"
                                                 });
                                                 ui.label(format_bytes(image.size));
                                                 ui.label(
