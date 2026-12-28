@@ -32,6 +32,53 @@ pub const DEFAULT_EXCLUDED_DIRS: &[&str] = &[
     "tmp",
 ];
 
+/// Provisional matching defaults. They only make the pipeline runnable; none of
+/// them is a validated product threshold. Final values are chosen from benchmark
+/// data (positive pairs + hard negatives) in the benchmark PR, per ADR-020.
+pub const PROVISIONAL_PHASH_MAX_DISTANCE: u32 = 10;
+pub const PROVISIONAL_SSIM_MIN_SCORE: f64 = 0.90;
+pub const PROVISIONAL_MAX_ASPECT_RATIO_DIFF: f64 = 0.02;
+pub const PROVISIONAL_SSIM_MAX_DIM: u32 = 256;
+pub const PROVISIONAL_SSIM_MIN_DIM: u32 = 64;
+
+/// Thresholds of the pHash candidate retrieval + SSIM verification pipeline.
+///
+/// **Every value is provisional.** The defaults are not benchmarked and must not
+/// be treated as product thresholds; they will be fixed from measured candidate
+/// recall, final recall and hard-negative false-positive rate (ADR-020).
+///
+/// The background that transparent pixels are composited over is deliberately
+/// not a field: it is the constant [`crate::decode::gray::ALPHA_BACKGROUND_LUMA`]
+/// because it is baked into the decoded and cached grayscale data.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MatchingThresholds {
+    /// Largest Hamming distance (0..=64) between two 64-bit pHashes for a pair
+    /// to become an SSIM candidate.
+    pub phash_max_distance: u32,
+    /// Minimum mean SSIM (luma) for a candidate to be accepted.
+    pub ssim_min_score: f64,
+    /// Largest relative aspect-ratio difference (0..=1) allowed before SSIM.
+    pub max_aspect_ratio_diff: f64,
+    /// Longest side, in pixels, of the luma image SSIM runs on. The decoders
+    /// provide a 256-pixel normalized matrix, so values above
+    /// [`crate::normalize::NORMALIZED_SOURCE_SIDE`] are rejected.
+    pub ssim_max_dim: u32,
+    /// Smallest longest side SSIM runs on. Smaller images are enlarged to it.
+    pub ssim_min_dim: u32,
+}
+
+impl Default for MatchingThresholds {
+    fn default() -> Self {
+        Self {
+            phash_max_distance: PROVISIONAL_PHASH_MAX_DISTANCE,
+            ssim_min_score: PROVISIONAL_SSIM_MIN_SCORE,
+            max_aspect_ratio_diff: PROVISIONAL_MAX_ASPECT_RATIO_DIFF,
+            ssim_max_dim: PROVISIONAL_SSIM_MAX_DIM,
+            ssim_min_dim: PROVISIONAL_SSIM_MIN_DIM,
+        }
+    }
+}
+
 /// Determines which modification timestamp wins when resolution, size, and EXIF tie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MtimeTieBreak {
@@ -55,6 +102,8 @@ pub struct ScanConfig {
     pub ratio_tol: f64,
     pub dist256_mult: u32,
     pub block_max: f64,
+    /// Thresholds of the pHash + SSIM pipeline (ADR-020); all provisional.
+    pub matching: MatchingThresholds,
     pub cache_path: Option<PathBuf>,
     pub io_threads: Option<usize>,
     pub cpu_threads: Option<usize>,
@@ -81,6 +130,7 @@ impl ScanConfig {
             ratio_tol: DEFAULT_RATIO_TOL,
             dist256_mult: DEFAULT_DIST256_MULT,
             block_max: DEFAULT_BLOCK_MAX,
+            matching: MatchingThresholds::default(),
             cache_path: None,
             io_threads: None,
             cpu_threads: None,

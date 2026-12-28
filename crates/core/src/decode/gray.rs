@@ -1,5 +1,11 @@
 //! Pixel row conversion to 8-bit grayscale (Rec.601, alpha over white).
 
+/// Luma of the single fixed background that transparent pixels are composited
+/// over before hashing or SSIM (white). Decoders and tests must agree on it, and
+/// it is baked into every cached `gray256`, so changing it requires bumping
+/// `HASH_VERSION`. It is a constant rather than a runtime setting on purpose.
+pub const ALPHA_BACKGROUND_LUMA: u8 = 255;
+
 // Rec.601 luma weights scaled by 2^16. They sum to exactly 65536.
 const LUMA_R: u32 = 19_595;
 const LUMA_G: u32 = 38_470;
@@ -11,11 +17,12 @@ pub fn luma601(r: u8, g: u8, b: u8) -> u8 {
     ((LUMA_R * u32::from(r) + LUMA_G * u32::from(g) + LUMA_B * u32::from(b) + 32_768) >> 16) as u8
 }
 
-/// Composites a gray value with straight alpha over a white background.
+/// Composites a gray value with straight alpha over [`ALPHA_BACKGROUND_LUMA`] (white).
 #[inline]
 pub fn over_white(gray: u8, alpha: u8) -> u8 {
     let a = u32::from(alpha);
-    ((u32::from(gray) * a + 255 * (255 - a) + 127) / 255) as u8
+    let background = u32::from(ALPHA_BACKGROUND_LUMA);
+    ((u32::from(gray) * a + background * (255 - a) + 127) / 255) as u8
 }
 
 /// Channel layout of an interleaved 8-bit pixel row.
@@ -117,6 +124,7 @@ mod tests {
 
     #[test]
     fn alpha_composites_over_white() {
+        assert_eq!(over_white(0, 0), ALPHA_BACKGROUND_LUMA);
         assert_eq!(over_white(0, 255), 0);
         assert_eq!(over_white(0, 0), 255);
         assert_eq!(over_white(100, 0), 255);

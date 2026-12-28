@@ -52,12 +52,12 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 ### M1e. Matching phiên bản cùng ảnh: pHash + SSIM
 
-- [ ] Chuẩn hóa ảnh đầu vào dùng chung cho pHash và SSIM (EXIF Orientation, màu, alpha).
-- [ ] Tạo pHash và candidate retrieval; kiểm tra candidate recall so với vét cạn.
-- [ ] Thay dHash verifier bằng SSIM trên ảnh đã chuẩn hóa; chưa hard-code ngưỡng trước benchmark.
+- [x] Chuẩn hóa ảnh đầu vào dùng chung cho pHash và SSIM (EXIF Orientation, màu, alpha): `normalize`. ICC profile chưa được xử lý (giới hạn đã ghi và có test ghim hành vi).
+- [x] Tạo pHash và candidate retrieval: `phash` + quét vét cạn `u64` XOR/popcount trong `version_match`. Chưa có chỉ mục nên chưa có gì để đối chiếu recall; candidate recall trên positive pairs đo ở benchmark.
+- [ ] Thay dHash verifier bằng SSIM trên ảnh đã chuẩn hóa; chưa hard-code ngưỡng trước benchmark. (`ssim` + `MatchingThresholds` đã có và dùng trong `version_match`; `build_groups`/`Scanner` cũ vẫn dùng dHash cho tới khi nối ở PR 3.)
 - [ ] Cập nhật GroupStore để mọi thành viên xác minh trực tiếp với ảnh chuẩn; giữ bất biến không bắc cầu.
 - [ ] Loại exact/SamePixels khỏi kết quả và luồng sản phẩm; chỉ gỡ code cũ khi pipeline mới có test thay thế.
-- [ ] Bộ test positive: nén JPEG nhiều mức, resize nhiều tỷ lệ, JPG/PNG/WebP chuyển đổi.
+- [x] Bộ test positive: nén JPEG nhiều mức, resize nhiều tỷ lệ, JPG/PNG/WebP/BMP chuyển đổi (`crates/core/tests/version_match.rs`, ảnh tổng hợp, chỉ kiểm cơ chế, không phải benchmark).
 - [ ] Bộ hard-negative: ảnh khác nội dung nhưng cùng chủ thể, bố cục, màu hoặc texture.
 - [ ] Báo candidate recall, final recall, hard-negative FPR, candidate volume, thời gian và RAM; đánh giá trên held-out test.
 

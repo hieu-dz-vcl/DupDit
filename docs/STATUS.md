@@ -2,7 +2,7 @@
 
 > **Định hướng mới 2026-12-27:** matching tập trung tìm các phiên bản của cùng ảnh sau upload/download, nén, resize/giảm độ phân giải và chuyển đổi định dạng. Hướng kiến trúc là pHash tìm ứng viên + SSIM xác minh. Không còn yêu cầu tìm file trùng 100% theo byte. Code exact/dHash hiện tại là triển khai cũ, chưa được thay thế; không nhầm trạng thái code với định hướng mới.
 
-Cập nhật lần cuối: 2026-12-25, sau khi bổ sung property test bất biến nhóm M1e (PR #30).
+Cập nhật lần cuối: 2026-12-28, sau khi thêm core pipeline pHash + SSIM (PR 1, nhánh `feat/core-phash-ssim-pipeline`, chờ review/CI).
 
 ## Đang ở đâu
 
@@ -14,6 +14,13 @@ Cập nhật lần cuối: 2026-12-25, sau khi bổ sung property test bất bi�
 - Đã giữ lại `MemoryBudget` RAII, `AreaResizer`, EXIF Orientation, alpha, TIFF 16-bit, BigTIFF theo khả năng crate, và testkit.
 - Buffer lớn được xin ngân sách trước khi cấp phát; lỗi cấp phát được trả về thay vì panic. Chốt an toàn hiện tại là 2 GiB cho một buffer lớn.
 - Artifact Windows `dupdit-app-windows-x64` được tạo từ CI run #51280592985; hết hạn 2027-03-23.
+
+## Core pipeline pHash + SSIM (PR 1, ADR-021)
+
+- Có trong `crates/core`: `normalize` (luma giữ tỷ lệ, resize area), `phash` (64-bit DCT), `ssim` (Gauss 11×11), `version_match::find_version_groups` (exact fast path BLAKE3 → pHash vét cạn → cổng tỷ lệ → SSIM → gom nhóm theo ảnh chuẩn, không bắc cầu, tất định) và `MatchingThresholds` trong `ScanConfig.matching`.
+- **Chưa nối** vào `Scanner`, `GroupStore`, CLI, GUI; code dHash/BK-tree/SamePixels cũ còn nguyên (PR 3 và PR 4).
+- Mọi ngưỡng là `PROVISIONAL_*`, chưa benchmark. Test hiện có là ảnh tổng hợp, chỉ chứng minh cơ chế (nén JPEG, resize, JPG/PNG/WebP/BMP, alpha, EXIF, bản sao giống hệt, không bắc cầu, tất định, file lỗi/quá lớn/quá nhỏ).
+- Giới hạn: ICC bị bỏ qua; SSIM tối đa 256 px cạnh dài; SSIM chạy tuần tự (chưa tối ưu, chờ số đo); pHash/luma chưa được cache SQLite lưu.
 
 ## M1c. Decode/hash và benchmark
 
@@ -48,7 +55,7 @@ Cập nhật lần cuối: 2026-12-25, sau khi bổ sung property test bất bi�
 
 ## Việc tiếp theo
 
-0. Ưu tiên benchmark pHash + SSIM theo ADR-020 trên positive pairs và hard negatives trước khi thay code; không mở rộng exact duplicate path.
+0. PR 2: harness benchmark đọc dataset ngoài Git (positive pairs + hard negatives, chia theo ảnh nguồn), đo candidate recall, final recall, hard-negative FPR, thời gian và RAM bằng `find_version_groups`, rồi mới chốt `MatchingThresholds`. Sau đó PR 3 (nối Scanner/GroupStore/CLI/GUI, cache pHash) và PR 4 (gỡ dHash/BK-tree/SamePixels cũ).
 
 1. Hoàn tất nghiệm thu M1c bằng benchmark RAM/thời gian trên ảnh 172 MP và bộ mẫu JPEG progressive/CMYK/YCCK.
 2. Nghiệm thu M1e trên toàn bộ bảng SPEC và bổ sung case chuỗi không bắc cầu/ảnh khác nội dung nhưng có bố cục tương tự nếu bộ mẫu chưa phủ; property tests (gia tăng == batch, bất biến nhóm) đã có.
@@ -94,4 +101,5 @@ cargo build --release -p dupdit-app
 | 6 | 2026-12-23 | Review decoder, sửa CI, thêm JPEG reduced-IDCT, cải thiện cấp phát/budget PNG-TIFF, merge PR #3; CI Linux/Windows xanh. |
 | 7 | 2026-12-23 | Merge PR #8 (SQLite cache), PR #7 (decode/hash benchmark), PR #9 (M2 Windows UI), PR #10 (M1e matcher/group batch) và PR #11 (M1f CLI bước đầu); xác nhận CI Linux/Windows. |
 | 8 | 2026-12-24 | Thêm `Scanner`/`ScanHandle` core với event, tạm dừng/tiếp tục/dừng và test chạy thư mục PNG thực; tick cache, GroupStore và property tests đã có trong ROADMAP. |
+| 10 | 2026-12-28 | PR 1: core pipeline pHash + SSIM (`normalize`, `phash`, `ssim`, `version_match`, `MatchingThresholds`) và 17 test tích hợp; ghi ADR-021. |
 | 9 | 2026-12-25 | Thêm property test M1e cho bất biến ảnh chuẩn, thành viên duy nhất, so trực tiếp và tương đương incremental/batch; ghi quyết định không cần settle. |
