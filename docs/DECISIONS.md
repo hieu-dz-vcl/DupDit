@@ -70,3 +70,19 @@ Trạng thái: **Chốt về mục tiêu và hướng kiến trúc; ngưỡng c�
 - Không nhắm tới crop, watermark, thêm chữ, đổi màu có chủ ý, chỉnh sửa nội dung hoặc ảnh chỉ cùng chủ thể/bố cục.
 - Kích thước chuẩn hóa, pHash radius, SSIM threshold và cách tính SSIM chưa được chốt bằng con số. Phải đo trên positive pairs và hard negatives, báo candidate recall, final recall và hard-negative false-positive rate trước khi triển khai/nghiệm thu.
 - Các module exact/SamePixels và dHash verifier hiện có trong code là phần triển khai cũ; không mở rộng chúng. Việc gỡ bỏ/đơn giản hóa code cũ là công việc riêng, sau khi xác nhận đường chạy mới và tránh phá các thao tác an toàn/cache không liên quan.
+
+## ADR-021. Core pipeline pHash + SSIM (PR 1): các lựa chọn kỹ thuật
+Trạng thái: **Tạm** (cơ chế đã có test; ngưỡng chờ benchmark). Module mới `version_match` chạy song song với `build_groups` cũ; chưa nối vào `Scanner`, `GroupStore`, CLI, GUI (việc của PR 3).
+
+- **Chuẩn hóa dùng lại `gray256` của decoder** (đã có EXIF Orientation, alpha trên nền trắng, 16-bit → 8-bit, giới hạn 200 MiB, ngân sách RAM). Ảnh luma cho SSIM được dựng lại giữ đúng tỷ lệ hiển thị từ `gray256` và `width`/`height`; không kéo giãn thành hình vuông. Hệ quả: cạnh dài tối đa của SSIM là 256 (`ssim_max_dim` ≤ 256, có kiểm tra). Muốn SSIM lớn hơn phải cho decoder xuất ma trận lớn hơn và tăng `HASH_VERSION`; chỉ làm khi benchmark yêu cầu.
+- **Nền alpha là hằng `ALPHA_BACKGROUND_LUMA` = 255 (trắng), không phải trường cấu hình**, vì nó nằm sẵn trong `gray256` được cache. Đổi nó thì phải tăng `HASH_VERSION`.
+- **ICC profile bị bỏ qua** (mẫu coi như sRGB). Có test ghim hành vi này; chưa thêm thư viện quản lý màu.
+- **pHash**: kiểu `imagehash` (32×32 từ khối 8×8, DCT, 8×8 tần số thấp, bit = hệ số > trung vị; DC tham gia trung vị). Hệ số được làm tròn 1e-6 trước khi so để nhiễu số thực không đổi bit giữa các nền tảng.
+- **SSIM**: luma, cửa sổ Gauss 11×11 σ=1.5, K1=0.01, K2=0.03, L=255, chỉ vùng hợp lệ, lấy trung bình. Kích thước chung = cạnh dài nhỏ hơn của hai ảnh, chặn trong `[ssim_min_dim, ssim_max_dim]`, theo tỷ lệ ảnh chuẩn, một filter resize duy nhất (area/box). Không so được (cạnh ngắn < 11) thì coi là không khớp.
+- **Cổng tỷ lệ khung hình** (`max_aspect_ratio_diff`, tương đối so với ảnh chuẩn) chạy trước SSIM.
+- **Exact fast path dùng BLAKE3 của `exact.rs`** (không phải SHA-256 như bản prompt PR 1 ghi; repo không dùng SHA-256 trong core). Không mở rộng exact: file giống hệt chỉ chia sẻ một lần decode, đại diện cụm vẫn đi qua pHash + SSIM, và cụm chỉ gồm bản sao giống hệt vẫn thành nhóm.
+- **Thứ tự chọn ảnh chuẩn theo SPEC 4.7 [CHỐT]** (độ phân giải, dung lượng, EXIF, ngày sửa, đường dẫn canonical) qua `rank::cmp_quality_with`, không theo 3 khóa của bản prompt PR 1 (thiếu EXIF và ngày sửa). Vẫn tất định, không phụ thuộc thứ tự đầu vào.
+- **Candidate retrieval là quét vét cạn `u64`**; chỉ thêm chỉ mục khi benchmark chứng minh đây là nút thắt, và chỉ mục phải có recall bằng vét cạn.
+- **Mọi giá trị trong `MatchingThresholds` là tạm** (`PROVISIONAL_*`), không phải ngưỡng sản phẩm; chốt ở benchmark (PR 2).
+- **Rủi ro đã biết, theo dõi ở hard negatives**: SSIM trung bình toàn cục chấp nhận sửa cục bộ nhỏ (trong thử nghiệm tổng hợp, một mảng đỏ 120×200 trên ảnh 1280×960 vẫn cho SSIM 0.993 và khoảng cách pHash 0). Ngoài phạm vi sản phẩm hiện tại; chỉ thêm chỉ số cục bộ nếu benchmark cho thấy cần.
+
