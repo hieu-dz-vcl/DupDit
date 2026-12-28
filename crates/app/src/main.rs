@@ -40,6 +40,8 @@ fn main() -> eframe::Result {
 }
 
 fn install_readable_beige_theme(ctx: &egui::Context) {
+    // Ignore the operating system theme so Windows dark mode cannot override the palette.
+    ctx.set_theme(egui::Theme::Light);
     let mut style = (*ctx.style_of(egui::Theme::Light)).clone();
     style.visuals = egui::Visuals::light();
     style.visuals.panel_fill = BEIGE_BG;
