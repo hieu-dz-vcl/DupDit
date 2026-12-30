@@ -277,6 +277,7 @@ impl eframe::App for DupDitApp {
                             action: PendingFileAction::Move(dest),
                             permanent_delete: false,
                             count: self.selected.len(),
+                            total_bytes: self.selected_bytes(),
                         });
                     }
                     if ui
@@ -288,6 +289,7 @@ impl eframe::App for DupDitApp {
                             action: PendingFileAction::Copy(dest),
                             permanent_delete: false,
                             count: self.selected.len(),
+                            total_bytes: self.selected_bytes(),
                         });
                     }
                 });
