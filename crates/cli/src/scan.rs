@@ -1,21 +1,16 @@
-//! End-to-end read-only scan command: decode, hash, group, and optionally export CSV.
+//! End-to-end read-only scan command using the unified pHash + SSIM pipeline (ADR-020).
 
-use std::collections::HashMap;
 use std::fs::OpenOptions;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use dupdit_core::cache::CachedFile;
 use dupdit_core::config::ScanConfig;
-use dupdit_core::decode::{MemoryBudget, decode_file};
-use dupdit_core::exact::find_exact_groups;
-use dupdit_core::export::write_groups_csv;
-use dupdit_core::group::build_groups;
-use dupdit_core::hash::{dhash64, dhash256};
 use dupdit_core::platform::default_platform;
-use dupdit_core::types::{FileId, FileInfo, SkippedFile, append_skipped_log};
+use dupdit_core::types::append_skipped_log;
 use dupdit_core::validation::validate_config;
+use dupdit_core::version_match::{MatchReason, VersionGroup, find_version_groups};
 use dupdit_core::walk::walk_roots;
 
 pub fn run(args: &[String]) -> ExitCode {
@@ -39,73 +34,27 @@ pub fn run(args: &[String]) -> ExitCode {
     let started = Instant::now();
     let platform = default_platform();
     let walked = walk_roots(&config, platform.as_ref());
-    let exact = find_exact_groups(&walked.files);
-
-    // Only files in same-size buckets need a whole-file digest. Reuse the exact
-    // scanner's result instead of hashing every image a second time.
-    let mut exact_hashes = HashMap::new();
-    for group in &exact.groups {
-        for member in &group.members {
-            exact_hashes.insert(member.path.clone(), group.hash);
-        }
-    }
-
-    let budget = MemoryBudget::new(config.mem_budget_bytes);
-    let mut cached = Vec::new();
     let mut skipped = walked.skipped;
-    skipped.extend(exact.skipped);
 
-    for (index, file) in walked.files.iter().enumerate() {
-        match decode_file(&file.path, &budget) {
-            Ok(decoded) => {
-                if decoded.width.min(decoded.height) < config.min_short_side {
-                    skipped.push(SkippedFile {
-                        path: file.path.clone(),
-                        reason: format!("short side below minimum ({} px)", config.min_short_side),
-                    });
-                    continue;
-                }
-                let info = FileInfo {
-                    id: FileId(index as u64 + 1),
-                    path: file.path.clone(),
-                    size: file.size,
-                    mtime: file.mtime,
-                    width: decoded.width,
-                    height: decoded.height,
-                    has_exif: decoded.has_exif,
-                    ext: file.ext.clone(),
-                };
-                cached.push(CachedFile {
-                    info,
-                    dhash64: dhash64(&decoded.gray256),
-                    dhash256: dhash256(&decoded.gray256),
-                    gray256: decoded.gray256,
-                    full_hash: exact_hashes.get(&file.path).copied(),
-                });
-            }
-            Err(error) => skipped.push(SkippedFile {
-                path: file.path.clone(),
-                reason: format!("decode error: {error}"),
-            }),
+    let outcome = match find_version_groups(&walked.files, &config) {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            eprintln!("Lỗi khi quét: {error}");
+            return ExitCode::FAILURE;
         }
-    }
+    };
+    skipped.extend(outcome.skipped);
 
     if let Err(error) = append_skipped_log(&PathBuf::from("skipped.txt"), &skipped) {
         eprintln!("Không ghi được skipped.txt: {error}");
     }
-
-    let groups = build_groups(&cached, &config);
-    let files: HashMap<_, _> = cached
-        .iter()
-        .map(|file| (file.info.id, file.info.clone()))
-        .collect();
 
     if let Some(path) = csv_path {
         match OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&path)
-            .and_then(|file| write_groups_csv(file, &groups, &files))
+            .and_then(|file| write_version_groups_csv(file, &outcome.groups))
         {
             Ok(()) => println!("Đã xuất CSV: {}", path.display()),
             Err(error) => {
@@ -115,24 +64,29 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     }
 
-    let duplicate_count: usize = groups.iter().map(|group| group.members.len()).sum();
-    let reclaimable: u64 = groups
+    let duplicate_count: usize = outcome.groups.iter().map(VersionGroup::len).sum();
+    let reclaimable: u64 = outcome
+        .groups
         .iter()
         .map(|group| {
-            group.members.iter().skip(1).fold(0u64, |sum, member| {
-                sum.saturating_add(files.get(&member.file).map_or(0, |info| info.size))
-            })
+            group
+                .members
+                .iter()
+                .fold(0u64, |sum, member| sum.saturating_add(member.image.size))
         })
         .sum();
 
     println!(
-        "Đã duyệt {} file; giải mã {} ảnh.",
-        walked.files.len(),
-        cached.len()
+        "Đã duyệt {} file; decode pass 1: {} ảnh; exact clusters: {}.",
+        outcome.stats.input_files, outcome.stats.pass1_decodes, outcome.stats.exact_clusters
     );
     println!(
-        "Tìm thấy {} nhóm trùng ({} file).",
-        groups.len(),
+        "Ứng viên pHash: {} cặp; kiểm chứng SSIM: {} cặp; decode pass 2: {}.",
+        outcome.stats.candidate_pairs, outcome.stats.ssim_comparisons, outcome.stats.pass2_decodes
+    );
+    println!(
+        "Tìm thấy {} nhóm phiên bản ({} file).",
+        outcome.groups.len(),
         duplicate_count
     );
     println!("Dung lượng có thể thu hồi: {} byte.", reclaimable);
@@ -142,18 +96,30 @@ pub fn run(args: &[String]) -> ExitCode {
         started.elapsed().as_secs_f64()
     );
 
-    for (index, group) in groups.iter().enumerate() {
-        println!("\nNhóm {} ({} ảnh):", index + 1, group.members.len());
+    for (index, group) in outcome.groups.iter().enumerate() {
+        println!("\nNhóm {} ({} ảnh):", index + 1, group.len());
+        println!(
+            "  [tham chiếu] {}×{} | {} byte | {}",
+            group.reference.width,
+            group.reference.height,
+            group.reference.size,
+            group.reference.path.display()
+        );
         for member in &group.members {
-            if let Some(info) = files.get(&member.file) {
-                println!(
-                    "  {}×{} | {} byte | {}",
-                    info.width,
-                    info.height,
-                    info.size,
-                    info.path.display()
-                );
-            }
+            let reason = match member.reason {
+                MatchReason::ByteIdentical => "byte_identical".to_owned(),
+                MatchReason::PhashSsim {
+                    phash_distance,
+                    ssim,
+                } => format!("phash={phash_distance}, ssim={ssim:.4}"),
+            };
+            println!(
+                "  [{reason}] {}×{} | {} byte | {}",
+                member.image.width,
+                member.image.height,
+                member.image.size,
+                member.image.path.display()
+            );
         }
     }
     for item in skipped {
@@ -162,6 +128,56 @@ pub fn run(args: &[String]) -> ExitCode {
 
     // Source paths are strictly read-only. CSV uses create_new so an existing file is never overwritten.
     ExitCode::SUCCESS
+}
+
+fn write_version_groups_csv<W: Write>(mut writer: W, groups: &[VersionGroup]) -> io::Result<()> {
+    writeln!(
+        writer,
+        "group_id,role,reason,phash_distance,ssim,width,height,size_bytes,path"
+    )?;
+    for (index, group) in groups.iter().enumerate() {
+        let group_id = index + 1;
+        writeln!(
+            writer,
+            "{group_id},reference,reference,,,{},{},{},{}",
+            group.reference.width,
+            group.reference.height,
+            group.reference.size,
+            csv_escape(&group.reference.path.display().to_string())
+        )?;
+        for member in &group.members {
+            match member.reason {
+                MatchReason::ByteIdentical => writeln!(
+                    writer,
+                    "{group_id},member,byte_identical,,,{},{},{},{}",
+                    member.image.width,
+                    member.image.height,
+                    member.image.size,
+                    csv_escape(&member.image.path.display().to_string())
+                )?,
+                MatchReason::PhashSsim {
+                    phash_distance,
+                    ssim,
+                } => writeln!(
+                    writer,
+                    "{group_id},member,phash_ssim,{phash_distance},{ssim:.6},{},{},{},{}",
+                    member.image.width,
+                    member.image.height,
+                    member.image.size,
+                    csv_escape(&member.image.path.display().to_string())
+                )?,
+            }
+        }
+    }
+    Ok(())
+}
+
+fn csv_escape(value: &str) -> String {
+    if value.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_owned()
+    }
 }
 
 fn parse_args(args: &[String]) -> Result<(Vec<PathBuf>, Option<PathBuf>), String> {
@@ -223,11 +239,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn scan_preserves_source_file_contents_and_modification_time() {
-        let directory = TestDirectory::new();
-        let source = directory.0.join("sample.png");
-        let image = image::RgbImage::from_fn(512, 512, |x, y| {
+    fn sample_image() -> image::RgbImage {
+        image::RgbImage::from_fn(512, 512, |x, y| {
             let mut value = (u64::from(x) << 32) | u64::from(y);
             value = value
                 .wrapping_mul(0x9E37_79B9_7F4A_7C15)
@@ -240,8 +253,14 @@ mod tests {
                 ((value >> 16) & 0xFF) as u8,
                 ((value >> 32) & 0xFF) as u8,
             ])
-        });
-        image.save(&source).unwrap();
+        })
+    }
+
+    #[test]
+    fn scan_preserves_source_file_contents_and_modification_time() {
+        let directory = TestDirectory::new();
+        let source = directory.0.join("sample.png");
+        sample_image().save(&source).unwrap();
 
         let original_contents = std::fs::read(&source).unwrap();
         let original_modified = std::fs::metadata(&source).unwrap().modified().unwrap();
@@ -257,6 +276,36 @@ mod tests {
         assert_eq!(std::fs::read(&source).unwrap(), original_contents);
         assert_eq!(metadata.modified().unwrap(), original_modified);
         assert!(csv.is_file());
+    }
+
+    #[test]
+    fn scan_exports_csv_for_matched_versions_via_phash_ssim() {
+        let directory = TestDirectory::new();
+        let source = directory.0.join("original.png");
+        let copy = directory.0.join("copy.png");
+        let image = sample_image();
+        image.save(&source).unwrap();
+        std::fs::copy(&source, &copy).unwrap();
+
+        let csv = directory.0.join("groups.csv");
+        let args = vec![
+            directory.0.to_string_lossy().into_owned(),
+            "--csv".to_owned(),
+            csv.to_string_lossy().into_owned(),
+        ];
+
+        assert_eq!(run(&args), ExitCode::SUCCESS);
+        let contents = std::fs::read_to_string(&csv).unwrap();
+        assert!(contents.contains("group_id,role,reason,phash_distance,ssim"));
+        assert!(contents.contains("reference"));
+        assert!(contents.contains("byte_identical"));
+    }
+
+    #[test]
+    fn csv_escape_quotes_special_characters() {
+        assert_eq!(csv_escape("plain.png"), "plain.png");
+        assert_eq!(csv_escape("a,b.png"), "\"a,b.png\"");
+        assert_eq!(csv_escape("a\"b.png"), "\"a\"\"b.png\"");
     }
 
     #[test]
