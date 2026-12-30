@@ -215,7 +215,10 @@ impl eframe::App for DupDitApp {
                         self.begin_scan();
                     }
                     if ui
-                        .add_enabled(self.scanning && !self.cancelling, egui::Button::new("Hủy quét"))
+                        .add_enabled(
+                            self.scanning && !self.cancelling,
+                            egui::Button::new("Hủy quét"),
+                        )
                         .clicked()
                     {
                         self.cancel_scan();
