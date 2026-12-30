@@ -38,6 +38,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] Test hồi quy decode/hash cho JPEG, PNG, TIFF Gray16, WebP, BMP; test file lỗi và kiểm tra MemoryBudget được nhả
 - [x] Ngân sách bộ nhớ dùng chung (semaphore theo byte), RAII và cấp phát bộ đệm có báo lỗi
 - [ ] Đo đỉnh RAM thật cho JPEG progressive, PNG Adam7, TIFF một strip lớn và WebP/BMP; rà lại chốt 2 GiB
+- [x] Đo PNG tổng hợp 139,24 MP trên Linux CI: decode 3.291 ms, hash 22 ms, peak RSS 10.584 KiB, MemoryBudget 256 MiB (một lượt; xem `docs/BENCH.md`)
+- [ ] Đo ảnh 172 MP và các trường hợp định dạng còn thiếu; chưa suy rộng số đo 139 MP sang các trường hợp này
 - [ ] **Đo** kích thước `gray256` nén thật và thời gian giải mã trên bộ mẫu; ghi vào STATUS/DECISIONS
 - [ ] Quyết định AVIF (ADR-011): thử build `image` + AVIF trên CI Windows; nếu khó thì để tùy chọn
 
@@ -54,7 +56,9 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 - [x] Chuẩn hóa ảnh đầu vào dùng chung cho pHash và SSIM (EXIF Orientation, màu, alpha): `normalize`. ICC profile chưa được xử lý (giới hạn đã ghi và có test ghim hành vi).
 - [x] Tạo pHash và candidate retrieval: `phash` + quét vét cạn `u64` XOR/popcount trong `version_match`. Chưa có chỉ mục nên chưa có gì để đối chiếu recall; candidate recall trên positive pairs đo ở benchmark.
-- [ ] Thay dHash verifier bằng SSIM trên ảnh đã chuẩn hóa; chưa hard-code ngưỡng trước benchmark. (`ssim` + `MatchingThresholds` đã có và dùng trong `version_match`; `build_groups`/`Scanner` cũ vẫn dùng dHash cho tới khi nối ở PR 3.)
+- [x] `version_match` xác minh ứng viên bằng SSIM trên ảnh đã chuẩn hóa; ngưỡng vẫn provisional, chờ benchmark
+- [x] GUI worker và CLI `dupdit scan` đã chuyển sang `find_version_groups` (PR #59, #64)
+- [ ] Chuyển `Scanner`/`GroupStore` và cache sang pipeline pHash + SSIM; code dHash/BK-tree/SamePixels cũ vẫn còn
 - [ ] Cập nhật GroupStore để mọi thành viên xác minh trực tiếp với ảnh chuẩn; giữ bất biến không bắc cầu.
 - [ ] Loại exact/SamePixels khỏi kết quả và luồng sản phẩm; chỉ gỡ code cũ khi pipeline mới có test thay thế.
 - [x] Bộ test positive: nén JPEG nhiều mức, resize nhiều tỷ lệ, JPG/PNG/WebP/BMP chuyển đổi (`crates/core/tests/version_match.rs`, ảnh tổng hợp, chỉ kiểm cơ chế, không phải benchmark).
@@ -67,7 +71,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] `dupdit exact`: kiểm tra thư mục đầu vào, in nhóm exact, dung lượng thu hồi và lý do bỏ qua
 - [x] `dupdit bench` bước đầu: đo riêng duyệt thư mục và băm/gom nhóm exact; không ghi file nguồn
 - [x] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
-- [ ] `dupdit scan <thư_mục...>`: in nhóm, xuất CSV (SPEC mục 6), `--min-bytes`, `--max-dist`, `--cache`
+- [x] `dupdit scan <thư_mục...>`: in nhóm phiên bản theo pHash + SSIM và xuất CSV (`--csv`); giữ chế độ chỉ đọc nguồn
+- [ ] Đồng bộ Scanner/ScanHandle và cache với pipeline pHash + SSIM
 - [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp; đo peak RSS
 - [ ] Test bất biến "quét không ghi" trên bộ mẫu, cả khi dừng giữa chừng
 - [x] `docs/BENCH.md`: số đo decode/hash đầu tiên
@@ -85,7 +90,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 ## M3. Quét ngầm trong giao diện 🐧 + 🪟
 
-- [ ] Luồng chuyển tiếp `ScanEvent` → hàng đợi UI, gom lô, `request_repaint`
+- [ ] Luồng chuyển tiếp kết quả nhóm `ScanEvent` → hàng đợi UI, gom lô, `request_repaint` (hiện worker vẫn gửi toàn bộ nhóm sau matching)
+- [x] Hủy quét hợp tác và trạng thái tiến độ trong worker/UI (PR #66; progress hiện có gồm giai đoạn tạo preview, không phải stream nhóm)
 - [ ] Nhóm mới nối cuối không làm nhảy vị trí cuộn; bộ đếm "+N mới"; cập nhật nhóm có cột mới bên trái (bù `offset_x`, nhãn "mới")
 - [ ] Thanh công cụ: bắt đầu/tạm dừng/dừng, tiến độ, dung lượng tiết kiệm được, ETA
 - [ ] Sắp xếp dòng (dung lượng, ngày, vị trí) và công tắc "chèn trực tiếp"
@@ -95,9 +101,10 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 ## M4. Hành động 🐧 (logic) + 🪟 (Windows)
 
-- [ ] `actions::execute` đủ Delete/Move/Copy, kiểm tra trước, không ghi đè, ghi qua file tạm, nhật ký (test trên thư mục tạm, có chặn cứng đường dẫn ngoài thư mục tạm)
-- [ ] `platform::windows`: Thùng rác, `SHOpenFolderAndSelectItems`, `ShellExecuteW`, đường dẫn dài `\\?\`
-- [ ] Nút Open in folder / Open in app; Delete selected / Move selected / Copy selected; hộp xác nhận (số file, dung lượng, xác nhận khi chọn trọn nhóm)
+- [x] `file_ops` core: Copy/Move/Trash/Delete có kiểm tra snapshot (file thường, size, mtime), không ghi đè tên đích; test trên thư mục tạm (PR #67)
+- [x] GUI nối Copy/Move/Delete; Delete mặc định vào Thùng rác, có lựa chọn xóa vĩnh viễn và hộp xác nhận (PR #68)
+- [ ] Hoàn thiện/kiểm tra `platform::windows`: Thùng rác, `SHOpenFolderAndSelectItems`, `ShellExecuteW`, đường dẫn dài `\\?\`
+- [ ] Nút Open in folder / Open in app; hoàn thiện xác nhận số file/dung lượng và cảnh báo khi chọn trọn nhóm
 - [ ] Cập nhật nhóm sau thao tác (Delete/Move rời nhóm; nhóm ≤ 1 ảnh biến mất; Copy không đổi nhóm); phát hiện file biến mất ngoài app
 - [ ] "Chọn tất cả trừ cột trái"
 - [ ] Xuất CSV từ giao diện
@@ -115,8 +122,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 ## M6. Phát hành 🪟
 
-- [ ] `release.yml`: tag `v*` → build release, zip, `SHA256SUMS`, GitHub Release
-- [ ] README: cách tải, cảnh báo SmartScreen, cách dùng ngắn
+- [x] `release.yml`: tag `v*` → build Windows x64 portable, zip, `SHA256SUMS`, GitHub Release (PR #61; workflow chỉ chạy khi push tag, chưa có release tag được xác nhận)
+- [x] README: hướng dẫn tải/sử dụng, cảnh báo SmartScreen, giới hạn hiện tại và quy trình release (PR #63)
 - [ ] Quyết định repo public/private và giấy phép (hỏi người dùng)
 
 **Xong khi**: gắn tag thử tạo ra release có `.exe` và checksum khớp.
