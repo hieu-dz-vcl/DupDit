@@ -21,7 +21,9 @@ pub fn hamming256(a: &[u8; 32], b: &[u8; 32]) -> u32 {
 /// Returns true when the aspect-ratio difference is within the configured tolerance.
 /// The reference image (first argument) supplies the denominator, as in SPEC §5.5.
 pub fn aspect_ratio_matches(a: &CachedFile, b: &CachedFile, tolerance: f64) -> bool {
-    if !tolerance.is_finite() || tolerance < 0.0 { return false; }
+    if !tolerance.is_finite() || tolerance < 0.0 {
+        return false;
+    }
     let lhs = u64::from(a.info.width) * u64::from(b.info.height);
     let rhs = u64::from(b.info.width) * u64::from(a.info.height);
     let scale = lhs.max(rhs);
