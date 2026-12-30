@@ -1,6 +1,8 @@
 //! Background worker for read-only near-duplicate image scanning.
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Instant;
@@ -38,17 +40,38 @@ pub enum ScanMessage {
         skipped: usize,
         elapsed_ms: u64,
     },
+    Cancelled,
     Failed(String),
 }
 
+#[cfg(test)]
 pub fn start_scan(roots: Vec<PathBuf>) -> Receiver<ScanMessage> {
-    let (sender, receiver) = mpsc::channel();
-    thread::spawn(move || run_scan(roots, sender));
-    receiver
+    start_scan_cancellable(roots).0
 }
 
-fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
+pub fn start_scan_cancellable(roots: Vec<PathBuf>) -> (Receiver<ScanMessage>, Arc<AtomicBool>) {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let worker_cancel = Arc::clone(&cancel);
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || run_scan(roots, sender, worker_cancel));
+    (receiver, cancel)
+}
+
+fn is_cancelled(cancel: &AtomicBool) -> bool {
+    cancel.load(Ordering::Relaxed)
+}
+
+fn send_cancelled(sender: &Sender<ScanMessage>) {
+    let _ = sender.send(ScanMessage::Cancelled);
+}
+
+fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<AtomicBool>) {
     let started = Instant::now();
+    if is_cancelled(&cancel) {
+        send_cancelled(&sender);
+        return;
+    }
+
     let config = ScanConfig::new(roots);
     if let Err(issues) = validate_config(&config) {
         let message = issues
@@ -69,6 +92,11 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
     }
 
     let walked = walk_roots(&config, platform.as_ref());
+    if is_cancelled(&cancel) {
+        send_cancelled(&sender);
+        return;
+    }
+
     let scanned = walked.files.len();
     let mut skipped = walked.skipped;
 
@@ -88,6 +116,11 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
             return;
         }
     };
+    if is_cancelled(&cancel) {
+        send_cancelled(&sender);
+        return;
+    }
+
     skipped.extend(matched.skipped);
     let mut groups: Vec<DuplicateGroup> = matched
         .groups
@@ -111,21 +144,47 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
     // Retain previews only for matched group members. The cap keeps UI memory
     // bounded even when a large corpus contains many matching versions.
     const MAX_PREVIEWS: usize = 4_096;
+    let total_members: usize = groups.iter().map(|group| group.images.len()).sum();
+    let preview_target = total_members.min(MAX_PREVIEWS);
+    if preview_target > 0
+        && sender
+            .send(ScanMessage::Status(format!(
+                "Đang tạo ảnh xem trước 0/{preview_target}…"
+            )))
+            .is_err()
+    {
+        return;
+    }
+
     let budget = MemoryBudget::new(128 * 1024 * 1024);
     let mut previews = 0usize;
     for group in &mut groups {
         for image in &mut group.images {
+            if is_cancelled(&cancel) {
+                send_cancelled(&sender);
+                return;
+            }
             if previews >= MAX_PREVIEWS {
                 break;
             }
             if let Ok(decoded) = decode_file(&image.path, &budget) {
                 image.thumbnail = Some(Box::new(downsample_gray64(&decoded.gray256)));
                 previews += 1;
+                if previews.is_multiple_of(16) || previews == preview_target {
+                    let _ = sender.send(ScanMessage::Status(format!(
+                        "Đang tạo ảnh xem trước {previews}/{preview_target}…"
+                    )));
+                }
             }
         }
         if previews >= MAX_PREVIEWS {
             break;
         }
+    }
+
+    if is_cancelled(&cancel) {
+        send_cancelled(&sender);
+        return;
     }
 
     if let Ok(executable) = std::env::current_exe()
@@ -237,6 +296,23 @@ mod tests {
         assert_eq!(summary, (3, 1, 2));
 
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn cancelled_scan_stops_and_reports_cancelled() {
+        let cancel = Arc::new(AtomicBool::new(true));
+        let (sender, receiver) = mpsc::channel();
+        run_scan(Vec::new(), sender, cancel);
+        let messages = receiver.into_iter().collect::<Vec<_>>();
+        assert!(
+            messages
+                .iter()
+                .any(|message| matches!(message, ScanMessage::Cancelled))
+        );
+        assert!(!messages.iter().any(|message| matches!(
+            message,
+            ScanMessage::Groups(_) | ScanMessage::Finished { .. }
+        )));
     }
 
     #[test]
