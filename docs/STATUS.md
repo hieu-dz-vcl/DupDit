@@ -2,12 +2,12 @@
 
 > **Định hướng mới 2026-12-27:** matching tập trung tìm các phiên bản của cùng ảnh sau upload/download, nén, resize/giảm độ phân giải và chuyển đổi định dạng. Hướng kiến trúc là pHash tìm ứng viên + SSIM xác minh. Không còn yêu cầu tìm file trùng 100% theo byte. Code exact/dHash hiện tại là triển khai cũ, chưa được thay thế; không nhầm trạng thái code với định hướng mới.
 
-Cập nhật lần cuối: 2026-12-28, sau khi thêm core pipeline pHash + SSIM (PR 1, nhánh `feat/core-phash-ssim-pipeline`, chờ review/CI).
+Cập nhật lần cuối: 2026-12-30. PR #57 đã đưa core pHash + SSIM lên main; PR #59 đã nối GUI worker vào pipeline. PR #60 đang sửa rustfmt và lỗi test Windows đã phát hiện sau merge; chỉ đánh dấu ổn định sau khi CI head mới xanh.
 
 ## Đang ở đâu
 
-- **Đã có trên main: M0, M1a, M1b, cache M1d và prototype M2**: workspace, testkit, duyệt file, nhận diện trùng tuyệt đối, xếp hạng ảnh; prototype egui ảo hóa 50.000 dòng đã gộp qua PR #2.
-- **PR #3 đã squash-merge vào main** tại commit `7f3862a966780c3140047349706c57c95ec9fd4a`.
+- **Đã có trên main: M0, M1a, M1b, cache M1d và M2 prototype**: workspace, testkit, duyệt file, xếp hạng ảnh, egui ảo hóa, chọn/kéo-thả thư mục. GUI worker hiện đã được nối với matcher pHash + SSIM; thao tác file và streaming chưa có.
+- PR #59 đã squash-merge GUI matcher integration; PR #60 đang sửa format và lỗi kiểm thử Windows trước khi xem integration là ổn định.
 - PR #8 đã merge SQLite cache; PR #7 đã merge test decode/hash và benchmark cô lập tiến trình. CI Linux/Windows xanh trên các head trước khi merge.
 - CI của PR #3 xanh trên head `877e9abc`: Linux fmt/Clippy/tests; Windows tests, Release build và upload artifact đều thành công.
 - Decoder nền tảng hiện có: JPEG reduced-IDCT 1/2, 1/4, 1/8; PNG đọc theo dòng (Adam7 dùng full-frame fallback); TIFF strips chuyển từng hàng vào resizer, tiles dùng buffer cho một hàng tile; WebP/BMP full-frame.
@@ -18,7 +18,7 @@ Cập nhật lần cuối: 2026-12-28, sau khi thêm core pipeline pHash + SSIM 
 ## Core pipeline pHash + SSIM (PR 1, ADR-021)
 
 - Có trong `crates/core`: `normalize` (luma giữ tỷ lệ, resize area), `phash` (64-bit DCT), `ssim` (Gauss 11×11), `version_match::find_version_groups` (exact fast path BLAKE3 → pHash vét cạn → cổng tỷ lệ → SSIM → gom nhóm theo ảnh chuẩn, không bắc cầu, tất định) và `MatchingThresholds` trong `ScanConfig.matching`.
-- **Chưa nối** vào `Scanner`, `GroupStore`, CLI, GUI; code dHash/BK-tree/SamePixels cũ còn nguyên (PR 3 và PR 4).
+- GUI worker đã gọi `find_version_groups` và hiển thị nhóm theo pHash + SSIM. Kết quả vẫn được công bố theo lô sau khi matcher xử lý xong cả lượt quét; chưa có streaming. `Scanner`, `GroupStore` và CLI vẫn dùng đường dHash cũ. Code cũ chưa được gỡ.
 - Mọi ngưỡng là `PROVISIONAL_*`, chưa benchmark. Test hiện có là ảnh tổng hợp, chỉ chứng minh cơ chế (nén JPEG, resize, JPG/PNG/WebP/BMP, alpha, EXIF, bản sao giống hệt, không bắc cầu, tất định, file lỗi/quá lớn/quá nhỏ).
 - Giới hạn: ICC bị bỏ qua; SSIM tối đa 256 px cạnh dài; SSIM chạy tuần tự (chưa tối ưu, chờ số đo); pHash/luma chưa được cache SQLite lưu.
 
