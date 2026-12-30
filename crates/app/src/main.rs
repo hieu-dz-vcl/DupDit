@@ -8,6 +8,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
+use dupdit_core::file_ops::{
+    FileOpOutcome, FileSnapshot, copy_verified, delete_permanent_verified, move_verified,
+    trash_verified,
+};
+use dupdit_core::platform::default_platform;
 use eframe::egui;
 use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan_cancellable};
 
@@ -105,6 +110,20 @@ fn install_segoe_ui_font(ctx: &egui::Context) {
 #[cfg(not(target_os = "windows"))]
 fn install_segoe_ui_font(_ctx: &egui::Context) {}
 
+#[derive(Debug, Clone)]
+enum PendingFileAction {
+    Delete,
+    Move(PathBuf),
+    Copy(PathBuf),
+}
+
+#[derive(Debug, Clone)]
+struct ConfirmDialog {
+    action: PendingFileAction,
+    permanent_delete: bool,
+    count: usize,
+}
+
 struct DupDitApp {
     folders: Vec<PathBuf>,
     folder_input: String,
@@ -117,6 +136,8 @@ struct DupDitApp {
     selected: HashSet<PathBuf>,
     textures: HashMap<PathBuf, egui::TextureHandle>,
     summary: String,
+    confirm: Option<ConfirmDialog>,
+    action_report: String,
 }
 impl Default for DupDitApp {
     fn default() -> Self {
@@ -132,6 +153,8 @@ impl Default for DupDitApp {
             selected: HashSet::new(),
             textures: HashMap::new(),
             summary: String::new(),
+            confirm: None,
+            action_report: String::new(),
         }
     }
 }
@@ -143,6 +166,7 @@ impl eframe::App for DupDitApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.receive_worker_messages(ui.ctx());
+        self.render_confirm_dialog(ui.ctx());
 
         let panel_frame = egui::Frame::central_panel(ui.style())
             .fill(BEIGE_BG)
@@ -230,12 +254,44 @@ impl eframe::App for DupDitApp {
                         self.selected.clear();
                     }
                 });
+                let actions_enabled = !self.scanning && !self.selected.is_empty();
                 ui.horizontal_wrapped(|ui| {
-                    ui.add_enabled(false, egui::Button::new("Delete selected"));
-                    ui.add_enabled(false, egui::Button::new("Move selected"));
-                    ui.add_enabled(false, egui::Button::new("Copy selected"));
-                    ui.label("Thao tác file sẽ được bật sau khi hoàn tất lớp kiểm tra an toàn.");
+                    if ui
+                        .add_enabled(actions_enabled, egui::Button::new("Delete selected"))
+                        .clicked()
+                    {
+                        self.confirm = Some(ConfirmDialog {
+                            action: PendingFileAction::Delete,
+                            permanent_delete: false,
+                            count: self.selected.len(),
+                        });
+                    }
+                    if ui
+                        .add_enabled(actions_enabled, egui::Button::new("Move selected"))
+                        .clicked()
+                        && let Some(dest) = rfd::FileDialog::new().pick_folder()
+                    {
+                        self.confirm = Some(ConfirmDialog {
+                            action: PendingFileAction::Move(dest),
+                            permanent_delete: false,
+                            count: self.selected.len(),
+                        });
+                    }
+                    if ui
+                        .add_enabled(actions_enabled, egui::Button::new("Copy selected"))
+                        .clicked()
+                        && let Some(dest) = rfd::FileDialog::new().pick_folder()
+                    {
+                        self.confirm = Some(ConfirmDialog {
+                            action: PendingFileAction::Copy(dest),
+                            permanent_delete: false,
+                            count: self.selected.len(),
+                        });
+                    }
                 });
+                if !self.action_report.is_empty() {
+                    ui.small(&self.action_report);
+                }
                 if !self.summary.is_empty() {
                     ui.small(&self.summary);
                 }
@@ -278,6 +334,8 @@ impl DupDitApp {
         self.selected.clear();
         self.textures.clear();
         self.summary.clear();
+        self.confirm = None;
+        self.action_report.clear();
         self.status = "Đang khởi động…".to_owned();
         self.scanning = true;
         self.cancelling = false;
@@ -292,6 +350,148 @@ impl DupDitApp {
             self.status = "Đang hủy quét…".to_owned();
         }
     }
+
+    fn render_confirm_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut dialog) = self.confirm.take() else {
+            return;
+        };
+        let mut execute = false;
+        let mut cancel = false;
+
+        egui::Window::new("Xác nhận thao tác file")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                match &dialog.action {
+                    PendingFileAction::Delete => {
+                        ui.label(format!(
+                            "Chuẩn bị xóa {} file đã chọn (mặc định chuyển vào Thùng rác).",
+                            dialog.count
+                        ));
+                        ui.checkbox(
+                            &mut dialog.permanent_delete,
+                            "Xóa vĩnh viễn (không qua Thùng rác)",
+                        );
+                    }
+                    PendingFileAction::Move(dest) => {
+                        ui.label(format!(
+                            "Di chuyển {} file đã chọn sang:\n{}",
+                            dialog.count,
+                            dest.display()
+                        ));
+                        ui.small("Không ghi đè file trùng tên (tự thêm hậu tố (2), (3)…).");
+                    }
+                    PendingFileAction::Copy(dest) => {
+                        ui.label(format!(
+                            "Sao chép {} file đã chọn sang:\n{}",
+                            dialog.count,
+                            dest.display()
+                        ));
+                        ui.small("Không ghi đè file trùng tên (tự thêm hậu tố (2), (3)…).");
+                    }
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("Xác nhận").clicked() {
+                        execute = true;
+                    }
+                    if ui.button("Hủy").clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+
+        if execute {
+            self.execute_file_action(dialog);
+        } else if !cancel {
+            self.confirm = Some(dialog);
+        }
+    }
+
+    fn collect_selected_snapshots(&self) -> (Vec<FileSnapshot>, Vec<String>) {
+        let mut snapshots = Vec::new();
+        let mut errors = Vec::new();
+        let mut seen = HashSet::new();
+        for group in &self.groups {
+            for image in &group.images {
+                if !self.selected.contains(&image.path) || !seen.insert(image.path.clone()) {
+                    continue;
+                }
+                if let Some(mtime) = image.mtime {
+                    snapshots.push(FileSnapshot {
+                        path: image.path.clone(),
+                        size: image.size,
+                        mtime,
+                    });
+                } else {
+                    errors.push(format!(
+                        "{}: thiếu thông tin ngày sửa để kiểm tra an toàn",
+                        image.path.display()
+                    ));
+                }
+            }
+        }
+        (snapshots, errors)
+    }
+
+    fn execute_file_action(&mut self, dialog: ConfirmDialog) {
+        let (snapshots, mut errors) = self.collect_selected_snapshots();
+        let removes_source = !matches!(dialog.action, PendingFileAction::Copy(_));
+        let outcome = match &dialog.action {
+            PendingFileAction::Copy(dest) => copy_verified(&snapshots, dest),
+            PendingFileAction::Move(dest) => move_verified(&snapshots, dest),
+            PendingFileAction::Delete if dialog.permanent_delete => {
+                delete_permanent_verified(&snapshots)
+            }
+            PendingFileAction::Delete => {
+                let platform = default_platform();
+                trash_verified(&snapshots, platform.as_ref())
+            }
+        };
+        let ok_count = outcome.succeeded.len();
+        for failure in &outcome.failed {
+            errors.push(format!("{}: {}", failure.source.display(), failure.error));
+        }
+        let fail_count = errors.len();
+        self.apply_file_op_outcome(&outcome, removes_source);
+
+        let label = match &dialog.action {
+            PendingFileAction::Copy(_) => "Sao chép",
+            PendingFileAction::Move(_) => "Di chuyển",
+            PendingFileAction::Delete if dialog.permanent_delete => "Xóa vĩnh viễn",
+            PendingFileAction::Delete => "Chuyển vào Thùng rác",
+        };
+        if fail_count == 0 {
+            self.status = format!("{label} hoàn tất: {ok_count} file.");
+            self.action_report = format!("{label}: thành công {ok_count}, thất bại 0.");
+        } else {
+            let first = errors.first().map(String::as_str).unwrap_or("");
+            self.status = format!("{label}: {ok_count} thành công, {fail_count} thất bại.");
+            self.action_report = format!(
+                "{label}: thành công {ok_count}, thất bại {fail_count}. Lỗi đầu tiên: {first}"
+            );
+        }
+    }
+
+    fn apply_file_op_outcome(&mut self, outcome: &FileOpOutcome, removes_source: bool) {
+        if !removes_source {
+            return;
+        }
+        let removed: HashSet<&PathBuf> =
+            outcome.succeeded.iter().map(|item| &item.source).collect();
+        if removed.is_empty() {
+            return;
+        }
+        self.selected.retain(|path| !removed.contains(path));
+        for path in &removed {
+            self.textures.remove(*path);
+        }
+        for group in &mut self.groups {
+            group.images.retain(|image| !removed.contains(&image.path));
+        }
+        self.groups.retain(|group| group.images.len() >= 2);
+    }
+
     fn receive_worker_messages(&mut self, ctx: &egui::Context) {
         let mut messages = Vec::new();
         let mut worker_gone = false;
@@ -540,5 +740,50 @@ mod worker_disconnect_tests {
         assert!(app.receiver.is_none());
         assert!(app.cancel.is_none());
         assert_eq!(app.status, "Đã hủy quét.");
+    }
+
+    #[test]
+    fn apply_file_op_outcome_removes_only_succeeded_sources_when_moving() {
+        let one = PathBuf::from("one.png");
+        let two = PathBuf::from("two.png");
+        let three = PathBuf::from("three.png");
+        let mut app = DupDitApp {
+            groups: vec![DuplicateGroup {
+                images: vec![
+                    ImageRow {
+                        path: one.clone(),
+                        size: 10,
+                        mtime: None,
+                        thumbnail: None,
+                    },
+                    ImageRow {
+                        path: two.clone(),
+                        size: 10,
+                        mtime: None,
+                        thumbnail: None,
+                    },
+                    ImageRow {
+                        path: three.clone(),
+                        size: 10,
+                        mtime: None,
+                        thumbnail: None,
+                    },
+                ],
+            }],
+            selected: HashSet::from([one.clone(), two.clone()]),
+            ..DupDitApp::default()
+        };
+        let outcome = FileOpOutcome {
+            succeeded: vec![dupdit_core::file_ops::FileOpSuccess {
+                source: one.clone(),
+                destination: None,
+            }],
+            failed: Vec::new(),
+        };
+        app.apply_file_op_outcome(&outcome, true);
+        assert_eq!(app.groups.len(), 1);
+        assert_eq!(app.groups[0].images.len(), 2);
+        assert!(!app.selected.contains(&one));
+        assert!(app.selected.contains(&two));
     }
 }

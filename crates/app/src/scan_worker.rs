@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use dupdit_core::config::ScanConfig;
 use dupdit_core::decode::{MemoryBudget, decode_file};
@@ -19,6 +19,7 @@ use dupdit_core::walk::walk_roots;
 pub struct ImageRow {
     pub path: PathBuf,
     pub size: u64,
+    pub mtime: Option<SystemTime>,
     /// Bounded 64×64 grayscale preview; absent when decoding fails or the cap is reached.
     pub thumbnail: Option<Box<[u8; 64 * 64]>>,
 }
@@ -63,6 +64,10 @@ fn is_cancelled(cancel: &AtomicBool) -> bool {
 
 fn send_cancelled(sender: &Sender<ScanMessage>) {
     let _ = sender.send(ScanMessage::Cancelled);
+}
+
+fn file_mtime(path: &std::path::Path) -> Option<SystemTime> {
+    std::fs::symlink_metadata(path).ok()?.modified().ok()
 }
 
 fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<AtomicBool>) {
@@ -130,11 +135,13 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
             images.push(ImageRow {
                 path: group.reference.path.clone(),
                 size: group.reference.size,
+                mtime: file_mtime(&group.reference.path),
                 thumbnail: None,
             });
             images.extend(group.members.iter().map(|member| ImageRow {
                 path: member.image.path.clone(),
                 size: member.image.size,
+                mtime: file_mtime(&member.image.path),
                 thumbnail: None,
             }));
             DuplicateGroup { images }
