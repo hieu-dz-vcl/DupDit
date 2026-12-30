@@ -6,7 +6,11 @@
 
 ## Trạng thái
 
-Chưa có số đo được xác nhận trong log CI. Không ghi số liệu ước đoán thay cho peak RSS hoặc thời gian thực tế.
+Đã ghi nhận số đo thực tế đã xác minh từ CI run `#862` (commit `f76d1c4`, job `Linux (fmt, clippy, test)`, https://github.com/hieu-dz-vcl/DupDit/actions/runs/52673005719/job/163008546570):
+
+- `m1c_sparse_png_139mp_benchmark` (PNG tổng hợp `11.800×11.800`, 139.24 MP): `generation_ms=5785`, `decode_ms=3291`, `hash_ms=22`, `peak_rss_kib=Some(10584)` (~10.3 MiB), `budget_limit_bytes=268435456` (256 MiB).
+
+Lưu ý: đây mới là 1 lượt đo trên Linux CI runner (chưa có median/p95 nhiều lượt và chưa đo 172 MP, JPEG progressive, CMYK/YCCK, Adam7).
 
 CI Linux hiện chạy test benchmark tổng hợp PNG 11.800×11.800 (139.24 MP), in thời gian tạo fixture, decode, hash và `VmHWM` với giới hạn MemoryBudget 256 MiB. Fixture được tạo ở tiến trình test cha; decode/hash chạy trong tiến trình con riêng để peak RSS không bị ảnh hưởng bởi các test song song hoặc lúc tạo fixture. Khi có workflow run xanh, lấy đúng dòng `M1C_BENCH` từ log làm kết quả. Các test hồi quy định dạng khác kiểm tra decode/hash lặp lại nhưng không tự tạo số đo RSS.
 
@@ -22,7 +26,7 @@ CI Linux hiện chạy test benchmark tổng hợp PNG 11.800×11.800 (139.24 MP
 | TIFF nhiều strip | Bộ nhớ theo strip | Chưa benchmark |
 | TIFF một strip lớn | Peak RSS theo chunk lớn | Chưa benchmark |
 | WebP/BMP | Full-frame decode, peak RSS | Có test hồi quy; chưa benchmark |
-| 139 MP PNG tổng hợp | Decode/hash, VmHWM và MemoryBudget 256 MiB | Đã thêm benchmark vào test chạy CI; chờ log đo |
+| 139 MP PNG tổng hợp | Decode/hash, VmHWM và MemoryBudget 256 MiB | Đã đo 1 lượt trên CI #862: decode 3291 ms, hash 22 ms, peak RSS 10.584 KiB (256 MiB budget) |
 | 172 MP | Chặn cấp phát và memory budget | Chưa đo |
 
 ## Quy tắc ghi kết quả
