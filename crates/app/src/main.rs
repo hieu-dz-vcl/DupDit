@@ -122,6 +122,7 @@ struct ConfirmDialog {
     action: PendingFileAction,
     permanent_delete: bool,
     count: usize,
+    total_bytes: u64,
 }
 
 struct DupDitApp {
@@ -264,6 +265,7 @@ impl eframe::App for DupDitApp {
                             action: PendingFileAction::Delete,
                             permanent_delete: false,
                             count: self.selected.len(),
+                            total_bytes: self.selected_bytes(),
                         });
                     }
                     if ui
@@ -366,8 +368,9 @@ impl DupDitApp {
                 match &dialog.action {
                     PendingFileAction::Delete => {
                         ui.label(format!(
-                            "Chuẩn bị xóa {} file đã chọn (mặc định chuyển vào Thùng rác).",
-                            dialog.count
+                            "Chuẩn bị xóa {} file đã chọn ({}) (mặc định chuyển vào Thùng rác).",
+                            dialog.count,
+                            format_bytes(dialog.total_bytes)
                         ));
                         ui.checkbox(
                             &mut dialog.permanent_delete,
@@ -376,16 +379,18 @@ impl DupDitApp {
                     }
                     PendingFileAction::Move(dest) => {
                         ui.label(format!(
-                            "Di chuyển {} file đã chọn sang:\n{}",
+                            "Di chuyển {} file đã chọn ({}) sang:\n{}",
                             dialog.count,
+                            format_bytes(dialog.total_bytes),
                             dest.display()
                         ));
                         ui.small("Không ghi đè file trùng tên (tự thêm hậu tố (2), (3)…).");
                     }
                     PendingFileAction::Copy(dest) => {
                         ui.label(format!(
-                            "Sao chép {} file đã chọn sang:\n{}",
+                            "Sao chép {} file đã chọn ({}) sang:\n{}",
                             dialog.count,
+                            format_bytes(dialog.total_bytes),
                             dest.display()
                         ));
                         ui.small("Không ghi đè file trùng tên (tự thêm hậu tố (2), (3)…).");
@@ -406,6 +411,14 @@ impl DupDitApp {
         } else if !cancel {
             self.confirm = Some(dialog);
         }
+    }
+
+    fn selected_bytes(&self) -> u64 {
+        self.groups
+            .iter()
+            .flat_map(|group| &group.images)
+            .filter(|image| self.selected.contains(&image.path))
+            .fold(0u64, |total, image| total.saturating_add(image.size))
     }
 
     fn collect_selected_snapshots(&self) -> (Vec<FileSnapshot>, Vec<String>) {
