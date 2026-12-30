@@ -108,8 +108,8 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
         })
         .collect();
 
-    // Decode only confirmed duplicate members, not the entire library. Retained
-    // previews are capped to keep UI memory bounded even for pathological sets.
+    // Retain previews only for matched group members. The cap keeps UI memory
+    // bounded even when a large corpus contains many matching versions.
     const MAX_PREVIEWS: usize = 4_096;
     let budget = MemoryBudget::new(128 * 1024 * 1024);
     let mut previews = 0usize;
