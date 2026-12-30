@@ -67,10 +67,11 @@ fn filter(source: &[f64], width: usize, height: usize, kernel: &[f64; SSIM_WINDO
 /// Returns `None` when the buffers do not match `width * height` or when either
 /// side is shorter than [`SSIM_WINDOW`].
 pub fn mean_ssim(a: &[u8], b: &[u8], width: usize, height: usize) -> Option<f64> {
+    let expected_len = width.checked_mul(height)?;
     if width < SSIM_WINDOW
         || height < SSIM_WINDOW
-        || a.len() != width * height
-        || b.len() != width * height
+        || a.len() != expected_len
+        || b.len() != expected_len
     {
         return None;
     }
@@ -94,8 +95,8 @@ pub fn mean_ssim(a: &[u8], b: &[u8], width: usize, height: usize) -> Option<f64>
     let total: f64 = (0..mean_x.len())
         .map(|i| {
             let (mx, my) = (mean_x[i], mean_y[i]);
-            let var_x = mean_xx[i] - mx * mx;
-            let var_y = mean_yy[i] - my * my;
+            let var_x = (mean_xx[i] - mx * mx).max(0.0);
+            let var_y = (mean_yy[i] - my * my).max(0.0);
             let covariance = mean_xy[i] - mx * my;
             ((2.0 * mx * my + c1) * (2.0 * covariance + c2))
                 / ((mx * mx + my * my + c1) * (var_x + var_y + c2))
