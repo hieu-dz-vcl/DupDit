@@ -309,11 +309,10 @@ mod tests {
                 .iter()
                 .any(|message| matches!(message, ScanMessage::Cancelled))
         );
-        assert!(
-            !messages
-                .iter()
-                .any(|message| matches!(message, ScanMessage::Groups(_) | ScanMessage::Finished { .. }))
-        );
+        assert!(!messages.iter().any(|message| matches!(
+            message,
+            ScanMessage::Groups(_) | ScanMessage::Finished { .. }
+        )));
     }
 
     #[test]
