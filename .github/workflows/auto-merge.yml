@@ -5,6 +5,7 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
+  actions: read
   contents: write
   pull-requests: write
 
@@ -14,8 +15,24 @@ jobs:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
       - name: Queue PR for auto-merge
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge "$PR_URL" --auto --squash
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for attempt in $(seq 1 60); do
+            RUN_ID="$(gh run list --workflow ci.yml --commit "$HEAD_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+            if [ -n "$RUN_ID" ]; then
+              break
+            fi
+            sleep 10
+          done
+          if [ -z "$RUN_ID" ]; then
+            echo "Timed out waiting for CI run for $HEAD_SHA"
+            exit 1
+          fi
+          gh run watch "$RUN_ID" --exit-status
+          gh pr merge "$PR_URL" --auto --squash

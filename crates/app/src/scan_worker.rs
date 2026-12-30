@@ -7,10 +7,10 @@ use std::time::Instant;
 
 use dupdit_core::config::ScanConfig;
 use dupdit_core::decode::{MemoryBudget, decode_file};
-use dupdit_core::version_match::find_version_groups;
 use dupdit_core::platform::default_platform;
 use dupdit_core::types::append_skipped_log;
 use dupdit_core::validation::validate_config;
+use dupdit_core::version_match::find_version_groups;
 use dupdit_core::walk::walk_roots;
 
 #[derive(Debug, Clone)]

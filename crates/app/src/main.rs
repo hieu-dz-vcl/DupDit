@@ -288,7 +288,8 @@ impl DupDitApp {
                 ScanMessage::Groups(groups) => {
                     self.groups = groups;
                     self.selected.clear();
-                    self.status = format!("Đã tìm thấy {} nhóm ảnh cùng nội dung.", self.groups.len());
+                    self.status =
+                        format!("Đã tìm thấy {} nhóm ảnh cùng nội dung.", self.groups.len());
                 }
                 ScanMessage::Finished {
                     scanned,
