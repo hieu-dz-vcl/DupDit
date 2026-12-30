@@ -54,9 +54,9 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 - [x] Chuẩn hóa ảnh đầu vào dùng chung cho pHash và SSIM (EXIF Orientation, màu, alpha): `normalize`. ICC profile chưa được xử lý (giới hạn đã ghi và có test ghim hành vi).
 - [x] Tạo pHash và candidate retrieval: `phash` + quét vét cạn `u64` XOR/popcount trong `version_match`. Chưa có chỉ mục nên chưa có gì để đối chiếu recall; candidate recall trên positive pairs đo ở benchmark.
-- [ ] Thay dHash verifier bằng SSIM trên ảnh đã chuẩn hóa; chưa hard-code ngưỡng trước benchmark. (`ssim` + `MatchingThresholds` đã có và dùng trong `version_match`; `build_groups`/`Scanner` cũ vẫn dùng dHash cho tới khi nối ở PR 3.)
-- [ ] Cập nhật GroupStore để mọi thành viên xác minh trực tiếp với ảnh chuẩn; giữ bất biến không bắc cầu.
-- [ ] Loại exact/SamePixels khỏi kết quả và luồng sản phẩm; chỉ gỡ code cũ khi pipeline mới có test thay thế.
+- [x] Pipeline sản phẩm dùng pHash candidate + SSIM verifier trong `version_match`; ngưỡng vẫn provisional, chờ benchmark dữ liệu thật.
+- [x] Pipeline version matcher gom nhóm trực tiếp theo ảnh chuẩn, không ghép bắc cầu; CLI và GUI đều gọi pipeline này.
+- [x] Không còn chế độ exact/SamePixels riêng trong luồng matching sản phẩm. Cụm byte-identical nội bộ chỉ là tối ưu xử lý; không mở rộng các tiện ích exact/dHash legacy.
 - [x] Bộ test positive: nén JPEG nhiều mức, resize nhiều tỷ lệ, JPG/PNG/WebP/BMP chuyển đổi (`crates/core/tests/version_match.rs`, ảnh tổng hợp, chỉ kiểm cơ chế, không phải benchmark).
 - [ ] Bộ hard-negative: ảnh khác nội dung nhưng cùng chủ thể, bố cục, màu hoặc texture.
 - [ ] Báo candidate recall, final recall, hard-negative FPR, candidate volume, thời gian và RAM; đánh giá trên held-out test.
@@ -67,7 +67,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] `dupdit exact`: kiểm tra thư mục đầu vào, in nhóm exact, dung lượng thu hồi và lý do bỏ qua
 - [x] `dupdit bench` bước đầu: đo riêng duyệt thư mục và băm/gom nhóm exact; không ghi file nguồn
 - [x] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
-- [ ] `dupdit scan <thư_mục...>`: in nhóm, xuất CSV (SPEC mục 6), `--min-bytes`, `--max-dist`, `--cache`
+- [x] `dupdit scan <thư_mục...> [--csv <file.csv>]`: chạy pHash + SSIM, in nhóm và xuất CSV không ghi đè.
 - [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp; đo peak RSS
 - [ ] Test bất biến "quét không ghi" trên bộ mẫu, cả khi dừng giữa chừng
 - [x] `docs/BENCH.md`: số đo decode/hash đầu tiên
@@ -77,7 +77,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 ## M2. Khung giao diện 🐧 (biên dịch) + 🪟 (thử)
 
 - [x] `app`: cửa sổ egui, danh sách dòng **ảo hóa** với dữ liệu giả hàng chục nghìn nhóm, mỗi dòng nhiều cột ảnh, ô tick
-- [ ] Thử gõ tiếng Việt Telex trong một ô nhập và hiển thị tên file có dấu (ADR-002 có thể đảo ở đây)
+- [ ] Thử Telex/IME trong ô đường dẫn và xác nhận tên file có dấu hiển thị đúng trên Windows.
 - [x] Dùng Segoe UI trên Windows; nếu không đọc được thì dùng fallback mặc định của egui
 - [x] Hộp thoại chọn thư mục (`rfd`) và kéo thả thư mục
 
@@ -85,9 +85,9 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 ## M3. Quét ngầm trong giao diện 🐧 + 🪟
 
-- [ ] Luồng chuyển tiếp `ScanEvent` → hàng đợi UI, gom lô, `request_repaint`
+- [x] Worker GUI gửi trạng thái tiến độ theo giai đoạn; có hủy hợp tác. (Không phải live streaming kết quả.)
 - [ ] Nhóm mới nối cuối không làm nhảy vị trí cuộn; bộ đếm "+N mới"; cập nhật nhóm có cột mới bên trái (bù `offset_x`, nhãn "mới")
-- [ ] Thanh công cụ: bắt đầu/tạm dừng/dừng, tiến độ, dung lượng tiết kiệm được, ETA
+- [x] Bắt đầu quét, hủy quét, tiến độ, tổng kết nhóm và dung lượng thu hồi. [ ] Tạm dừng/tiếp tục và ETA.
 - [ ] Sắp xếp dòng (dung lượng, ngày, vị trí) và công tắc "chèn trực tiếp"
 - [ ] Cài đặt: dung lượng tối thiểu, pHash radius, SSIM threshold, thư mục bỏ qua, đường dẫn cache
 
@@ -95,10 +95,10 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 ## M4. Hành động 🐧 (logic) + 🪟 (Windows)
 
-- [ ] `actions::execute` đủ Delete/Move/Copy, kiểm tra trước, không ghi đè, ghi qua file tạm, nhật ký (test trên thư mục tạm, có chặn cứng đường dẫn ngoài thư mục tạm)
+- [x] Core có Copy/Move/Trash/permanent Delete, kiểm tra snapshot size/mtime và xử lý lỗi theo từng file; tiếp tục rà nghiệm thu trên thư mục tạm.
 - [ ] `platform::windows`: Thùng rác, `SHOpenFolderAndSelectItems`, `ShellExecuteW`, đường dẫn dài `\\?\`
-- [ ] Nút Open in folder / Open in app; Delete selected / Move selected / Copy selected; hộp xác nhận (số file, dung lượng, xác nhận khi chọn trọn nhóm)
-- [ ] Cập nhật nhóm sau thao tác (Delete/Move rời nhóm; nhóm ≤ 1 ảnh biến mất; Copy không đổi nhóm); phát hiện file biến mất ngoài app
+- [x] GUI có Delete/Move/Copy selected và hộp xác nhận; [ ] Open in folder / Open in app và xác nhận theo tổng dung lượng.
+- [x] GUI cập nhật nhóm sau Delete/Move; Copy giữ nguyên nhóm. [ ] Theo dõi file bị xóa bên ngoài app.
 - [ ] "Chọn tất cả trừ cột trái"
 - [ ] Xuất CSV từ giao diện
 
@@ -115,8 +115,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 ## M6. Phát hành 🪟
 
-- [ ] `release.yml`: tag `v*` → build release, zip, `SHA256SUMS`, GitHub Release
-- [ ] README: cách tải, cảnh báo SmartScreen, cách dùng ngắn
+- [x] `release.yml`: tag `v*` → build Windows, zip, SHA256SUMS và tạo GitHub Release (chưa xác nhận một tag phát hành thực tế).
+- [x] README có hướng dẫn build/chạy, CLI và giới hạn hiện tại; [ ] bổ sung hướng dẫn tải và SmartScreen sau khi có release ổn định.
 - [ ] Quyết định repo public/private và giấy phép (hỏi người dùng)
 
 **Xong khi**: gắn tag thử tạo ra release có `.exe` và checksum khớp.
