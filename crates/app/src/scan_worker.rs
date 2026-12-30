@@ -147,15 +147,15 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
                 .skip(1)
                 .fold(0_u64, |sum, image| sum.saturating_add(image.size))
         })
-        .sum();
-
-    if sender.send(ScanMessage::Groups(groups.clone())).is_err() {
+        .fold(0_u64, u64::saturating_add);
+    let group_count = groups.len();
+    if sender.send(ScanMessage::Groups(groups)).is_err() {
         return;
     }
 
     let _ = sender.send(ScanMessage::Finished {
         scanned,
-        groups: groups.len(),
+        groups: group_count,
         duplicate_files,
         reclaimable_bytes,
         skipped: skipped.len(),
