@@ -5,8 +5,10 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
+  checks: read
   contents: write
   pull-requests: write
+  statuses: read
 
 jobs:
   enable-auto-merge:
