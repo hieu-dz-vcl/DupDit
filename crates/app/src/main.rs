@@ -228,7 +228,7 @@ impl eframe::App for DupDitApp {
 
                 if self.groups.is_empty() {
                     ui.centered_and_justified(|ui| {
-                        ui.label("Chưa có kết quả. Chế độ hiện tại tìm file giống hệt từng byte.");
+                        ui.label("Chưa có kết quả. Chưa tìm thấy phiên bản ảnh nào phù hợp.");
                     });
                     return;
                 }
@@ -288,7 +288,7 @@ impl DupDitApp {
                 ScanMessage::Groups(groups) => {
                     self.groups = groups;
                     self.selected.clear();
-                    self.status = format!("Đã tìm thấy {} nhóm trùng byte.", self.groups.len());
+                    self.status = format!("Đã tìm thấy {} nhóm ảnh cùng nội dung.", self.groups.len());
                 }
                 ScanMessage::Finished {
                     scanned,
@@ -302,7 +302,7 @@ impl DupDitApp {
                     self.receiver = None;
                     self.status = "Quét hoàn tất.".to_owned();
                     self.summary = format!(
-                        "{scanned} file · {groups} nhóm · {duplicate_files} file trùng · thu hồi {} · bỏ qua {skipped} · {:.2}s",
+                        "{scanned} file · {groups} nhóm · {duplicate_files} ảnh trong nhóm · thu hồi {} · bỏ qua {skipped} · {:.2}s",
                         format_bytes(reclaimable_bytes),
                         elapsed_ms as f64 / 1000.0
                     );
