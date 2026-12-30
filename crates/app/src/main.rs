@@ -8,13 +8,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use eframe::egui;
-use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan_cancellable};
 use dupdit_core::file_ops::{
     FileOpOutcome, FileSnapshot, copy_verified, delete_permanent_verified, move_verified,
     trash_verified,
 };
 use dupdit_core::platform::default_platform;
+use eframe::egui;
+use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan_cancellable};
 
 const BEIGE_BG: egui::Color32 = egui::Color32::from_rgb(246, 240, 228);
 const ROW_HEIGHT: f32 = 160.0;
@@ -254,7 +254,7 @@ impl eframe::App for DupDitApp {
                         self.selected.clear();
                     }
                 });
-           let actions_enabled = !self.scanning && !self.selected.is_empty();
+                let actions_enabled = !self.scanning && !self.selected.is_empty();
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(actions_enabled, egui::Button::new("Delete selected"))
@@ -477,11 +477,8 @@ impl DupDitApp {
         if !removes_source {
             return;
         }
-        let removed: HashSet<&PathBuf> = outcome
-            .succeeded
-            .iter()
-            .map(|item| &item.source)
-            .collect();
+        let removed: HashSet<&PathBuf> =
+            outcome.succeeded.iter().map(|item| &item.source).collect();
         if removed.is_empty() {
             return;
         }
