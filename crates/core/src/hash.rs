@@ -130,8 +130,8 @@ pub fn phash64(gray256: &[u8; 256 * 256]) -> u64 {
     for (frequency, frequency_row) in rows.iter_mut().enumerate() {
         for (y, output) in frequency_row.iter_mut().enumerate() {
             let mut sum = 0.0;
-            for x in 0..N {
-                sum += f64::from(small.get_pixel(x as u32, y as u32)[0]) * basis[frequency][x];
+            for (x, coefficient) in basis[frequency].iter().enumerate() {
+                sum += f64::from(small.get_pixel(x as u32, y as u32)[0]) * coefficient;
             }
             *output = sum;
         }
