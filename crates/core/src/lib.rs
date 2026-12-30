@@ -9,6 +9,7 @@ pub mod config;
 pub mod decode;
 pub mod exact;
 pub mod export;
+pub mod file_ops;
 pub mod group;
 pub mod group_store;
 pub mod hash;
