@@ -21,18 +21,26 @@
 //!
 //! Undecodable, oversized or too-small files are reported in `skipped`, never fatal.
 //! Every threshold is provisional (see [`MatchingThresholds`]).
+//!
+//! With `ScanConfig::cache_path` set, passes 1 and 2 read the normalized 256×256 luma
+//! from the SQLite cache for files whose path, size and mtime are unchanged and
+//! decode only the rest. The pHash and the SSIM luma image are recomputed from that
+//! stored luma, so only a change to its normalization needs a `HASH_VERSION` bump.
+//! [`find_version_groups_with_control`] adds cooperative cancellation and progress.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::thread;
+use std::time::SystemTime;
 
 use thiserror::Error;
 
+use crate::cache::{CacheInput, SharedCache};
 use crate::config::{MAX_IMAGE_FILE_BYTES, ScanConfig};
-use crate::decode::{DecodeError, MemoryBudget, decode_file};
+use crate::decode::{DecodeError, Decoded, MemoryBudget, decode_file};
 use crate::exact::find_exact_groups;
 use crate::normalize::{LumaImage, aspect_ratio_within, luma_thumbnail};
 use crate::phash::{hamming64, phash64};
@@ -108,8 +116,23 @@ pub struct MatchStats {
     /// Pairs within the pHash radius.
     pub candidate_pairs: u64,
     pub ssim_comparisons: u64,
-    /// Pass-2 decodes that built a luma image (cache misses).
+    /// Pass-2 luma images built because they were not in the in-memory LRU. Each
+    /// came from the SQLite cache (see `cache_hits`) or from a decode.
     pub pass2_decodes: u64,
+    /// Images served from the SQLite cache instead of being decoded (both passes).
+    pub cache_hits: u64,
+}
+
+/// Stage of the pipeline, reported through the progress callback of
+/// [`find_version_groups_with_control`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MatchPhase {
+    /// Grouping byte-identical files. Reported once, before it starts (`done == 0`).
+    Clustering,
+    /// Pass 1: `done` of `total` clusters decoded (or loaded from cache) and hashed.
+    Hashing,
+    /// Candidate scan and SSIM verification: `done` of `total` reference images handled.
+    Verifying,
 }
 
 #[derive(Debug, Default)]
@@ -119,13 +142,39 @@ pub struct MatchOutcome {
     pub stats: MatchStats,
 }
 
-/// Runs the whole pipeline over `files`. Read-only: no file is written or modified.
+/// Runs the whole pipeline over `files`. Read-only: no file is written or modified
+/// (the SQLite cache, when configured, is the only thing written).
 ///
-/// The result does not depend on the order of `files`.
+/// The result does not depend on the order of `files`. Not cancellable and silent;
+/// see [`find_version_groups_with_control`].
 pub fn find_version_groups(
     files: &[WalkedFile],
     config: &ScanConfig,
 ) -> Result<MatchOutcome, MatchError> {
+    let never_cancelled = AtomicBool::new(false);
+    let outcome = find_version_groups_with_control(files, config, &never_cancelled, &|_, _, _| {})?;
+    // `None` means "cancelled", which cannot happen with a flag nobody can set.
+    Ok(outcome.unwrap_or_default())
+}
+
+/// [`find_version_groups`] with cooperative cancellation and progress.
+///
+/// `cancel` is polled between images in pass 1 and between candidate pairs in the
+/// verification loop. Once it is set the function returns `Ok(None)` and discards
+/// everything computed so far, so a cancelled run never yields partial groups.
+/// Decodes that already finished stay in the SQLite cache for the next run.
+/// Byte-identical clustering (`crate::exact`) is not interruptible: `cancel` is
+/// checked before and after it.
+///
+/// `progress(phase, done, total)` may be called from worker threads and in any
+/// order across threads; it should be cheap and must not block. It is called for
+/// every item, so throttle it if each call is costly.
+pub fn find_version_groups_with_control(
+    files: &[WalkedFile],
+    config: &ScanConfig,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(MatchPhase, usize, usize) + Sync),
+) -> Result<Option<MatchOutcome>, MatchError> {
     if let Err(issues) = validate_matching(&config.matching) {
         let message = issues
             .iter()
@@ -134,12 +183,20 @@ pub fn find_version_groups(
             .join("; ");
         return Err(MatchError::InvalidThresholds(message));
     }
+    let cancelled = || cancel.load(Ordering::Relaxed);
 
     let mut outcome = MatchOutcome::default();
     outcome.stats.input_files = files.len();
+    if cancelled() {
+        return Ok(None);
+    }
 
     let inputs = prepare_inputs(files, &mut outcome.skipped);
+    progress(MatchPhase::Clustering, 0, inputs.len());
     let clusters = build_clusters(&inputs, &mut outcome);
+    if cancelled() {
+        return Ok(None);
+    }
     outcome.stats.exact_clusters = clusters.iter().filter(|c| c.len() > 1).count();
 
     let budget = MemoryBudget::new(config.mem_budget_bytes);
@@ -148,14 +205,34 @@ pub fn find_version_groups(
         .or_else(|| thread::available_parallelism().ok().map(usize::from))
         .unwrap_or(1)
         .max(1);
+    let decoder = CachedDecoder::new(config, budget, &mut outcome.skipped);
+
+    let total = clusters.len();
+    let finished = AtomicUsize::new(0);
+    progress(MatchPhase::Hashing, 0, total);
     let analyses = parallel_map(&clusters, threads, |cluster| {
-        analyze(&cluster[0].file, config, &budget)
+        if cancelled() {
+            return None;
+        }
+        let analysis = analyze(&cluster[0].file, config, &decoder);
+        let done = finished.fetch_add(1, Ordering::Relaxed) + 1;
+        progress(MatchPhase::Hashing, done, total);
+        Some(analysis)
     });
+    // Commit before the cancel check so finished decodes survive a cancelled run.
+    decoder.flush();
+    if cancelled() {
+        return Ok(None);
+    }
     outcome.stats.pass1_decodes = analyses.len();
 
     let mut nodes = Vec::new();
     let mut next_id = 0u64;
     for (cluster, analysis) in clusters.into_iter().zip(analyses) {
+        // Items are only left unanalyzed after `cancel` was raised.
+        let Some(analysis) = analysis else {
+            return Ok(None);
+        };
         match analysis {
             Ok(meta) => {
                 let mut members: Vec<Member> = cluster
@@ -203,24 +280,33 @@ pub fn find_version_groups(
 
     let hashes: Vec<u64> = nodes.iter().map(|node| node.phash).collect();
     let has_copies: Vec<bool> = nodes.iter().map(|node| node.members.len() > 1).collect();
-    let mut verifier = Verifier::new(&nodes, config, budget);
+    let mut verifier = Verifier::new(&nodes, config, &decoder);
     let raw_groups = group_in_order(
         &hashes,
         &has_copies,
         config.matching.phash_max_distance,
+        cancel,
+        |reference| progress(MatchPhase::Verifying, reference, hashes.len()),
         |reference, candidate| verifier.verify(reference, candidate),
         &mut outcome.stats.candidate_pairs,
     );
+    decoder.flush();
+    let Some(raw_groups) = raw_groups else {
+        return Ok(None);
+    };
+    progress(MatchPhase::Verifying, hashes.len(), hashes.len());
     outcome.stats.ssim_comparisons = verifier.ssim_comparisons;
     outcome.stats.pass2_decodes = verifier.decodes;
+    outcome.stats.cache_hits = decoder.hits();
     outcome.skipped.append(&mut verifier.skipped);
+    outcome.skipped.extend(decoder.warnings());
 
     outcome.groups = raw_groups
         .iter()
         .map(|raw| assemble_group(&nodes, raw))
         .collect();
     outcome.skipped.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(outcome)
+    Ok(Some(outcome))
 }
 
 struct Input {
@@ -307,10 +393,16 @@ struct Meta {
     phash: u64,
 }
 
-/// Pass 1 for one cluster: decode, filter, hash. `Err` is the skip reason.
-fn analyze(file: &WalkedFile, config: &ScanConfig, budget: &MemoryBudget) -> Result<Meta, String> {
-    let decoded =
-        decode_file(&file.path, budget).map_err(|error| format!("decode error: {error}"))?;
+/// Pass 1 for one cluster: decode (or load from cache), filter, hash. `Err` is the
+/// skip reason.
+fn analyze(
+    file: &WalkedFile,
+    config: &ScanConfig,
+    decoder: &CachedDecoder,
+) -> Result<Meta, String> {
+    let decoded = decoder
+        .load(&file.path, file.size, file.mtime, &file.ext)
+        .map_err(|error| format!("decode error: {error}"))?;
     if decoded.width.min(decoded.height) < config.min_short_side {
         return Err(format!(
             "short side below minimum ({} px)",
@@ -355,16 +447,26 @@ struct RawGroup {
 /// whose pHash lies within `radius` *and* that `verify` against the reference
 /// directly join it; there is no transitive closure. A reference without matches
 /// forms a group only when it has byte-identical copies.
+///
+/// `cancel` is polled before every reference and before every verification; once it
+/// is set the function returns `None` and no group is produced. `on_reference` is
+/// called with each reference position before that reference is handled.
 fn group_in_order(
     hashes: &[u64],
     has_copies: &[bool],
     radius: u32,
+    cancel: &AtomicBool,
+    mut on_reference: impl FnMut(usize),
     mut verify: impl FnMut(usize, usize) -> Option<f64>,
     candidate_pairs: &mut u64,
-) -> Vec<RawGroup> {
+) -> Option<Vec<RawGroup>> {
     let mut consumed = vec![false; hashes.len()];
     let mut groups = Vec::new();
     for reference in 0..hashes.len() {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        on_reference(reference);
         if consumed[reference] {
             continue;
         }
@@ -378,6 +480,9 @@ fn group_in_order(
                 continue;
             }
             *candidate_pairs += 1;
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
             if let Some(ssim) = verify(reference, candidate) {
                 matches.push(RawMatch {
                     position: candidate,
@@ -395,7 +500,7 @@ fn group_in_order(
         }
         groups.push(RawGroup { reference, matches });
     }
-    groups
+    Some(groups)
 }
 
 fn record(member: &Member) -> ImageRecord {
@@ -441,7 +546,7 @@ fn assemble_group(nodes: &[Node], raw: &RawGroup) -> VersionGroup {
 struct Verifier<'a> {
     nodes: &'a [Node],
     config: &'a ScanConfig,
-    budget: MemoryBudget,
+    decoder: &'a CachedDecoder,
     cache: ThumbnailCache,
     failed: HashSet<usize>,
     skipped: Vec<SkippedFile>,
@@ -450,11 +555,11 @@ struct Verifier<'a> {
 }
 
 impl<'a> Verifier<'a> {
-    fn new(nodes: &'a [Node], config: &'a ScanConfig, budget: MemoryBudget) -> Self {
+    fn new(nodes: &'a [Node], config: &'a ScanConfig, decoder: &'a CachedDecoder) -> Self {
         Self {
             nodes,
             config,
-            budget,
+            decoder,
             cache: ThumbnailCache::new(THUMBNAIL_CACHE_BYTES),
             failed: HashSet::new(),
             skipped: Vec::new(),
@@ -489,8 +594,15 @@ impl<'a> Verifier<'a> {
             return Some(image);
         }
         let node = &self.nodes[position];
-        let expected = (node.members[0].info.width, node.members[0].info.height);
-        let failure = match decode_file(&node.members[0].display, &self.budget) {
+        let best = &node.members[0];
+        let expected = (best.info.width, best.info.height);
+        let loaded = self.decoder.load(
+            &best.display,
+            best.info.size,
+            best.info.mtime,
+            &best.info.ext,
+        );
+        let failure = match loaded {
             Ok(decoded) if (decoded.width, decoded.height) == expected => {
                 self.decodes += 1;
                 let image = Arc::new(luma_thumbnail(&decoded, self.config.matching.ssim_max_dim));
@@ -507,6 +619,101 @@ impl<'a> Verifier<'a> {
                 reason: failure.clone(),
             }));
         None
+    }
+}
+
+/// Decode front end shared by both passes: serves the normalized luma from the SQLite
+/// cache when the file's path, size and mtime are unchanged, otherwise decodes the
+/// file and queues the result for the cache. Without `ScanConfig::cache_path` it is
+/// a plain `decode_file`.
+struct CachedDecoder {
+    cache: Option<SharedCache>,
+    budget: MemoryBudget,
+    hits: AtomicU64,
+}
+
+impl CachedDecoder {
+    /// A cache that cannot be opened is reported in `skipped` (path = the cache file)
+    /// and the scan carries on without it.
+    fn new(config: &ScanConfig, budget: MemoryBudget, skipped: &mut Vec<SkippedFile>) -> Self {
+        let cache = config
+            .cache_path
+            .as_ref()
+            .and_then(|path| match SharedCache::open(path) {
+                Ok(cache) => Some(cache),
+                Err(error) => {
+                    skipped.push(SkippedFile {
+                        path: path.clone(),
+                        reason: format!("cache: unavailable, scanning without it: {error}"),
+                    });
+                    None
+                }
+            });
+        Self {
+            cache,
+            budget,
+            hits: AtomicU64::new(0),
+        }
+    }
+
+    fn load(
+        &self,
+        path: &Path,
+        size: u64,
+        mtime: SystemTime,
+        ext: &str,
+    ) -> Result<Decoded, DecodeError> {
+        if let Some(cache) = &self.cache
+            && let Some(hit) = cache.get(path, size, mtime)
+        {
+            self.hits.fetch_add(1, Ordering::Relaxed);
+            return Ok(Decoded {
+                width: hit.info.width,
+                height: hit.info.height,
+                // Not persisted. Width, height and luma are already display-oriented
+                // and nothing in this module reads the orientation.
+                orientation: 1,
+                has_exif: hit.info.has_exif,
+                gray256: hit.gray256,
+            });
+        }
+        let decoded = decode_file(path, &self.budget)?;
+        if let Some(cache) = &self.cache {
+            cache.put(CacheInput::new(
+                path.to_path_buf(),
+                size,
+                mtime,
+                ext.to_owned(),
+                decoded.clone(),
+            ));
+        }
+        Ok(decoded)
+    }
+
+    fn flush(&self) {
+        if let Some(cache) = &self.cache {
+            cache.flush();
+        }
+    }
+
+    fn hits(&self) -> u64 {
+        self.hits.load(Ordering::Relaxed)
+    }
+
+    /// Cache problems as skipped entries (path = the cache file, reason starts with
+    /// `cache:`), so a failing cache shows up in `skipped.txt` instead of staying silent.
+    fn warnings(&self) -> Vec<SkippedFile> {
+        let Some(cache) = &self.cache else {
+            return Vec::new();
+        };
+        cache
+            .warnings()
+            .into_iter()
+            .map(|warning| SkippedFile {
+                path: cache.path().to_path_buf(),
+                reason: format!("cache: {warning}"),
+            })
+            .collect()
     }
 }
 
@@ -612,13 +819,72 @@ mod tests {
             hashes,
             has_copies,
             radius,
+            &AtomicBool::new(false),
+            |_| {},
             |a, b| {
                 calls.push((a, b));
                 table.get(&(a, b)).copied().filter(|score| *score >= 0.9)
             },
             &mut candidates,
-        );
+        )
+        .expect("the cancel flag is never set");
         (groups, candidates, calls)
+    }
+
+    #[test]
+    fn cancel_raised_during_verification_stops_without_returning_groups() {
+        let cancel = AtomicBool::new(false);
+        let mut calls = Vec::new();
+        let groups = group_in_order(
+            &[0, 0, 0],
+            &[false; 3],
+            0,
+            &cancel,
+            |_| {},
+            |a, b| {
+                calls.push((a, b));
+                cancel.store(true, Ordering::Relaxed);
+                Some(0.99)
+            },
+            &mut 0,
+        );
+        assert!(groups.is_none(), "a cancelled run returns no groups");
+        assert_eq!(calls, [(0, 1)], "no pair is verified after the cancel");
+    }
+
+    #[test]
+    fn cancel_set_before_grouping_verifies_nothing() {
+        let mut calls = 0;
+        let groups = group_in_order(
+            &[0, 0],
+            &[false; 2],
+            0,
+            &AtomicBool::new(true),
+            |_| {},
+            |_, _| {
+                calls += 1;
+                Some(0.99)
+            },
+            &mut 0,
+        );
+        assert!(groups.is_none());
+        assert_eq!(calls, 0);
+    }
+
+    #[test]
+    fn every_reference_position_is_reported_in_order() {
+        let mut seen = Vec::new();
+        let groups = group_in_order(
+            &[0, 0, u64::MAX],
+            &[false; 3],
+            0,
+            &AtomicBool::new(false),
+            |reference| seen.push(reference),
+            |_, _| None,
+            &mut 0,
+        );
+        assert!(groups.is_some());
+        assert_eq!(seen, [0, 1, 2]);
     }
 
     #[test]

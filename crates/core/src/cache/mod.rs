@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -263,6 +264,147 @@ impl Cache {
             .ok_or_else(|| CacheError::Corrupt("thiếu schema_version".to_owned()))?
             .parse()
             .map_err(|_| CacheError::Corrupt("schema_version không hợp lệ".to_owned()))
+    }
+}
+
+/// Thread-safe, batching front end over [`Cache`] for the matching pipeline.
+///
+/// The cache is an optimization, so neither [`SharedCache::get`] nor
+/// [`SharedCache::put`] fails the caller: a miss is returned for an unreadable entry
+/// and an unsavable entry is dropped. Both are counted and reported by
+/// [`SharedCache::warnings`] so a broken cache is never silent.
+///
+/// Writes are buffered (at most one batch of [`CacheInput`]s, so memory stays
+/// bounded) and committed in batches; call [`SharedCache::flush`] to commit the rest.
+pub struct SharedCache {
+    path: PathBuf,
+    state: Mutex<SharedState>,
+}
+
+struct SharedState {
+    cache: Cache,
+    pending: Vec<CacheInput>,
+    writes_disabled: bool,
+    read_errors: Problems,
+    write_errors: Problems,
+}
+
+#[derive(Default)]
+struct Problems {
+    count: u64,
+    first: Option<String>,
+}
+
+impl Problems {
+    fn record(&mut self, error: &CacheError) {
+        self.count += 1;
+        self.first.get_or_insert_with(|| error.to_string());
+    }
+}
+
+impl SharedState {
+    fn flush_pending(&mut self) {
+        if self.pending.is_empty() {
+            return;
+        }
+        let entries = std::mem::take(&mut self.pending);
+        if self.cache.store_batch(&entries).is_ok() {
+            return;
+        }
+        // A batch is atomic. Retry entry by entry so one bad entry (for example an
+        // out-of-range mtime) does not cost the others.
+        for (index, entry) in entries.iter().enumerate() {
+            let Err(error) = self.cache.store_batch(std::slice::from_ref(entry)) else {
+                continue;
+            };
+            self.write_errors.record(&error);
+            if matches!(error, CacheError::Sqlite(_) | CacheError::Io(_)) {
+                // The database itself is failing: stop instead of failing every batch.
+                self.writes_disabled = true;
+                self.write_errors.count += (entries.len() - index - 1) as u64;
+                break;
+            }
+        }
+    }
+}
+
+impl SharedCache {
+    pub fn open(path: impl Into<PathBuf>) -> Result<Self, CacheError> {
+        let path = path.into();
+        let cache = Cache::open(&path)?;
+        Ok(Self {
+            path,
+            state: Mutex::new(SharedState {
+                cache,
+                pending: Vec::new(),
+                writes_disabled: false,
+                read_errors: Problems::default(),
+                write_errors: Problems::default(),
+            }),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Cached entry for an unchanged file (same path, size and mtime). A failed or
+    /// corrupt lookup is a miss; the caller decodes the file instead.
+    pub fn get(&self, path: &Path, size: u64, mtime: SystemTime) -> Option<CachedFile> {
+        let mut state = self.lock();
+        match state.cache.get(path, size, mtime) {
+            Ok(found) => found,
+            Err(error) => {
+                state.read_errors.record(&error);
+                None
+            }
+        }
+    }
+
+    /// Queues an entry; a full batch is committed immediately.
+    pub fn put(&self, entry: CacheInput) {
+        let mut state = self.lock();
+        if state.writes_disabled {
+            state.write_errors.count += 1;
+            return;
+        }
+        state.pending.push(entry);
+        if state.pending.len() >= DEFAULT_BATCH_SIZE {
+            state.flush_pending();
+        }
+    }
+
+    /// Commits every queued entry.
+    pub fn flush(&self) {
+        self.lock().flush_pending();
+    }
+
+    /// One line per kind of problem seen so far; empty when the cache worked.
+    pub fn warnings(&self) -> Vec<String> {
+        let state = self.lock();
+        let mut warnings = Vec::new();
+        if let Some(first) = &state.read_errors.first {
+            warnings.push(format!(
+                "cache lookups failed and the files were decoded instead: {} (first error: {first})",
+                state.read_errors.count
+            ));
+        }
+        if let Some(first) = &state.write_errors.first {
+            let stopped = if state.writes_disabled {
+                "; further cache writes were stopped"
+            } else {
+                ""
+            };
+            warnings.push(format!(
+                "cache entries not saved: {} (first error: {first}){stopped}",
+                state.write_errors.count
+            ));
+        }
+        warnings
+    }
+
+    fn lock(&self) -> MutexGuard<'_, SharedState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -661,6 +803,85 @@ mod tests {
                 escape_line(&skipped_path.to_string_lossy())
             )
         );
+    }
+
+    #[test]
+    fn shared_cache_commits_full_batches_and_flush_commits_the_rest() {
+        let dir = tempdir().unwrap();
+        let mtime = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let shared = SharedCache::open(dir.path().join("cache.db")).unwrap();
+        let path_of = |index: usize| dir.path().join(format!("image-{index}.png"));
+        for index in 0..=DEFAULT_BATCH_SIZE {
+            shared.put(input(path_of(index), 1, mtime, index as u8));
+        }
+
+        assert!(shared.get(&path_of(0), 1, mtime).is_some());
+        assert!(
+            shared.get(&path_of(DEFAULT_BATCH_SIZE), 1, mtime).is_none(),
+            "the entry after the last full batch is still buffered"
+        );
+        shared.flush();
+        assert!(shared.get(&path_of(DEFAULT_BATCH_SIZE), 1, mtime).is_some());
+        assert!(shared.warnings().is_empty());
+    }
+
+    #[test]
+    fn shared_cache_keeps_good_entries_when_one_entry_cannot_be_stored() {
+        let dir = tempdir().unwrap();
+        let mtime = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let shared = SharedCache::open(dir.path().join("cache.db")).unwrap();
+        let good_a = dir.path().join("a.png");
+        let bad = dir.path().join("bad.png");
+        let good_b = dir.path().join("b.png");
+        shared.put(input(good_a.clone(), 1, mtime, 1));
+        shared.put(input(bad, u64::MAX, mtime, 2));
+        shared.put(input(good_b.clone(), 1, mtime, 3));
+        shared.flush();
+
+        assert!(shared.get(&good_a, 1, mtime).is_some());
+        assert!(shared.get(&good_b, 1, mtime).is_some());
+        let warnings = shared.warnings();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].contains("not saved: 1"), "{warnings:?}");
+
+        let later = dir.path().join("later.png");
+        shared.put(input(later.clone(), 1, mtime, 4));
+        shared.flush();
+        assert!(
+            shared.get(&later, 1, mtime).is_some(),
+            "an unsavable entry does not stop later writes"
+        );
+    }
+
+    #[test]
+    fn shared_cache_reports_a_corrupt_row_as_a_miss_and_heals_it_on_rewrite() {
+        let dir = tempdir().unwrap();
+        let mtime = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let path = dir.path().join("image.png");
+        let shared = SharedCache::open(dir.path().join("cache.db")).unwrap();
+        shared.put(input(path.clone(), 1, mtime, 5));
+        shared.flush();
+        shared
+            .lock()
+            .cache
+            .connection
+            .execute("UPDATE files SET gray256 = x'00'", [])
+            .unwrap();
+
+        assert!(shared.get(&path, 1, mtime).is_none());
+        let warnings = shared.warnings();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].contains("lookups failed"), "{warnings:?}");
+
+        shared.put(input(path.clone(), 1, mtime, 5));
+        shared.flush();
+        assert!(shared.get(&path, 1, mtime).is_some());
+    }
+
+    #[test]
+    fn shared_cache_open_fails_for_an_unusable_path() {
+        let dir = tempdir().unwrap();
+        assert!(SharedCache::open(dir.path()).is_err());
     }
 
     #[test]
