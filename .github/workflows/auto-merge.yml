@@ -23,16 +23,48 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          # GitHub API can return transient 5xx responses; retry instead of failing immediately.
+          RUN_ID=""
           for attempt in $(seq 1 60); do
-            RUN_ID="$(gh run list --workflow ci.yml --commit "$HEAD_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-            if [ -n "$RUN_ID" ]; then
+            if RUN_ID="$(gh run list --workflow ci.yml --commit "$HEAD_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null)" && [ -n "$RUN_ID" ]; then
               break
             fi
+            RUN_ID=""
             sleep 10
           done
           if [ -z "$RUN_ID" ]; then
             echo "Timed out waiting for CI run for $HEAD_SHA"
             exit 1
           fi
-          gh run watch "$RUN_ID" --exit-status
-          gh pr merge "$PR_URL" --auto --squash
+
+          # Poll the CI result; tolerate temporary API failures (including HTTP 503).
+          CI_FINISHED=false
+          for attempt in $(seq 1 120); do
+            if STATE="$(gh run view "$RUN_ID" --json status,conclusion --jq '[.status, (.conclusion // "")] | @tsv' 2>/dev/null)"; then
+              STATUS="${STATE%%$'\t'*}"
+              CONCLUSION="${STATE#*$'\t'}"
+              if [ "$STATUS" = "completed" ]; then
+                if [ "$CONCLUSION" != "success" ]; then
+                  echo "CI run $RUN_ID completed with conclusion: $CONCLUSION"
+                  exit 1
+                fi
+                CI_FINISHED=true
+                break
+              fi
+            fi
+            sleep 10
+          done
+          if [ "$CI_FINISHED" != "true" ]; then
+            echo "Timed out waiting for CI run $RUN_ID"
+            exit 1
+          fi
+
+          # Enabling auto-merge can also encounter transient GitHub API failures.
+          for attempt in $(seq 1 5); do
+            if gh pr merge "$PR_URL" --auto --squash; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Failed to enable auto-merge for $PR_URL after retries"
+          exit 1
