@@ -1,51 +1,60 @@
 # DupDit — Project State
 
-_Last verified: 2026-12-24 (UTC)_
+_Last verified: 2026-12-30 (main, after PR #68)_
 
 ## Sources of truth
-- GitHub source, branch heads, PRs and CI are authoritative for code and completion.
-- Graphify is a navigation/index layer, not a substitute for checking current GitHub source.
-- This file tracks status and hand-off context only; never copy full chat history here.
-- Mark work complete only after checking relevant code/PR/CI or local acceptance test.
 
-## Current repository snapshot
+- GitHub `main`, merged PRs and CI are authoritative for implementation state.
+- ADR-020 in `docs/DECISIONS.md` is authoritative for product matching direction.
+- This file is a concise hand-off snapshot, not a second specification.
+- Graphify is navigation/index only; verify current GitHub source before relying on it.
 
-- Matching specification updated on 2026-12-27: see `docs/DECISIONS.md` ADR-020, `docs/SPEC.md`, `docs/ARCHITECTURE.md` and `docs/benchmark/near_duplicate_search.md`. This is a docs-only direction update; implementation still uses legacy exact/dHash code until a separate implementation task.
-- Repository: `hieu-dz-vcl/DupDit`; default branch: `main`.
-- Branch inventory: 50 branches observed on 2026-12-24. Do not bulk-delete; classify by open PR, ancestry and unique commits first.
-- Graphify is connected; its index can lag GitHub and must be treated as navigation only.
+## Product and matching invariants
 
-## Open PRs — live snapshot 2026-12-24
-- #40 `test: cover batched GroupStore event updates`: stacked on #38. Fixed a rustfmt-only failure in `crates/core/src/scan.rs` on branch `test/groupstore-batch-event-diff`, commit `a6003e49f6de1beebd64dde6ffc8f6b7a0f983e0`. New CI result not yet observed; do not mark green.
-- #39 draft: labelled near-duplicate benchmark protocol and empty templates. No corpus scores or real evaluation yet.
-- #38 draft: batched GroupStore ingestion. Await CI and performance measurement.
-- #37 draft: Windows preview candidate; requires Windows smoke test.
-- #36 draft: dHash64 + pHash64 candidate retrieval. Requires CI, Windows build, and labelled 40k/200k corpus evaluation; keep final verifier gates unchanged.
-- #35 draft: beige theme/readability changes. Visually overlaps #37; compare diffs before deciding whether one supersedes the other.
-- #32: GroupStore member lookup index. Check ancestry/overlap with #30 before merging.
-- #30: M1e GroupStore invariant/property tests.
-- #22: 200 MiB image file limit.
+- Product goal: find versions of the same source image after recompression, resize/downsampling and format conversion.
+- One matching pipeline only: decode + normalize → pHash candidate retrieval → SSIM verification → reference-based grouping.
+- pHash retrieves candidates; SSIM verifies. No transitive grouping: each member must match the group's reference directly.
+- No separate byte-exact mode or parallel exact/dHash/SamePixels matching pipeline. Do not expand legacy exact, dHash, BK-tree or SamePixels code as product functionality.
+- Do not target crop, watermark, added text, intentional content edits, or images that merely share subject/layout.
+- Thresholds and normalization parameters require labelled positive pairs and hard negatives. Report candidate recall, final recall, hard-negative false-positive rate, runtime and memory before selecting production values.
 
-## Active priorities
-1. Matching direction is now ADR-020: one pipeline, pHash candidate retrieval + SSIM verification, focused on versions of the same source image after recompression, resize/downsampling and format conversion.
-2. PR #36's dHash64 + pHash64 multi-hash experiment is superseded as a product direction; do not merge it as the final matching solution without re-scoping and benchmark evidence.
-3. Build a private labelled corpus with positive variants and hard negatives across varied image content. Measure candidate recall, final recall and hard-negative false-positive rate before selecting thresholds.
-4. Treat current exact/dHash/SamePixels implementation as legacy code. Do not expand it; replace/remove only after the pHash + SSIM path is tested and safe.
-5. Continue branch/PR cleanup by ancestry and unique commits; do not bulk-delete branches.
-6. Require each agent task to state one objective, scope, dependencies, acceptance criteria, tests, and evidence. No parallel tasks that edit the same subsystem without an explicit dependency plan.
+## Main state after PR #68
 
-## Low-context handoff protocol
-- At task start, read this file first; then check only live branch/PR/CI data relevant to the task.
-- Use Graphify skeleton/ranked-file queries to locate code; request full bodies only for the few symbols being changed.
-- Recall Graphify Memory only for the current task's files/symbols, using compact output and a small budget. Do not dump general memories.
-- Do not reread unrelated chat history, the whole repository, or unchanged files.
-- Keep progress reports to: result, changed files, branch/commit/PR, tests actually run, next blocker.
-- Update this file only when durable project state changes; keep it concise.
-- GitHub is code state; this file is handoff state; Graphify is code navigation. None is a substitute for the others.
+Merged PRs #61–#68:
 
-## Working protocol
-- Start by checking current branch/commit and relevant PR status.
-- Before editing, inspect current GitHub source and recall relevant Graphify notes.
-- Work on a focused branch; do not push unverified changes to main.
-- Never claim tests/builds ran unless tool output proves they ran.
-- State unknowns rather than infer completion.
+- **#61 — Windows portable release:** adds tag-triggered Windows x64 packaging and checksums. A release still requires a version tag; merging the workflow alone does not mean a release asset has been published.
+- **#62 — SSIM/aspect-ratio/scan-worker fixes:** hardens matching gates and worker behavior.
+- **#63 — README:** rewrites project overview, usage, limitations and development status.
+- **#64 — CLI migration:** `dupdit scan` uses the unified pHash + SSIM matcher instead of the legacy dHash path.
+- **#65 — M1C_BENCH:** records the verified CI benchmark result for the 139 MP PNG case.
+- **#66 — scan cancellation/progress:** adds cooperative cancellation and progress status reporting/streaming.
+- **#67 — safe file operations:** adds verified Copy, Move, Trash and Delete operations in core.
+- **#68 — GUI file operations:** wires the verified operations into the app with a confirmation dialog.
+
+Therefore, previous STATUS statements that CLI still uses dHash, that file operations are not implemented, or that #60 is still the latest validation step are stale.
+
+## Current implementation notes / boundaries
+
+- GUI worker and CLI scan now use pHash + SSIM.
+- Core has cancellation/progress support; GUI surfaces scan progress and cancellation.
+- Copy/Move/Delete/Trash are implemented in core and wired into the GUI with confirmation. Continue to verify no-overwrite behavior and stale-file checks through tests/CI; do not infer broader Windows manual validation from a merged PR alone.
+- The #65 benchmark is a recorded 139 MP synthetic PNG result. It does not establish matching quality on a representative labelled corpus or complete the matching-threshold benchmark.
+- Legacy exact/dHash/BK-tree/SamePixels code may remain in the repository during migration/cleanup. Its presence is not product scope and must not be extended. Keep documentation clear that the product pipeline is pHash + SSIM only.
+- The 200 MiB input-file limit remains in force.
+- Windows-specific runtime behavior and GUI/IME usability require Windows CI and, where applicable, manual smoke testing.
+
+## Open work
+
+- **PR #69 is open and not part of main:** adds further pHash + SSIM cancellation/progress integration and SQLite cache work. Review its implementation and CI before treating it as complete. Its notes mention a byte-identical clustering step in `exact.rs`; check that against ADR-020's single-pipeline invariant and do not turn it into a separate exact matching mode.
+- Build a labelled, diverse corpus of positive variants and hard negatives; add the benchmark harness and determine thresholds from measured recall/FPR.
+- Verify remaining cache integration and avoid retaining redundant legacy matching paths after the unified pipeline is fully established.
+- Complete remaining decoder/platform acceptance work tracked in `docs/STATUS.md` and `docs/ROADMAP.md`; do not copy stale PR numbers or old milestone status from this file.
+- Perform Windows manual smoke tests for UI, file actions, paths and IME where CI cannot establish behavior.
+
+## Handoff protocol
+
+- Check current `main`, open PRs and CI before each new task.
+- Read `docs/STATUS.md`, `docs/ROADMAP.md`, `docs/ARCHITECTURE.md` and relevant ADRs only as needed.
+- Work on a focused feature branch; do not push unverified changes to `main`.
+- Run focused tests first, then relevant workspace checks. Report only commands actually run and results observed.
+- Keep changes scoped; update this file only when durable project state changes.
