@@ -1,0 +1,38 @@
+name: Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test workspace
+        run: cargo test --workspace
+      - name: Build portable executable
+        run: cargo build --release -p dupdit-app
+      - name: Package and checksum
+        shell: pwsh
+        run: |
+          $exe = "target/release/dupdit-app.exe"
+          Compress-Archive -Path $exe -DestinationPath "dupdit-windows-x64.zip" -Force
+          $files = @($exe, "dupdit-windows-x64.zip")
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path -Leaf $file)"
+          }
+          $lines | Set-Content -Encoding ascii "SHA256SUMS"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" target/release/dupdit-app.exe dupdit-windows-x64.zip SHA256SUMS --verify-tag --generate-notes
