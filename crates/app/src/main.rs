@@ -4,10 +4,12 @@ mod scan_worker;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use eframe::egui;
-use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan};
+use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan_cancellable};
 
 const BEIGE_BG: egui::Color32 = egui::Color32::from_rgb(246, 240, 228);
 const ROW_HEIGHT: f32 = 160.0;
@@ -108,7 +110,9 @@ struct DupDitApp {
     folder_input: String,
     status: String,
     scanning: bool,
+    cancelling: bool,
     receiver: Option<Receiver<ScanMessage>>,
+    cancel: Option<Arc<AtomicBool>>,
     groups: Vec<DuplicateGroup>,
     selected: HashSet<PathBuf>,
     textures: HashMap<PathBuf, egui::TextureHandle>,
@@ -121,7 +125,9 @@ impl Default for DupDitApp {
             folder_input: String::new(),
             status: "Thêm thư mục để bắt đầu.".to_owned(),
             scanning: false,
+            cancelling: false,
             receiver: None,
+            cancel: None,
             groups: Vec::new(),
             selected: HashSet::new(),
             textures: HashMap::new(),
@@ -208,6 +214,12 @@ impl eframe::App for DupDitApp {
                     {
                         self.begin_scan();
                     }
+                    if ui
+                        .add_enabled(self.scanning && !self.cancelling, egui::Button::new("Hủy quét"))
+                        .clicked()
+                    {
+                        self.cancel_scan();
+                    }
                     ui.separator();
                     ui.label(format!("{} nhóm", self.groups.len()));
                     ui.label(format!("{} ảnh đã tick", self.selected.len()));
@@ -265,7 +277,17 @@ impl DupDitApp {
         self.summary.clear();
         self.status = "Đang khởi động…".to_owned();
         self.scanning = true;
-        self.receiver = Some(start_scan(self.folders.clone()));
+        self.cancelling = false;
+        let (receiver, cancel) = start_scan_cancellable(self.folders.clone());
+        self.receiver = Some(receiver);
+        self.cancel = Some(cancel);
+    }
+    fn cancel_scan(&mut self) {
+        if let Some(cancel) = &self.cancel {
+            cancel.store(true, Ordering::Relaxed);
+            self.cancelling = true;
+            self.status = "Đang hủy quét…".to_owned();
+        }
     }
     fn receive_worker_messages(&mut self, ctx: &egui::Context) {
         let mut messages = Vec::new();
@@ -300,7 +322,9 @@ impl DupDitApp {
                     elapsed_ms,
                 } => {
                     self.scanning = false;
+                    self.cancelling = false;
                     self.receiver = None;
+                    self.cancel = None;
                     self.status = "Quét hoàn tất.".to_owned();
                     self.summary = format!(
                         "{scanned} file · {groups} nhóm · {duplicate_files} ảnh trong nhóm · thu hồi {} · bỏ qua {skipped} · {:.2}s",
@@ -308,16 +332,27 @@ impl DupDitApp {
                         elapsed_ms as f64 / 1000.0
                     );
                 }
+                ScanMessage::Cancelled => {
+                    self.scanning = false;
+                    self.cancelling = false;
+                    self.receiver = None;
+                    self.cancel = None;
+                    self.status = "Đã hủy quét.".to_owned();
+                }
                 ScanMessage::Failed(error) => {
                     self.scanning = false;
+                    self.cancelling = false;
                     self.receiver = None;
+                    self.cancel = None;
                     self.status = format!("Quét thất bại: {error}");
                 }
             }
         }
         if worker_gone && self.scanning {
             self.scanning = false;
+            self.cancelling = false;
             self.receiver = None;
+            self.cancel = None;
             self.status = "Quét thất bại: luồng quét đã dừng đột ngột.".to_owned();
         }
         if self.scanning {
@@ -481,5 +516,26 @@ mod worker_disconnect_tests {
         app.receive_worker_messages(&egui::Context::default());
         assert!(!app.scanning);
         assert_eq!(app.status, "Quét hoàn tất.");
+    }
+
+    #[test]
+    fn cancelled_message_exits_scanning_state_cleanly() {
+        let (sender, receiver) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(true));
+        let mut app = DupDitApp {
+            scanning: true,
+            cancelling: true,
+            receiver: Some(receiver),
+            cancel: Some(cancel),
+            ..DupDitApp::default()
+        };
+        sender.send(ScanMessage::Cancelled).unwrap();
+        drop(sender);
+        app.receive_worker_messages(&egui::Context::default());
+        assert!(!app.scanning);
+        assert!(!app.cancelling);
+        assert!(app.receiver.is_none());
+        assert!(app.cancel.is_none());
+        assert_eq!(app.status, "Đã hủy quét.");
     }
 }
