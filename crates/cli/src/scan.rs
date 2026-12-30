@@ -82,9 +82,7 @@ pub fn run(args: &[String]) -> ExitCode {
     );
     println!(
         "Ứng viên pHash: {} cặp; kiểm chứng SSIM: {} cặp; decode pass 2: {}.",
-        outcome.stats.candidate_pairs,
-        outcome.stats.ssim_comparisons,
-        outcome.stats.pass2_decodes
+        outcome.stats.candidate_pairs, outcome.stats.ssim_comparisons, outcome.stats.pass2_decodes
     );
     println!(
         "Tìm thấy {} nhóm phiên bản ({} file).",
