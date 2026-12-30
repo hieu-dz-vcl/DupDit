@@ -81,3 +81,128 @@ Không lấy candidate recall thay cho final recall. Không báo một điểm a
 ## Giới hạn hiện tại
 
 Repo chưa có corpus ảnh thật đã gán nhãn. Protocol này chỉ định cách đánh giá; chưa có số liệu chứng minh ngưỡng hoặc chất lượng matching.
+
+
+## Thực hành trên dữ liệu thật (Windows / PowerShell 7)
+
+Chạy từ thư mục gốc repo. Chỉ đưa **CSV template** lên Git; ảnh, CSV đã điền và báo cáo phải nằm ngoài repo.
+
+1. Tạo workspace riêng ngoài Git, rồi copy template:
+
+```powershell
+$Work = Join-Path $env:USERPROFILE 'DupDit-private-benchmark'
+New-Item -ItemType Directory -Force "$Work\images" | Out-Null
+Copy-Item .\docs\benchmark\images.template.csv "$Work\images.csv"
+Copy-Item .\docs\benchmark\pairs.template.csv "$Work\pairs.csv"
+```
+
+2. Chép ảnh thật vào `$Work\images` (giữ nguyên file nguồn ở nơi cũ). Trong `images.csv`, thêm một dòng cho mỗi ảnh:
+   - `image_id`: ID ngẫu nhiên, không dùng tên file làm ID.
+   - `relative_path`: đường dẫn tương đối bên trong thư mục `images`, ví dụ `set-a\img-001.jpg`.
+   - `source_project_id` và `source_image_id`: bí danh ngẫu nhiên; cùng ảnh nguồn dùng cùng `source_image_id`. Không điền tên dự án, tài khoản hay ID thật.
+   - `variant_family`: `original`, `jpeg_recompress`, `resize`, `format_convert` hoặc `combined`; `split`: `development`, `validation` hoặc `test`.
+   - Có thể điền `sha256`, `width`, `height`, `format` để truy vết corpus; evaluator bên dưới chỉ cần `image_id` và `relative_path`.
+
+3. Gán cặp trong `pairs.csv`:
+   - **positive**: hai file có cùng `source_image_id`, khác phiên bản do resize, nén JPEG, đổi JPG/PNG/WebP hoặc kết hợp các bước upload/download.
+   - **hard_negative**: hai ảnh khác nội dung nhưng dễ nhầm — cùng chủ thể, bố cục/góc chụp, màu, texture hoặc pattern. Dùng `case_family` để ghi loại bẫy.
+   - Dùng `easy_negative` cho ảnh không liên quan; `uncertain` nếu không xác minh được provenance (không tính vào ba metric chính).
+   - Không gán positive cho crop, watermark, chữ thêm, đổi màu có chủ ý hoặc chỉnh sửa nội dung.
+   - Chia `development/validation/test` theo **ảnh nguồn hoặc bộ sưu tập nguồn**, không để biến thể của cùng ảnh lọt sang nhiều split. Giữ test riêng, không dùng để chỉnh ngưỡng.
+
+4. Đo từng cặp bằng đúng lệnh scan pHash + SSIM hiện có. Script tạo thư mục tạm chỉ chứa hai ảnh của một cặp, nên số candidate là 0/1; nó không upload hay sửa ảnh gốc. Chạy nguyên khối sau từ repo root:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$Work = Join-Path $env:USERPROFILE 'DupDit-private-benchmark'
+$Corpus = [IO.Path]::GetFullPath((Join-Path $Work 'images'))
+$Prefix = $Corpus.TrimEnd('\') + '\'
+$Images = Import-Csv (Join-Path $Work 'images.csv')
+$Pairs = Import-Csv (Join-Path $Work 'pairs.csv')
+$ById = @{}
+
+foreach ($image in $Images) {
+    if ([string]::IsNullOrWhiteSpace($image.image_id) -or
+        [string]::IsNullOrWhiteSpace($image.relative_path)) {
+        throw 'Mỗi ảnh cần image_id và relative_path.'
+    }
+    if ([IO.Path]::IsPathRooted($image.relative_path)) {
+        throw "relative_path phải tương đối: $($image.image_id)"
+    }
+    $full = [IO.Path]::GetFullPath((Join-Path $Corpus $image.relative_path))
+    if (-not $full.StartsWith($Prefix, [StringComparison]::OrdinalIgnoreCase) -or
+        -not (Test-Path -LiteralPath $full -PathType Leaf)) {
+        throw "Ảnh không tồn tại hoặc nằm ngoài corpus: $($image.image_id)"
+    }
+    if ($ById.ContainsKey($image.image_id)) { throw "image_id bị lặp: $($image.image_id)" }
+    $ById[$image.image_id] = $full
+}
+
+$Results = foreach ($pair in $Pairs) {
+    if ($pair.label -notin @('positive','hard_negative','easy_negative','uncertain')) {
+        throw "label không hợp lệ ở pair $($pair.pair_id)"
+    }
+    if (-not $ById.ContainsKey($pair.left_image_id) -or
+        -not $ById.ContainsKey($pair.right_image_id)) {
+        throw "Pair $($pair.pair_id) tham chiếu image_id không tồn tại."
+    }
+
+    $Temp = Join-Path ([IO.Path]::GetTempPath()) ("dupdit-pair-" + [guid]::NewGuid())
+    New-Item -ItemType Directory $Temp | Out-Null
+    try {
+        $LeftExt = [IO.Path]::GetExtension($ById[$pair.left_image_id])
+        $RightExt = [IO.Path]::GetExtension($ById[$pair.right_image_id])
+        Copy-Item -LiteralPath $ById[$pair.left_image_id] -Destination (Join-Path $Temp ("left" + $LeftExt))
+        Copy-Item -LiteralPath $ById[$pair.right_image_id] -Destination (Join-Path $Temp ("right" + $RightExt))
+        $OutCsv = Join-Path $Temp 'groups.csv'
+        $Log = (& cargo run --quiet --release -p dupdit-cli -- scan $Temp --csv $OutCsv 2>&1 | Out-String)
+        $Exit = $LASTEXITCODE
+        if ($Exit -ne 0) { throw "scan lỗi ở pair $($pair.pair_id):`n$Log" }
+
+        # "pHash" là phần ASCII ổn định trong dòng thống kê; CSV cho biết SSIM đã chấp nhận hay chưa.
+        $CandidateLine = [regex]::Match($Log, 'pHash:\s*(\d+)\s*cặp')
+        if (-not $CandidateLine.Success) { throw "Không đọc được candidate count ở pair $($pair.pair_id):`n$Log" }
+        $Candidate = [int]$CandidateLine.Groups[1].Value
+        $Members = @(Import-Csv $OutCsv | Where-Object { $_.role -eq 'member' })
+        [pscustomobject]@{
+            pair_id = $pair.pair_id
+            split = $pair.split
+            label = $pair.label
+            candidate = [int]($Candidate -gt 0)
+            final_match = [int]($Members.Count -gt 0)
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $Temp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$Results | Export-Csv (Join-Path $Work 'pair-results.csv') -NoTypeInformation -Encoding utf8
+foreach ($split in ($Results | Select-Object -ExpandProperty split -Unique)) {
+    $Rows = @($Results | Where-Object { $_.split -eq $split })
+    $Pos = @($Rows | Where-Object { $_.label -eq 'positive' })
+    $Hard = @($Rows | Where-Object { $_.label -eq 'hard_negative' })
+    if ($Pos.Count -eq 0 -or $Hard.Count -eq 0) {
+        Write-Warning "$split thiếu positive hoặc hard_negative; không đủ để báo đủ ba metric."
+        continue
+    }
+    $CandidateHits = @($Pos | Where-Object candidate -eq 1).Count
+    $FinalHits = @($Pos | Where-Object final_match -eq 1).Count
+    $HardFalsePositives = @($Hard | Where-Object final_match -eq 1).Count
+    [pscustomobject]@{
+        split = $split
+        positive_pairs = $Pos.Count
+        candidate_recall_pct = [math]::Round(100 * $CandidateHits / $Pos.Count, 2)
+        final_recall_pct = [math]::Round(100 * $FinalHits / $Pos.Count, 2)
+        hard_negative_pairs = $Hard.Count
+        hard_negative_fpr_pct = [math]::Round(100 * $HardFalsePositives / $Hard.Count, 2)
+    }
+}
+```
+
+Script cần PowerShell 7 và Rust/Cargo; lần chạy đầu sẽ build CLI. Kết quả chi tiết nằm ở `$Work\pair-results.csv`; ba metric được in riêng cho từng split:
+- **Candidate recall** = positive có `candidate=1` / tổng positive.
+- **Final recall** = positive có `final_match=1` / tổng positive.
+- **Hard-negative FPR** = hard negative có `final_match=1` / tổng hard negative.
+
+Mỗi lần chạy scan chỉ chứa hai ảnh, do đó `candidate` phản ánh pHash retrieval và `final_match` phản ánh kết quả cuối sau SSIM. Đây là phép đo pairwise của pipeline hiện tại; nó không thay thế kiểm tra grouping trên các nhóm nhiều ảnh. Giữ `pair-results.csv`, ảnh và hai CSV đã điền ngoài Git; chỉ chia sẻ số liệu tổng hợp và ID đã ẩn danh.
