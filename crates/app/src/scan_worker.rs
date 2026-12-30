@@ -1,7 +1,4 @@
-//! Background worker for the first safe GUI scan mode.
-//!
-//! This phase reports byte-identical files only. Perceptual matching is kept in
-//! the core/CLI pipeline until the UI can consume bounded-memory scan events.
+//! Background worker for read-only near-duplicate image scanning.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -10,7 +7,7 @@ use std::time::Instant;
 
 use dupdit_core::config::ScanConfig;
 use dupdit_core::decode::{MemoryBudget, decode_file};
-use dupdit_core::exact::find_exact_groups;
+use dupdit_core::version_match::find_version_groups;
 use dupdit_core::platform::default_platform;
 use dupdit_core::types::append_skipped_log;
 use dupdit_core::validation::validate_config;
@@ -77,28 +74,37 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>) {
 
     if sender
         .send(ScanMessage::Status(format!(
-            "Đã tìm thấy {scanned} file ảnh. Đang kiểm tra bản trùng từng byte…"
+            "Đã tìm thấy {scanned} file ảnh. Đang tìm các phiên bản cùng ảnh…"
         )))
         .is_err()
     {
         return;
     }
 
-    let exact = find_exact_groups(&walked.files);
-    skipped.extend(exact.skipped);
-    let mut groups: Vec<DuplicateGroup> = exact
+    let matched = match find_version_groups(&walked.files, &config) {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            let _ = sender.send(ScanMessage::Failed(error.to_string()));
+            return;
+        }
+    };
+    skipped.extend(matched.skipped);
+    let mut groups: Vec<DuplicateGroup> = matched
         .groups
         .iter()
-        .map(|group| DuplicateGroup {
-            images: group
-                .members
-                .iter()
-                .map(|member| ImageRow {
-                    path: member.path.clone(),
-                    size: member.size,
-                    thumbnail: None,
-                })
-                .collect(),
+        .map(|group| {
+            let mut images = Vec::with_capacity(group.len());
+            images.push(ImageRow {
+                path: group.reference.path.clone(),
+                size: group.reference.size,
+                thumbnail: None,
+            });
+            images.extend(group.members.iter().map(|member| ImageRow {
+                path: member.image.path.clone(),
+                size: member.image.size,
+                thumbnail: None,
+            }));
+            DuplicateGroup { images }
         })
         .collect();
 
@@ -185,12 +191,23 @@ mod tests {
     }
 
     #[test]
-    fn background_worker_reports_byte_identical_groups_and_summary() {
+    fn background_worker_reports_same_image_versions_and_summary() {
+        use image::{GrayImage, Luma};
+
         let root = temp_dir();
-        let bytes = vec![0x5Au8; 16 * 1024];
-        std::fs::write(root.join("one.jpg"), &bytes).unwrap();
-        std::fs::write(root.join("copy.jpg"), &bytes).unwrap();
-        std::fs::write(root.join("different.jpg"), vec![0xA5u8; 16 * 1024]).unwrap();
+        let make_image = |salt: u32| {
+            GrayImage::from_fn(640, 480, |x, y| {
+                let value = x
+                    .wrapping_mul(73)
+                    .wrapping_add(y.wrapping_mul(151))
+                    .wrapping_add(x.wrapping_mul(y).wrapping_mul(19))
+                    .wrapping_add(salt);
+                Luma([(value & 255) as u8])
+            })
+        };
+        make_image(0).save(root.join("one.png")).unwrap();
+        std::fs::copy(root.join("one.png"), root.join("copy.png")).unwrap();
+        make_image(97).save(root.join("different.png")).unwrap();
 
         let receiver = start_scan(vec![root.clone()]);
         let messages = receiver.into_iter().collect::<Vec<_>>();
