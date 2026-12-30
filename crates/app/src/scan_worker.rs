@@ -12,7 +12,7 @@ use dupdit_core::decode::{MemoryBudget, decode_file};
 use dupdit_core::platform::default_platform;
 use dupdit_core::types::append_skipped_log;
 use dupdit_core::validation::validate_config;
-use dupdit_core::version_match::find_version_groups;
+use dupdit_core::version_match::{MatchPhase, find_version_groups_with_control};
 use dupdit_core::walk::walk_roots;
 
 #[derive(Debug, Clone)]
@@ -70,6 +70,24 @@ fn file_mtime(path: &std::path::Path) -> Option<SystemTime> {
     std::fs::symlink_metadata(path).ok()?.modified().ok()
 }
 
+/// Cache database next to the executable, like `skipped.txt`.
+fn cache_db_path() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.join("cache.db"))
+}
+
+/// Status line for a matching-progress event, or `None` when the event is too
+/// frequent to forward (every 16th item and the last one are sent).
+fn progress_status(phase: MatchPhase, done: usize, total: usize) -> Option<String> {
+    let label = match phase {
+        MatchPhase::Clustering => {
+            return (done == 0).then(|| "Đang gom các file giống hệt nhau…".to_owned());
+        }
+        MatchPhase::Hashing => "Đang giải mã và băm ảnh",
+        MatchPhase::Verifying => "Đang xác minh các phiên bản",
+    };
+    (done.is_multiple_of(16) || done == total).then(|| format!("{label} {done}/{total}…"))
+}
+
 fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<AtomicBool>) {
     let started = Instant::now();
     if is_cancelled(&cancel) {
@@ -77,7 +95,7 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
         return;
     }
 
-    let config = ScanConfig::new(roots);
+    let mut config = ScanConfig::new(roots);
     if let Err(issues) = validate_config(&config) {
         let message = issues
             .iter()
@@ -85,6 +103,18 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
             .collect::<Vec<_>>()
             .join(", ");
         let _ = sender.send(ScanMessage::Failed(message));
+        return;
+    }
+    // The cache only speeds up rescans, so it is configured after validation and a
+    // missing location is a warning, not a failure.
+    config.cache_path = cache_db_path();
+    if config.cache_path.is_none()
+        && sender
+            .send(ScanMessage::Status(
+                "Không xác định được thư mục cache; quét không dùng cache.".to_owned(),
+            ))
+            .is_err()
+    {
         return;
     }
     let platform = default_platform();
@@ -114,8 +144,21 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
         return;
     }
 
-    let matched = match find_version_groups(&walked.files, &config) {
-        Ok(outcome) => outcome,
+    let progress = |phase: MatchPhase, done: usize, total: usize| {
+        if let Some(text) = progress_status(phase, done, total)
+            && sender.send(ScanMessage::Status(text)).is_err()
+        {
+            // The receiver is gone: stop the pipeline instead of scanning for nobody.
+            cancel.store(true, Ordering::Relaxed);
+        }
+    };
+    let matched = match find_version_groups_with_control(&walked.files, &config, &cancel, &progress)
+    {
+        Ok(Some(outcome)) => outcome,
+        Ok(None) => {
+            send_cancelled(&sender);
+            return;
+        }
         Err(error) => {
             let _ = sender.send(ScanMessage::Failed(error.to_string()));
             return;
@@ -164,27 +207,29 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
     }
 
     let budget = MemoryBudget::new(128 * 1024 * 1024);
-    let mut previews = 0usize;
+    // Counts every attempted preview, decoded or not, so progress reaches
+    // `preview_target` even when some files fail to decode.
+    let mut processed = 0usize;
     for group in &mut groups {
         for image in &mut group.images {
             if is_cancelled(&cancel) {
                 send_cancelled(&sender);
                 return;
             }
-            if previews >= MAX_PREVIEWS {
+            if processed >= MAX_PREVIEWS {
                 break;
             }
             if let Ok(decoded) = decode_file(&image.path, &budget) {
                 image.thumbnail = Some(Box::new(downsample_gray64(&decoded.gray256)));
-                previews += 1;
-                if previews.is_multiple_of(16) || previews == preview_target {
-                    let _ = sender.send(ScanMessage::Status(format!(
-                        "Đang tạo ảnh xem trước {previews}/{preview_target}…"
-                    )));
-                }
+            }
+            processed += 1;
+            if processed.is_multiple_of(16) || processed == preview_target {
+                let _ = sender.send(ScanMessage::Status(format!(
+                    "Đang tạo ảnh xem trước {processed}/{preview_target}…"
+                )));
             }
         }
-        if previews >= MAX_PREVIEWS {
+        if processed >= MAX_PREVIEWS {
             break;
         }
     }
@@ -320,6 +365,21 @@ mod tests {
             message,
             ScanMessage::Groups(_) | ScanMessage::Finished { .. }
         )));
+    }
+
+    #[test]
+    fn progress_status_forwards_every_sixteenth_item_and_the_last_one() {
+        assert!(progress_status(MatchPhase::Hashing, 5, 100).is_none());
+        assert!(progress_status(MatchPhase::Hashing, 16, 100).is_some());
+        assert!(progress_status(MatchPhase::Verifying, 7, 7).is_some());
+        let text = progress_status(MatchPhase::Hashing, 32, 100).unwrap();
+        assert!(text.contains("32/100"), "{text}");
+    }
+
+    #[test]
+    fn clustering_progress_is_announced_once_at_the_start() {
+        assert!(progress_status(MatchPhase::Clustering, 0, 40).is_some());
+        assert!(progress_status(MatchPhase::Clustering, 40, 40).is_none());
     }
 
     #[test]

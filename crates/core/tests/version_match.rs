@@ -8,13 +8,16 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use dupdit_core::config::{MAX_IMAGE_FILE_BYTES, ScanConfig};
 use dupdit_core::decode::{MemoryBudget, decode_file};
 use dupdit_core::normalize::luma_thumbnail;
 use dupdit_core::ssim::compare_luma;
 use dupdit_core::version_match::{
-    MatchError, MatchOutcome, MatchReason, VersionGroup, find_version_groups,
+    MatchError, MatchOutcome, MatchPhase, MatchReason, VersionGroup, find_version_groups,
+    find_version_groups_with_control,
 };
 use dupdit_core::walk::WalkedFile;
 use dupdit_testkit::FolderFingerprint;
@@ -572,4 +575,177 @@ fn invalid_thresholds_are_rejected_before_any_file_is_touched() {
     let MatchError::InvalidThresholds(message) = error;
     assert!(message.contains("matching.ssim_max_dim"));
     assert!(message.contains("matching.phash_max_distance"));
+}
+
+/// Three files: an original, a JPEG recompression of it (one group) and an unrelated photo.
+fn versions_and_a_stranger(dir: &Path) -> [PathBuf; 3] {
+    let base = generate_photo(640, 480, 21);
+    let paths = [
+        dir.join("original.png"),
+        dir.join("recompressed.jpg"),
+        dir.join("stranger.png"),
+    ];
+    save_png(&paths[0], &base);
+    save_jpeg(&paths[1], &base, 70);
+    save_png(&paths[2], &generate_photo(640, 480, 22));
+    paths
+}
+
+fn walk_paths(paths: &[PathBuf]) -> Vec<WalkedFile> {
+    paths.iter().map(|p| walked(p)).collect()
+}
+
+#[test]
+fn control_variant_matches_the_plain_entry_point() {
+    let dir = TempDir::new().unwrap();
+    let files = walk_paths(&versions_and_a_stranger(dir.path()));
+    let plain = find_version_groups(&files, &config()).unwrap();
+    let controlled =
+        find_version_groups_with_control(&files, &config(), &AtomicBool::new(false), &|_, _, _| {})
+            .unwrap()
+            .expect("not cancelled");
+    assert_eq!(plain.groups, controlled.groups);
+    assert_eq!(single_group(&controlled).len(), 2);
+}
+
+#[test]
+fn a_cancel_flag_set_up_front_returns_none() {
+    let dir = TempDir::new().unwrap();
+    let files = walk_paths(&versions_and_a_stranger(dir.path()));
+    let outcome =
+        find_version_groups_with_control(&files, &config(), &AtomicBool::new(true), &|_, _, _| {})
+            .unwrap();
+    assert!(outcome.is_none());
+}
+
+#[test]
+fn progress_covers_every_phase_and_ends_complete() {
+    let dir = TempDir::new().unwrap();
+    let files = walk_paths(&versions_and_a_stranger(dir.path()));
+    let events = Mutex::new(Vec::new());
+    find_version_groups_with_control(&files, &config(), &AtomicBool::new(false), &|p, d, t| {
+        events.lock().unwrap().push((p, d, t));
+    })
+    .unwrap()
+    .expect("not cancelled");
+    let events = events.into_inner().unwrap();
+
+    assert_eq!(events.first(), Some(&(MatchPhase::Clustering, 0, 3)));
+    assert_eq!(events.last(), Some(&(MatchPhase::Verifying, 3, 3)));
+    let hashing: Vec<_> = events
+        .iter()
+        .filter(|(phase, _, _)| *phase == MatchPhase::Hashing)
+        .collect();
+    assert!(hashing.iter().all(|(_, done, total)| done <= total));
+    assert_eq!(hashing.iter().map(|(_, done, _)| *done).max(), Some(3));
+}
+
+#[test]
+fn cancel_raised_while_hashing_returns_none() {
+    let dir = TempDir::new().unwrap();
+    let files = walk_paths(&versions_and_a_stranger(dir.path()));
+    let cancel = AtomicBool::new(false);
+    let outcome =
+        find_version_groups_with_control(&files, &config(), &cancel, &|phase, done, _| {
+            if phase == MatchPhase::Hashing && done >= 1 {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        })
+        .unwrap();
+    assert!(outcome.is_none(), "no partial groups after a cancel");
+}
+
+#[test]
+fn cancel_raised_while_verifying_returns_none() {
+    let dir = TempDir::new().unwrap();
+    let files = walk_paths(&versions_and_a_stranger(dir.path()));
+    let cancel = AtomicBool::new(false);
+    let outcome = find_version_groups_with_control(&files, &config(), &cancel, &|phase, _, _| {
+        if phase == MatchPhase::Verifying {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    })
+    .unwrap();
+    assert!(outcome.is_none(), "no partial groups after a cancel");
+}
+
+/// Replaces a file's bytes with same-length garbage and restores its mtime, so
+/// anything that still reads the file content would fail to decode it.
+fn corrupt_in_place(path: &Path, fill: u8) {
+    let metadata = fs::metadata(path).unwrap();
+    fs::write(path, vec![fill; metadata.len() as usize]).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(metadata.modified().unwrap())
+        .unwrap();
+}
+
+#[test]
+fn warm_cache_rescan_does_not_decode_unchanged_files_and_gives_the_same_groups() {
+    let dir = TempDir::new().unwrap();
+    let paths = versions_and_a_stranger(dir.path());
+    let files = walk_paths(&paths);
+    let mut cached = config();
+    cached.cache_path = Some(dir.path().join("cache.db"));
+
+    let uncached = find_version_groups(&files, &config()).unwrap();
+    let cold = find_version_groups(&files, &cached).unwrap();
+    // Pass 1 decodes all three files and fills the cache; pass 2 then reads its luma
+    // images from it, so even a cold scan decodes no file twice.
+    assert!(cold.stats.pass2_decodes > 0, "{:?}", cold.stats);
+    assert_eq!(cold.stats.cache_hits, cold.stats.pass2_decodes);
+    assert_eq!(
+        cold.groups, uncached.groups,
+        "the cache must not change results"
+    );
+    assert!(cold.skipped.is_empty(), "{:?}", cold.skipped);
+
+    // Garbage with the same size and mtime: only the cache can still answer.
+    for (index, path) in paths.iter().enumerate() {
+        corrupt_in_place(path, index as u8 + 1);
+    }
+    let warm = find_version_groups(&files, &cached).unwrap();
+    assert_eq!(
+        warm.stats.cache_hits,
+        3 + warm.stats.pass2_decodes,
+        "all three pass-1 images and every pass-2 luma image come from the cache: {:?}",
+        warm.stats
+    );
+    assert_eq!(warm.groups, cold.groups);
+    assert!(warm.skipped.is_empty(), "{:?}", warm.skipped);
+}
+
+#[test]
+fn a_changed_file_is_decoded_again_and_unchanged_files_still_hit_the_cache() {
+    let dir = TempDir::new().unwrap();
+    let paths = versions_and_a_stranger(dir.path());
+    let mut cached = config();
+    cached.cache_path = Some(dir.path().join("cache.db"));
+    find_version_groups(&walk_paths(&paths), &cached).unwrap();
+
+    // The recompression is replaced by an unrelated photo (new size and mtime).
+    save_png(&paths[1], &generate_photo(640, 480, 23));
+    let outcome = find_version_groups(&walk_paths(&paths), &cached).unwrap();
+    assert!(outcome.groups.is_empty(), "{:#?}", outcome.groups);
+    assert!(outcome.stats.cache_hits >= 2, "{:?}", outcome.stats);
+}
+
+#[test]
+fn an_unusable_cache_path_is_reported_and_the_scan_still_completes() {
+    let dir = TempDir::new().unwrap();
+    let files = walk_paths(&versions_and_a_stranger(dir.path()));
+    let mut broken = config();
+    // A directory cannot be opened as a database.
+    broken.cache_path = Some(dir.path().to_path_buf());
+
+    let outcome = find_version_groups(&files, &broken).unwrap();
+    assert_eq!(single_group(&outcome).len(), 2);
+    let warning = outcome
+        .skipped
+        .iter()
+        .find(|item| item.path == dir.path())
+        .expect("a cache that cannot be opened must be reported");
+    assert!(warning.reason.starts_with("cache:"), "{}", warning.reason);
 }
