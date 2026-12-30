@@ -1,21 +1,48 @@
 # Kiểm tra giao diện trên Windows
 
-Dùng artifact `dupdit-app-windows-x64` của CI trên Windows 10/11 x64.
+Dùng artifact `dupdit-app-windows-x64` từ CI trên Windows 10/11 x64. Chạy trên thư mục thử; không dùng dữ liệu quan trọng cho các thao tác ghi.
 
-## Các bước
+## Khởi động, tiếng Việt và font
 
-- [ ] Mở `dupdit-app.exe`; cửa sổ hiển thị bình thường, font ưu tiên là Segoe UI.
-- [ ] Cuộn danh sách giả 50.000 nhóm lên/xuống; giao diện không đứng hoặc nhảy bất thường.
-- [ ] Trong ô thử Telex, gõ `tieengs Vieetj`; kiểm tra IME đang dùng chuyển thành tiếng Việt có dấu.
-- [ ] Kiểm tra tên mẫu `Ảnh_có_dấu_00001_0.jpg` hiển thị đủ dấu, không ô vuông hoặc mất ký tự.
-- [ ] Bấm **Chọn thư mục...**, chọn một thư mục; đường dẫn xuất hiện trong danh sách.
-- [ ] Chọn thêm thư mục thứ hai; cả hai cùng nằm trong danh sách.
-- [ ] Chọn lại cùng thư mục; ứng dụng báo đã có, không thêm bản trùng.
-- [ ] Bấm **Bỏ** ở một dòng; chỉ thư mục đó bị loại khỏi danh sách.
-- [ ] Kéo thả một thư mục từ Explorer vào cửa sổ; thư mục được thêm.
-- [ ] Kéo thả một file hoặc chọn nhầm đường dẫn file; ứng dụng báo không phải thư mục.
-- [ ] Mở hộp thoại chọn thư mục rồi bấm Cancel; danh sách không thay đổi.
+- [ ] Mở `dupdit-app.exe`; cửa sổ không lỗi, font dễ đọc.
+- [ ] Trong ô đường dẫn, bật bộ gõ Telex/IME đang dùng và gõ `tieengs Vieetj`; kiểm tra dấu hiển thị đúng.
+- [ ] Thêm đường dẫn có dấu, ví dụ `C:\Ảnh thử\Đợt 1`; ký tự không bị mất/ô vuông.
+- [ ] Tên file có dấu hiển thị đầy đủ trong kết quả.
+
+## Thư mục và quét
+
+- [ ] Chọn thư mục thứ nhất bằng **Chọn thư mục…**; đường dẫn xuất hiện.
+- [ ] Thêm thư mục thứ hai; cả hai cùng được giữ và được quét.
+- [ ] Chọn lại cùng thư mục; app báo trùng, không thêm lần hai.
+- [ ] Kéo-thả đồng thời nhiều thư mục từ Explorer; các thư mục hợp lệ được thêm.
+- [ ] Kéo-thả file thay vì thư mục; app báo không hợp lệ.
+- [ ] Bấm **Bỏ**; chỉ thư mục tương ứng bị loại.
+- [ ] Mở hộp thoại chọn thư mục rồi bấm Cancel; danh sách không đổi.
+- [ ] Bắt đầu quét; trạng thái tiến độ thay đổi và UI vẫn phản hồi.
+- [ ] Bấm **Hủy quét**; app dừng và báo đã hủy, không hiển thị kết quả một phần.
+- [ ] Quét lại cùng dữ liệu; không lỗi khi sử dụng cache.
+
+## Hiệu năng danh sách
+
+- [ ] Nạp tập kết quả thử có ít nhất 50.000 nhóm (nếu chưa có fixture phù hợp, ghi **NOT RUN**); cuộn nhanh lên/xuống.
+- [ ] Cuộn liên tục; không treo, nhảy vị trí bất thường hoặc tăng bộ nhớ liên tục.
+
+## Copy / Move / Delete / Trash
+
+Chỉ dùng file thử có thể xóa và thư mục đích tạm.
+
+- [ ] Tick một ảnh và nhiều ảnh; bộ đếm số ảnh đã tick chính xác.
+- [ ] Bấm **Delete selected**; hộp xác nhận hiển thị số file và mặc định chuyển vào Thùng rác.
+- [ ] Hủy hộp xác nhận; file vẫn còn nguyên.
+- [ ] Xác nhận Delete; file vào Thùng rác, không bị xóa vĩnh viễn.
+- [ ] Thử tùy chọn **Xóa vĩnh viễn** riêng trên file thử; chỉ thực hiện sau khi kiểm tra đúng file.
+- [ ] Bấm **Move selected**, chọn thư mục đích; xác nhận xong file chuyển sang đích.
+- [ ] Bấm **Copy selected**; bản sao xuất hiện ở đích và file nguồn vẫn còn.
+- [ ] Tạo file đích trùng tên; Copy/Move không ghi đè, tên mới có hậu tố `(2)`, `(3)`…
+- [ ] Sau khi quét, sửa hoặc xóa một file trước khi thao tác; app bỏ qua file không còn khớp snapshot và báo lỗi.
+- [ ] Sau Delete/Move, file đã xử lý biến khỏi nhóm; Copy không làm mất file nguồn khỏi nhóm.
+- [ ] Chọn nhiều file, gồm cả file lỗi và file hợp lệ; app xử lý độc lập, báo đúng số thành công/thất bại.
 
 ## Kết quả
 
-Ghi lại Windows version, cách gõ tiếng Việt (Telex/IME nào), kết quả từng mục và ảnh chụp lỗi nếu có. Các nút Delete/Move/Copy đang disabled có chủ đích; bản này chưa quét ảnh thật.
+Ghi Windows version, IME/bộ gõ, kết quả từng mục và ảnh chụp lỗi. Mục không thực hiện được ghi **NOT RUN**; không đánh dấu đạt theo suy đoán.
