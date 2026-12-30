@@ -50,8 +50,10 @@ Cập nhật lần cuối: 2026-12-30, sau PR #68 (main head `98142c4`). PR #61 
 
 ## Các nhánh sau
 
-- Các nhánh M3, M4, M5, M6 và M7 chỉ có placeholder `.gitkeep`, chưa có thay đổi triển khai để merge.
-- Nhánh M1f cũ cũng chỉ là placeholder; phần CLI mới đã được merge qua PR #11.
+- M3 đã có hủy quét hợp tác và status tiến độ (#66), nhưng chưa stream nhóm kết quả vào GUI.
+- M4 đã có file_ops core và GUI Copy/Move/Delete/Trash (#67–#68); vẫn thiếu Open in folder/app và nghiệm thu thao tác thực tế trên Windows.
+- M6 đã có workflow release theo tag và README hướng dẫn (#61, #63); chưa xác nhận một lần phát hành thực tế bằng tag.
+- M5 và M7 vẫn là phần việc chưa triển khai/ nghiệm thu; các mục chi tiết tiếp tục theo ROADMAP.
 
 ## Việc tiếp theo
 
