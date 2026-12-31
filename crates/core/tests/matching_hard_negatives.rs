@@ -24,11 +24,7 @@ fn walked(path: &Path) -> WalkedFile {
         path: path.to_path_buf(),
         size: metadata.len(),
         mtime: metadata.modified().unwrap(),
-        ext: path
-            .extension()
-            .unwrap()
-            .to_string_lossy()
-            .to_ascii_lowercase(),
+        ext: path.extension().unwrap().to_string_lossy().to_ascii_lowercase(),
     }
 }
 
@@ -46,10 +42,7 @@ fn group_members(group: &VersionGroup) -> BTreeSet<PathBuf> {
 fn ssim_between(a: &Path, b: &Path, config: &ScanConfig) -> f64 {
     let budget = MemoryBudget::new(config.mem_budget_bytes);
     let decode = |path: &Path| {
-        luma_thumbnail(
-            &decode_file(path, &budget).unwrap(),
-            config.matching.ssim_max_dim,
-        )
+        luma_thumbnail(&decode_file(path, &budget).unwrap(), config.matching.ssim_max_dim)
     };
     compare_luma(&decode(a), &decode(b), &config.matching).unwrap()
 }
@@ -60,51 +53,47 @@ fn synthetic_hard_negatives_are_stable_and_do_not_chain() {
     let mut config = ScanConfig::new(vec![suite.dir.path().to_path_buf()]);
     config.cpu_threads = Some(2);
 
-    let paths: Vec<_> = suite
-        .pairs
-        .iter()
+    let paths: Vec<_> = suite.pairs.iter()
         .flat_map(|pair| [pair.left.clone(), pair.right.clone()])
         .collect();
     let first = run(&paths, &config);
     let second = run(&paths, &config);
 
-    assert_eq!(
-        first.groups, second.groups,
-        "matching must be deterministic"
-    );
+    assert_eq!(first.groups, second.groups, "matching must be deterministic");
     assert_eq!(first.skipped, second.skipped);
-    assert!(
-        first.skipped.is_empty(),
-        "fixtures should decode: {:#?}",
-        first.skipped
-    );
+    assert!(first.skipped.is_empty(), "fixtures should decode: {:#?}", first.skipped);
 
-    for pair in suite
-        .pairs
-        .iter()
+    for pair in suite.pairs.iter()
         .filter(|pair| pair.kind == HardNegativeKind::InScopeDifferentContent)
     {
-        assert!(
-            first.groups.iter().all(|group| {
-                let members = group_members(group);
-                !members.contains(&pair.left) || !members.contains(&pair.right)
-            }),
-            "different-content hard negative was grouped: {}",
-            pair.label
-        );
+        assert!(first.groups.iter().all(|group| {
+            let members = group_members(group);
+            !members.contains(&pair.left) || !members.contains(&pair.right)
+        }), "different-content hard negative was grouped: {}", pair.label);
     }
 
-    // Crops, watermark-like overlays and deliberate color edits are outside the
-    // product scope. Keep them in the run to observe behaviour, but do not assert
-    // that the current provisional thresholds accept or reject them.
     assert_eq!(
-        suite
-            .pairs
-            .iter()
+        suite.pairs.iter()
             .filter(|pair| pair.kind == HardNegativeKind::OutOfScopeTransformation)
             .count(),
         3
     );
+}
+
+#[test]
+fn synthetic_positive_variants_survive_resize_and_jpeg_recompression() {
+    let suite = build_hard_negative_suite();
+    let mut config = ScanConfig::new(vec![suite.dir.path().to_path_buf()]);
+    config.cpu_threads = Some(2);
+
+    for pair in suite.pairs.iter()
+        .filter(|pair| pair.kind == HardNegativeKind::InScopePositiveVariant)
+    {
+        let outcome = run(&[pair.left.clone(), pair.right.clone()], &config);
+        assert_eq!(outcome.skipped.len(), 0, "{}", pair.label);
+        assert_eq!(outcome.groups.len(), 1, "{}", pair.label);
+        assert_eq!(outcome.groups[0].len(), 2, "{}", pair.label);
+    }
 }
 
 #[test]
@@ -124,10 +113,7 @@ fn synthetic_similarity_chain_uses_reference_matching_not_transitive_closure() {
     let ab = ssim_between(&a, &b, &config);
     let bc = ssim_between(&b, &c, &config);
     let ac = ssim_between(&a, &c, &config);
-    assert!(
-        ac < ab.min(bc),
-        "fixture must form a chain: {ab}, {bc}, {ac}"
-    );
+    assert!(ac < ab.min(bc), "fixture must form a chain: {ab}, {bc}, {ac}");
     config.matching.ssim_min_score = (ac + ab.min(bc)) / 2.0;
 
     let outcome = run(&[a.clone(), b.clone(), c.clone()], &config);
@@ -147,9 +133,7 @@ fn different_content_negatives_are_also_rejected_by_ssim() {
     config.cpu_threads = Some(2);
     config.matching.phash_max_distance = 64;
 
-    for (index, pair) in suite
-        .pairs
-        .iter()
+    for (index, pair) in suite.pairs.iter()
         .filter(|pair| pair.kind == HardNegativeKind::InScopeDifferentContent)
         .enumerate()
     {
@@ -157,7 +141,6 @@ fn different_content_negatives_are_also_rejected_by_ssim() {
         assert_eq!(outcome.stats.ssim_comparisons, 1, "{}", pair.label);
         assert!(outcome.groups.is_empty(), "{}", pair.label);
 
-        // Threshold-free: a recompressed version scores above a different image.
         let version = versions.path().join(format!("version-{index}.jpg"));
         save_jpeg(&version, &image::open(&pair.left).unwrap().to_rgb8(), 70);
         let same = ssim_between(&pair.left, &version, &config);
