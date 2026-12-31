@@ -92,7 +92,7 @@ fn scan_is_read_only_for_valid_and_over_200_mib_images() {
 
     assert_eq!(outcome.stats.pass1_decodes, 1);
     assert!(
-        outcome
+        walked
             .skipped
             .iter()
             .any(|item| { item.path == oversized && item.reason.contains("200 MiB") }),
