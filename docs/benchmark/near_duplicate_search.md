@@ -200,7 +200,7 @@ foreach ($split in ($Results | Select-Object -ExpandProperty split -Unique)) {
 }
 ```
 
-Script cần PowerShell 7 và Rust/Cargo; lần chạy đầu sẽ build CLI. Kết quả chi tiết nằm ở `$Work\pair-results.csv`; ba metric được in riêng cho từng split:
+Script cần PowerShell 7 và Rust/Cargo; lần chạy đầu sẽ build CLI. CLI có thể ghi `skipped.txt` vào **working directory hiện tại** nếu gặp file không xử lý được (theo hướng dẫn này là repo root); kiểm tra log đó và không commit dữ liệu riêng tư. Kết quả chi tiết nằm ở `$Work\pair-results.csv`; ba metric được in riêng cho từng split:
 - **Candidate recall** = positive có `candidate=1` / tổng positive.
 - **Final recall** = positive có `final_match=1` / tổng positive.
 - **Hard-negative FPR** = hard negative có `final_match=1` / tổng hard negative.
