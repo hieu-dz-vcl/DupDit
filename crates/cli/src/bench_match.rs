@@ -88,7 +88,11 @@ impl Counts {
     }
 }
 fn ratio(n: usize, d: usize) -> Option<f64> {
-    if d > 0 { Some(n as f64 / d as f64) } else { None }
+    if d > 0 {
+        Some(n as f64 / d as f64)
+    } else {
+        None
+    }
 }
 
 pub fn run(args: &[String]) -> ExitCode {
