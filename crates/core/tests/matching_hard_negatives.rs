@@ -84,10 +84,11 @@ fn synthetic_hard_negatives_are_stable_and_do_not_chain() {
         .iter()
         .filter(|pair| pair.kind == HardNegativeKind::InScopeDifferentContent)
     {
-        assert!(first.groups.iter().all(|group| {
-            let members = group_members(group);
-            !members.contains(&pair.left) || !members.contains(&pair.right)
-        }),
+        assert!(
+            first.groups.iter().all(|group| {
+                let members = group_members(group);
+                !members.contains(&pair.left) || !members.contains(&pair.right)
+            }),
             "different-content hard negative was grouped: {}",
             pair.label
         );
@@ -109,7 +110,9 @@ fn synthetic_positive_variants_survive_resize_and_jpeg_recompression() {
     let mut config = ScanConfig::new(vec![suite.dir.path().to_path_buf()]);
     config.cpu_threads = Some(2);
 
-    for pair in suite.pairs.iter()
+    for pair in suite
+        .pairs
+        .iter()
         .filter(|pair| pair.kind == HardNegativeKind::InScopePositiveVariant)
     {
         let outcome = run(&[pair.left.clone(), pair.right.clone()], &config);
