@@ -86,7 +86,7 @@ impl Counts {
     }
 }
 fn ratio(n: usize, d: usize) -> Option<f64> {
-    (d > 0).then(|| n as f64 / d as f64)
+    if d > 0 { Some(n as f64 / d as f64) } else { None }
 }
 
 pub fn run(args: &[String]) -> ExitCode {
@@ -240,12 +240,12 @@ fn load_images(
             (&mut project_splits, project, "source_project_id"),
             (&mut source_splits, source, "source_image_id"),
         ] {
-            if let Some(old) = map.insert(key.to_owned(), split.to_owned()) {
-                if old != split {
-                    return Err(format!(
-                        "images.csv dòng {line}: {kind} {key} xuất hiện ở nhiều split"
-                    ));
-                }
+            if let Some(old) = map.insert(key.to_owned(), split.to_owned())
+                && old != split
+            {
+                return Err(format!(
+                    "images.csv dòng {line}: {kind} {key} xuất hiện ở nhiều split"
+                ));
             }
         }
         let rp = Path::new(rel);
@@ -395,11 +395,13 @@ fn load_pairs(
     }
     Ok(pairs)
 }
+type ValidatedRows = Vec<(usize, HashMap<String, String>)>;
+
 fn validate_table(
     records: Vec<Vec<String>>,
     expected: &[&str],
     name: &str,
-) -> Result<Vec<(usize, HashMap<String, String>)>, String> {
+) -> Result<ValidatedRows, String> {
     let mut it = records.into_iter();
     let header = it.next().ok_or_else(|| format!("{name}.csv rỗng"))?;
     let header: Vec<String> = header.into_iter().map(|s| s.trim().to_owned()).collect();
