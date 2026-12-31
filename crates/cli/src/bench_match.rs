@@ -816,7 +816,7 @@ mod tests {
     #[test]
     fn image_validation_rejects_parent_path_traversal() {
         let csv = format!(
-            "{}\na,../outside.png,,,,project-a,source-a,original,development\n",
+            "{}\na,../outside.png,,,,,project-a,source-a,original,development\n",
             IMAGE_HEADERS.join(",")
         );
         let records = parse_csv(csv.as_bytes(), "images").unwrap();
