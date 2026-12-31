@@ -720,6 +720,17 @@ fn io_error(e: io::Error) -> String {
 mod tests {
     use super::*;
     #[test]
+    fn benchmark_report_does_not_overwrite_existing_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("existing.csv");
+        fs::write(&output, "preserve me").unwrap();
+
+        let error = write_results(&output, &[]).unwrap_err();
+        assert!(error.contains("không ghi đè"));
+        assert_eq!(fs::read_to_string(output).unwrap(), "preserve me");
+    }
+
+    #[test]
     fn csv_supports_quotes_commas_and_newlines() {
         assert_eq!(
             parse_csv(b"a,b\r\n1,\"two, \"\"quoted\"\"\nlines\"\r\n", "test").unwrap(),
