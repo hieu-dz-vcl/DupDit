@@ -41,7 +41,7 @@ use thiserror::Error;
 use crate::cache::{CacheInput, SharedCache};
 use crate::config::{MAX_IMAGE_FILE_BYTES, ScanConfig};
 use crate::decode::{DecodeError, Decoded, MemoryBudget, decode_file};
-use crate::exact::find_exact_groups;
+use crate::exact::find_exact_groups_with_control;
 use crate::normalize::{LumaImage, aspect_ratio_within, luma_thumbnail};
 use crate::phash::{hamming64, phash64};
 use crate::rank::cmp_quality_with;
@@ -163,8 +163,8 @@ pub fn find_version_groups(
 /// verification loop. Once it is set the function returns `Ok(None)` and discards
 /// everything computed so far, so a cancelled run never yields partial groups.
 /// Decodes that already finished stay in the SQLite cache for the next run.
-/// Byte-identical clustering (`crate::exact`) is not interruptible: `cancel` is
-/// checked before and after it.
+/// Byte-identical clustering (`crate::exact`) polls `cancel` between files and
+/// read chunks.
 ///
 /// `progress(phase, done, total)` may be called from worker threads and in any
 /// order across threads; it should be cheap and must not block. It is called for
@@ -193,7 +193,7 @@ pub fn find_version_groups_with_control(
 
     let inputs = prepare_inputs(files, &mut outcome.skipped);
     progress(MatchPhase::Clustering, 0, inputs.len());
-    let clusters = build_clusters(&inputs, &mut outcome);
+    let clusters = build_clusters(&inputs, &mut outcome, cancel);
     if cancelled() {
         return Ok(None);
     }
@@ -349,9 +349,13 @@ fn prepare_inputs(files: &[WalkedFile], skipped: &mut Vec<SkippedFile>) -> Vec<I
 
 /// Groups byte-identical files. Each cluster is sorted by canonical path; clusters
 /// are sorted by their first member.
-fn build_clusters(inputs: &[Input], outcome: &mut MatchOutcome) -> Vec<Vec<Input>> {
+fn build_clusters(
+    inputs: &[Input],
+    outcome: &mut MatchOutcome,
+    cancel: &AtomicBool,
+) -> Vec<Vec<Input>> {
     let walked: Vec<WalkedFile> = inputs.iter().map(|input| input.file.clone()).collect();
-    let exact = find_exact_groups(&walked);
+    let exact = find_exact_groups_with_control(&walked, || !cancel.load(Ordering::Relaxed));
 
     let by_path: HashMap<&PathBuf, &Input> = inputs
         .iter()
@@ -850,6 +854,27 @@ mod tests {
         );
         assert!(groups.is_none(), "a cancelled run returns no groups");
         assert_eq!(calls, [(0, 1)], "no pair is verified after the cancel");
+    }
+
+    #[test]
+    fn clustering_reads_no_file_once_cancelled() {
+        // Two same-size entries would be hashed; the missing files would then be
+        // reported as read errors.
+        let inputs: Vec<Input> = ["missing-a", "missing-b"]
+            .iter()
+            .map(|name| Input {
+                key: PathBuf::from(name),
+                file: WalkedFile {
+                    path: PathBuf::from(name),
+                    size: 1,
+                    mtime: SystemTime::UNIX_EPOCH,
+                    ext: "png".to_owned(),
+                },
+            })
+            .collect();
+        let mut outcome = MatchOutcome::default();
+        build_clusters(&inputs, &mut outcome, &AtomicBool::new(true));
+        assert!(outcome.skipped.is_empty());
     }
 
     #[test]
