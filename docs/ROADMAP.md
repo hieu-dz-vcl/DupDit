@@ -68,8 +68,8 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] `dupdit bench` bước đầu: đo riêng duyệt thư mục và băm/gom nhóm exact; không ghi file nguồn
 - [x] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
 - [x] `dupdit scan <thư_mục...> [--csv <file.csv>]`: chạy pHash + SSIM, in nhóm và xuất CSV không ghi đè.
-- [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp; đo peak RSS
-- [ ] Test bất biến "quét không ghi" trên bộ mẫu, cả khi dừng giữa chừng
+- [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp trên pipeline ADR-020; đo peak RSS. Hiện bench vẫn đo exact/dHash legacy, chưa đạt.
+- [ ] Test bất biến "quét không ghi" trên bộ mẫu, gồm quét hoàn tất, file lỗi/quá 200 MiB và dừng giữa chừng. Test hiện có cover file lỗi và cancel nhưng chưa cover hai biên dung lượng 200 MiB.
 - [x] `docs/BENCH.md`: số đo decode/hash đầu tiên
 
 **Xong khi**: CLI chạy trọn trên bộ mẫu lớn (tự sinh vài nghìn ảnh), kết quả đúng, số đo ghi lại; so khớp 200.000 hash giả nhanh hơn mốc 18 giây của thử nghiệm sơ bộ.
