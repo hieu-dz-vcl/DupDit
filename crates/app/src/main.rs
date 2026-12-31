@@ -141,6 +141,9 @@ struct DupDitApp {
     summary: String,
     confirm: Option<ConfirmDialog>,
     action_report: String,
+    /// Images left in a group whose reference was moved or deleted. They were only
+    /// verified against that reference, never against each other (ADR-020).
+    unverified: HashSet<PathBuf>,
 }
 impl Default for DupDitApp {
     fn default() -> Self {
@@ -158,6 +161,7 @@ impl Default for DupDitApp {
             summary: String::new(),
             confirm: None,
             action_report: String::new(),
+            unverified: HashSet::new(),
         }
     }
 }
@@ -372,6 +376,7 @@ impl DupDitApp {
         self.summary.clear();
         self.confirm = None;
         self.action_report.clear();
+        self.unverified.clear();
         self.status = "Đang khởi động…".to_owned();
         self.scanning = true;
         self.cancelling = false;
@@ -393,6 +398,8 @@ impl DupDitApp {
         };
         let mut execute = false;
         let mut cancel = false;
+        let trash_supported = default_platform().supports_trash();
+        let touches_unverified = !self.unverified.is_disjoint(&self.selected);
 
         egui::Window::new("Xác nhận thao tác file")
             .collapsible(false)
@@ -404,7 +411,7 @@ impl DupDitApp {
                         let delete_mode = if dialog.permanent_delete {
                             "XÓA VĨNH VIỄN — không qua Thùng rác, không thể hoàn tác"
                         } else {
-                            "mặc định chuyển vào Thùng rác"
+                            "chuyển vào Thùng rác"
                         };
                         ui.label(format!(
                             "Chuẩn bị xóa {} file đã chọn ({}) ({delete_mode}).",
@@ -415,6 +422,12 @@ impl DupDitApp {
                             &mut dialog.permanent_delete,
                             "Xóa vĩnh viễn (không qua Thùng rác)",
                         );
+                        if !trash_supported && !dialog.permanent_delete {
+                            ui.label(
+                                "Bản này chưa hỗ trợ Thùng rác nên chưa file nào bị xóa. \
+                                 Muốn còn lấy lại được, bấm Hủy rồi dùng Move selected.",
+                            );
+                        }
                     }
                     PendingFileAction::Move(dest) => {
                         ui.label(format!(
@@ -435,8 +448,15 @@ impl DupDitApp {
                         ui.small("Không ghi đè file trùng tên (tự thêm hậu tố (2), (3)…).");
                     }
                 }
+                if touches_unverified {
+                    ui.colored_label(egui::Color32::from_rgb(170, 60, 30), UNVERIFIED_WARNING);
+                }
+                let can_confirm = can_confirm(&dialog, trash_supported);
                 ui.horizontal(|ui| {
-                    if ui.button("Xác nhận").clicked() {
+                    if ui
+                        .add_enabled(can_confirm, egui::Button::new("Xác nhận"))
+                        .clicked()
+                    {
                         execute = true;
                     }
                     if ui.button("Hủy").clicked() {
@@ -540,7 +560,15 @@ impl DupDitApp {
             self.textures.remove(*path);
         }
         for group in &mut self.groups {
+            let lost_reference = group
+                .images
+                .first()
+                .is_some_and(|image| removed.contains(&image.path));
             group.images.retain(|image| !removed.contains(&image.path));
+            if lost_reference {
+                self.unverified
+                    .extend(group.images.iter().map(|image| image.path.clone()));
+            }
         }
         self.groups.retain(|group| group.images.len() >= 2);
         let duplicate_files: usize = self.groups.iter().map(|group| group.images.len()).sum();
@@ -583,6 +611,7 @@ impl DupDitApp {
                 ScanMessage::Groups(groups) => {
                     self.groups = groups;
                     self.selected.clear();
+                    self.unverified.clear();
                     self.status =
                         format!("Đã tìm thấy {} nhóm ảnh cùng nội dung.", self.groups.len());
                 }
@@ -641,9 +670,14 @@ impl DupDitApp {
             selected,
             textures,
             confirm,
+            unverified,
             ..
         } = self;
         let interaction_enabled = confirm.is_none();
+        let needs_rescan = groups[index]
+            .images
+            .iter()
+            .any(|image| unverified.contains(&image.path));
         let images = &groups[index].images;
         // Build texture IDs for visible cards without cloning `ImageRow` or
         // its 64×64 preview buffer every frame.
@@ -670,6 +704,10 @@ impl DupDitApp {
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.label(format!("Nhóm {:04}", index + 1));
+                    if needs_rescan {
+                        ui.colored_label(egui::Color32::from_rgb(170, 60, 30), "⚠ Quét lại")
+                            .on_hover_text(UNVERIFIED_WARNING);
+                    }
                     egui::ScrollArea::horizontal()
                         .id_salt(("group-images", index))
                         .auto_shrink([false, false])
@@ -706,7 +744,9 @@ impl DupDitApp {
                                                 });
                                             }
                                             ui.vertical(|ui| {
-                                                ui.strong(if image_index == 0 {
+                                                ui.strong(if needs_rescan {
+                                                    "CHƯA XÁC MINH LẠI"
+                                                } else if image_index == 0 {
                                                     "BẢN TRÙNG 1"
                                                 } else {
                                                     "BẢN TRÙNG"
@@ -748,6 +788,16 @@ impl DupDitApp {
         ui.add_space(10.0);
     }
 }
+const UNVERIFIED_WARNING: &str = "Ảnh chuẩn của nhóm đã bị xóa hoặc chuyển đi. Các ảnh còn lại \
+     chưa được xác minh với nhau; hãy quét lại trước khi xóa.";
+
+/// A trash request on a platform without a Recycle Bin can only fail.
+fn can_confirm(dialog: &ConfirmDialog, trash_supported: bool) -> bool {
+    !matches!(dialog.action, PendingFileAction::Delete)
+        || dialog.permanent_delete
+        || trash_supported
+}
+
 fn format_bytes(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;
@@ -871,6 +921,53 @@ mod worker_disconnect_tests {
         assert_eq!(app.groups[0].images.len(), 2);
         assert!(!app.selected.contains(&one));
         assert!(app.selected.contains(&two));
+    }
+
+    #[test]
+    fn removing_the_reference_marks_the_rest_of_the_group_unverified() {
+        let row = |name: &str| ImageRow {
+            path: PathBuf::from(name),
+            size: 10,
+            mtime: None,
+            thumbnail: None,
+        };
+        let group = |names: [&str; 3]| DuplicateGroup {
+            images: names.map(row).to_vec(),
+        };
+        let mut app = DupDitApp {
+            groups: vec![group(["a", "b", "c"]), group(["d", "e", "f"])],
+            ..DupDitApp::default()
+        };
+        let success = |name: &str| dupdit_core::file_ops::FileOpSuccess {
+            source: PathBuf::from(name),
+            destination: None,
+        };
+        let outcome = FileOpOutcome {
+            succeeded: vec![success("a"), success("e")],
+            failed: Vec::new(),
+        };
+        app.apply_file_op_outcome(&outcome, true);
+        assert_eq!(
+            app.unverified,
+            HashSet::from([PathBuf::from("b"), PathBuf::from("c")])
+        );
+    }
+
+    #[test]
+    fn trash_cannot_be_confirmed_without_a_recycle_bin() {
+        let mut dialog = ConfirmDialog {
+            action: PendingFileAction::Delete,
+            permanent_delete: false,
+            count: 1,
+            total_bytes: 1,
+        };
+        assert!(!can_confirm(&dialog, false));
+        assert!(can_confirm(&dialog, true));
+        dialog.permanent_delete = true;
+        assert!(can_confirm(&dialog, false));
+        dialog.permanent_delete = false;
+        dialog.action = PendingFileAction::Move(PathBuf::from("dest"));
+        assert!(can_confirm(&dialog, false));
     }
 
     #[test]

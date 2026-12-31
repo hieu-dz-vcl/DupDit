@@ -24,6 +24,12 @@ pub trait Platform: Send + Sync {
     /// Returns `Some(true)` for SSD/NVMe, `Some(false)` for spinning HDD, or `None` if unknown.
     fn is_ssd(&self, path: &Path) -> Option<bool>;
 
+    /// Whether [`Platform::trash`] is implemented here. The UI must not offer the
+    /// Recycle Bin while this is false.
+    fn supports_trash(&self) -> bool {
+        false
+    }
+
     /// Moves a file to the OS Recycle Bin / Trash.
     fn trash(&self, path: &Path) -> Result<(), PlatformError>;
 
