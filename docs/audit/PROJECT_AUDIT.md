@@ -1,5 +1,23 @@
 # DUPDIT — PROJECT AUDIT
 
+> **CẢNH BÁO VỀ THỜI ĐIỂM:** Đây là bản chụp kiểm toán cũ ngày **2026-12-24**, tại main commit `1fc097a3c3017c1f70bfdb724b21335b23a39ee6`. Các kết luận về kiến trúc, trạng thái GUI, CLI, file actions, branch/PR và CI bên dưới chỉ đúng tại thời điểm đó; **không dùng tài liệu này để mô tả trạng thái hiện tại của main**. Đối chiếu trạng thái hiện tại tại `docs/STATUS.md` và `PROJECT_STATE.md`.
+>
+> **Các thay đổi đã được xử lý sau snapshot qua PR #62–#71:**
+> - **#62:** gia cố SSIM, cổng aspect-ratio và scan worker.
+> - **#63:** viết lại README, làm rõ phạm vi và giới hạn sản phẩm.
+> - **#64:** chuyển CLI `scan` sang pipeline pHash + SSIM.
+> - **#65:** ghi nhận benchmark decode/hash ảnh 139 MP từ CI.
+> - **#66:** thêm hủy quét hợp tác và tiến độ worker.
+> - **#67:** thêm file operations có xác minh snapshot (Copy/Move/Trash/Delete).
+> - **#68:** nối Copy/Move/Delete/Trash vào GUI với hộp xác nhận.
+> - **#69:** tích hợp cache SQLite normalized-luma, progress và cancellation vào desktop scan.
+> - **#70:** thêm workflow gán nhãn ảnh thật riêng tư và đo pairwise bằng PowerShell.
+> - **#71:** đồng bộ README/STATUS/PROJECT_STATE/ROADMAP, rút gọn checklist Windows và hiển thị số file/tổng dung lượng trong hộp xác nhận.
+>
+> Lưu ý: PR #67/#68 có API/luồng Trash nhưng **Windows implementation trên main tại 2026-12-31 vẫn trả Unsupported**; không suy ra rằng Recycle Bin đã hoạt động chỉ từ việc nút/luồng GUI tồn tại. Ba file handoff `00_QUY_TAC.md`, `01_CONG_VIEC.md`, `02_BAN_GIAO.md` đã bị xóa khỏi main trong các commit ngày 2026-12-31.
+>
+> ---
+>
 - Ngày kiểm toán: 2026-12-24
 - Repository: `hieu-dz-vcl/DupDit`
 - Default branch: `main`
