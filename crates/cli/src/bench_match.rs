@@ -643,7 +643,10 @@ fn report(results: &[PairResult], manifest: String, candidates: u64, ssim: u64, 
         metric("final recall", c.recall());
         metric("F1", c.f1());
         metric("candidate recall", ratio(candidate_hits, pos));
-        metric("candidate pairs/image", ratio(candidate_count, image_ids.len()));
+        metric(
+            "candidate pairs/image",
+            ratio(candidate_count, image_ids.len()),
+        );
         metric("hard-negative FPR", ratio(hfp, hn));
         metric("easy-negative FPR", ratio(efp, en));
     }
