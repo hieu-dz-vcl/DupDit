@@ -581,15 +581,13 @@ fn decode_path(bytes: &[u8]) -> Result<PathBuf, CacheError> {
 #[cfg(windows)]
 fn decode_path(bytes: &[u8]) -> Result<PathBuf, CacheError> {
     use std::os::windows::ffi::OsStringExt;
-    let words = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-        .collect::<Vec<_>>();
-    if !bytes.len().is_multiple_of(2) {
+    let (pairs, rest) = bytes.as_chunks::<2>();
+    if !rest.is_empty() {
         return Err(CacheError::Corrupt(
             "đường dẫn Windows có số byte lẻ".to_owned(),
         ));
     }
+    let words: Vec<u16> = pairs.iter().copied().map(u16::from_le_bytes).collect();
     Ok(PathBuf::from(OsString::from_wide(&words)))
 }
 

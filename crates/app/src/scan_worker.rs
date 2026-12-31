@@ -1,6 +1,7 @@
 //! Background worker for read-only near-duplicate image scanning.
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -12,8 +13,10 @@ use dupdit_core::decode::{MemoryBudget, decode_file};
 use dupdit_core::platform::default_platform;
 use dupdit_core::types::append_skipped_log;
 use dupdit_core::validation::validate_config;
-use dupdit_core::version_match::{MatchPhase, find_version_groups_with_control};
-use dupdit_core::walk::walk_roots;
+use dupdit_core::version_match::{
+    ImageRecord, MatchPhase, VersionGroup, find_version_groups_with_control,
+};
+use dupdit_core::walk::{WalkedFile, walk_roots_with_control};
 
 #[derive(Debug, Clone)]
 pub struct ImageRow {
@@ -64,10 +67,6 @@ fn is_cancelled(cancel: &AtomicBool) -> bool {
 
 fn send_cancelled(sender: &Sender<ScanMessage>) {
     let _ = sender.send(ScanMessage::Cancelled);
-}
-
-fn file_mtime(path: &std::path::Path) -> Option<SystemTime> {
-    std::fs::symlink_metadata(path).ok()?.modified().ok()
 }
 
 /// Cache database next to the executable, like `skipped.txt`.
@@ -126,7 +125,7 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
         return;
     }
 
-    let walked = walk_roots(&config, platform.as_ref());
+    let walked = walk_roots_with_control(&config, platform.as_ref(), || !is_cancelled(&cancel));
     if is_cancelled(&cancel) {
         send_cancelled(&sender);
         return;
@@ -170,26 +169,7 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
     }
 
     skipped.extend(matched.skipped);
-    let mut groups: Vec<DuplicateGroup> = matched
-        .groups
-        .iter()
-        .map(|group| {
-            let mut images = Vec::with_capacity(group.len());
-            images.push(ImageRow {
-                path: group.reference.path.clone(),
-                size: group.reference.size,
-                mtime: file_mtime(&group.reference.path),
-                thumbnail: None,
-            });
-            images.extend(group.members.iter().map(|member| ImageRow {
-                path: member.image.path.clone(),
-                size: member.image.size,
-                mtime: file_mtime(&member.image.path),
-                thumbnail: None,
-            }));
-            DuplicateGroup { images }
-        })
-        .collect();
+    let mut groups = build_rows(&matched.groups, &walked.files);
 
     // Retain previews only for matched group members. The cap keeps UI memory
     // bounded even when a large corpus contains many matching versions.
@@ -223,10 +203,15 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
                 image.thumbnail = Some(Box::new(downsample_gray64(&decoded.gray256)));
             }
             processed += 1;
-            if processed.is_multiple_of(16) || processed == preview_target {
-                let _ = sender.send(ScanMessage::Status(format!(
-                    "Đang tạo ảnh xem trước {processed}/{preview_target}…"
-                )));
+            if (processed.is_multiple_of(16) || processed == preview_target)
+                && sender
+                    .send(ScanMessage::Status(format!(
+                        "Đang tạo ảnh xem trước {processed}/{preview_target}…"
+                    )))
+                    .is_err()
+            {
+                cancel.store(true, Ordering::Relaxed);
+                return;
             }
         }
         if processed >= MAX_PREVIEWS {
@@ -272,6 +257,32 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
         skipped: skipped.len(),
         elapsed_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
     });
+}
+
+/// Turns matcher groups into UI rows, reference first.
+///
+/// `mtime` comes from the walk, not from the disk now: it is the snapshot file
+/// actions verify against, so a file rewritten during the scan is rejected.
+fn build_rows(groups: &[VersionGroup], walked: &[WalkedFile]) -> Vec<DuplicateGroup> {
+    let mtimes: HashMap<&Path, SystemTime> = walked
+        .iter()
+        .map(|file| (file.path.as_path(), file.mtime))
+        .collect();
+    let row = |record: &ImageRecord| ImageRow {
+        path: record.path.clone(),
+        size: record.size,
+        mtime: mtimes.get(record.path.as_path()).copied(),
+        thumbnail: None,
+    };
+    groups
+        .iter()
+        .map(|group| DuplicateGroup {
+            images: std::iter::once(&group.reference)
+                .chain(group.members.iter().map(|member| &member.image))
+                .map(row)
+                .collect(),
+        })
+        .collect()
 }
 
 /// Reduces the normalized 256×256 grayscale buffer to a 64×64 nearest-neighbor preview.
@@ -332,6 +343,8 @@ mod tests {
             .expect("worker should publish groups");
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].images.len(), 2);
+        // Without a walk snapshot every file action on the row would be refused.
+        assert!(groups[0].images.iter().all(|image| image.mtime.is_some()));
 
         let summary = messages
             .iter()
@@ -347,6 +360,35 @@ mod tests {
             .expect("worker should publish a summary");
         assert_eq!(summary, (3, 1, 2));
 
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rows_keep_the_mtime_recorded_by_the_walk() {
+        let root = temp_dir();
+        let path = root.join("a.png");
+        std::fs::write(&path, b"scanned").unwrap();
+        let seen = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        let walked = [WalkedFile {
+            path: path.clone(),
+            size: 7,
+            mtime: seen,
+            ext: "png".to_owned(),
+        }];
+        // Same size, rewritten after the walk: the snapshot must not absorb it.
+        std::fs::write(&path, b"changed").unwrap();
+        let groups = [VersionGroup {
+            reference: ImageRecord {
+                path,
+                size: 7,
+                width: 300,
+                height: 300,
+            },
+            members: Vec::new(),
+        }];
+
+        let rows = build_rows(&groups, &walked);
+        assert_eq!(rows[0].images[0].mtime, Some(seen));
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -1,4 +1,5 @@
 mod bench;
+mod bench_match;
 mod scan;
 
 use std::env;
@@ -22,6 +23,9 @@ fn main() -> ExitCode {
     let command = args[0].as_str();
     if command == "scan" {
         return scan::run(&args[1..]);
+    }
+    if command == "bench-match" {
+        return bench_match::run(&args[1..]);
     }
     let roots = match parse_roots(&args[1..]) {
         Ok(roots) => roots,
@@ -164,6 +168,9 @@ fn print_help() {
     println!("  dupdit exact <thư_mục...>   Tìm file giống hệt từng byte");
     println!("  dupdit bench <thư_mục...>   Đo thời gian đọc, decode, hash và tìm ứng viên");
     println!("  dupdit scan <thư_mục...> [--csv <file.csv>]  Tìm ảnh trùng và xuất CSV");
+    println!(
+        "  dupdit bench-match --root <ảnh> --images <images.csv> --pairs <pairs.csv> [--out <results.csv>]"
+    );
     println!("  dupdit --help               Hiện hướng dẫn");
     println!();
     println!("Có thể truyền nhiều thư mục; ảnh được so sánh chéo giữa các thư mục.");

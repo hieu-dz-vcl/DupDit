@@ -58,7 +58,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] Pipeline version matcher gom nhóm trực tiếp theo ảnh chuẩn, không ghép bắc cầu; CLI và GUI đều gọi pipeline này.
 - [x] Không còn chế độ exact/SamePixels riêng trong luồng matching sản phẩm. Cụm byte-identical nội bộ chỉ là tối ưu xử lý; không mở rộng các tiện ích exact/dHash legacy.
 - [x] Bộ test positive: nén JPEG nhiều mức, resize nhiều tỷ lệ, JPG/PNG/WebP/BMP chuyển đổi (`crates/core/tests/version_match.rs`, ảnh tổng hợp, chỉ kiểm cơ chế, không phải benchmark).
-- [ ] Bộ hard-negative: ảnh khác nội dung nhưng cùng chủ thể, bố cục, màu hoặc texture.
+- [ ] Bộ hard-negative tổng hợp: ảnh khác nội dung nhưng cùng bố cục, tông màu hoặc texture; thêm crop/watermark/chữ lớn/chỉnh màu có chủ đích được gắn nhãn ngoài phạm vi ADR-020. Đây chỉ là test cơ chế, không phải benchmark dữ liệu thật và không dùng để chốt ngưỡng.
 - [ ] Báo candidate recall, final recall, hard-negative FPR, candidate volume, thời gian và RAM; đánh giá trên held-out test.
 
 **Xong khi**: tìm được các biến thể thuộc phạm vi mà không ghép hard negatives; kết quả có số liệu benchmark lặp lại được. Không chấp nhận chỉ vì unit tests xanh.

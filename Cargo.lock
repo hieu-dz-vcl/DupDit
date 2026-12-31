@@ -697,6 +697,7 @@ version = "0.1.0"
 dependencies = [
  "dupdit-core",
  "eframe",
+ "image",
  "rfd",
 ]
 
@@ -705,6 +706,8 @@ name = "dupdit-cli"
 version = "0.1.0"
 dependencies = [
  "dupdit-core",
+ "image",
+ "sha2",
 ]
 
 [[package]]

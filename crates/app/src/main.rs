@@ -14,7 +14,9 @@ use dupdit_core::file_ops::{
 };
 use dupdit_core::platform::default_platform;
 use eframe::egui;
-use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan_cancellable};
+#[cfg(test)]
+use scan_worker::ImageRow;
+use scan_worker::{DuplicateGroup, ScanMessage, start_scan_cancellable};
 
 const BEIGE_BG: egui::Color32 = egui::Color32::from_rgb(246, 240, 228);
 const ROW_HEIGHT: f32 = 160.0;
@@ -139,6 +141,9 @@ struct DupDitApp {
     summary: String,
     confirm: Option<ConfirmDialog>,
     action_report: String,
+    /// Images left in a group whose reference was moved or deleted. They were only
+    /// verified against that reference, never against each other (ADR-020).
+    unverified: HashSet<PathBuf>,
 }
 impl Default for DupDitApp {
     fn default() -> Self {
@@ -156,6 +161,7 @@ impl Default for DupDitApp {
             summary: String::new(),
             confirm: None,
             action_report: String::new(),
+            unverified: HashSet::new(),
         }
     }
 }
@@ -188,10 +194,21 @@ impl eframe::App for DupDitApp {
                             .desired_width(360.0)
                             .hint_text(r"C:\Ảnh cần quét"),
                     );
-                    if ui.button("Thêm đường dẫn").clicked() {
-                        self.add_folder(PathBuf::from(self.folder_input.trim()));
+                    let input_enabled = !self.scanning && self.confirm.is_none();
+                    if ui
+                        .add_enabled(input_enabled, egui::Button::new("Thêm đường dẫn"))
+                        .clicked()
+                    {
+                        let trimmed = self.folder_input.trim().to_owned();
+                        if trimmed.is_empty() {
+                            self.status = "Vui lòng nhập đường dẫn thư mục.".to_owned();
+                        } else if self.add_folder(PathBuf::from(trimmed)) {
+                            self.folder_input.clear();
+                        }
                     }
-                    if ui.button("Chọn thư mục…").clicked()
+                    if ui
+                        .add_enabled(input_enabled, egui::Button::new("Chọn thư mục…"))
+                        .clicked()
                         && let Some(path) = rfd::FileDialog::new().pick_folder()
                     {
                         self.add_folder(path);
@@ -205,8 +222,10 @@ impl eframe::App for DupDitApp {
                         .map(|file| file.path().to_path_buf())
                         .collect::<Vec<_>>()
                 });
-                for path in dropped {
-                    self.add_folder(path);
+                if !self.scanning && self.confirm.is_none() {
+                    for path in dropped {
+                        self.add_folder(path);
+                    }
                 }
 
                 if !self.folders.is_empty() {
@@ -232,7 +251,7 @@ impl eframe::App for DupDitApp {
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(
-                            !self.scanning && !self.folders.is_empty(),
+                            !self.scanning && self.confirm.is_none() && !self.folders.is_empty(),
                             egui::Button::new("Quét ảnh trùng"),
                         )
                         .clicked()
@@ -251,11 +270,18 @@ impl eframe::App for DupDitApp {
                     ui.separator();
                     ui.label(format!("{} nhóm", self.groups.len()));
                     ui.label(format!("{} ảnh đã tick", self.selected.len()));
-                    if ui.button("Bỏ chọn").clicked() {
+                    if ui
+                        .add_enabled(
+                            !self.selected.is_empty() && self.confirm.is_none(),
+                            egui::Button::new("Bỏ chọn"),
+                        )
+                        .clicked()
+                    {
                         self.selected.clear();
                     }
                 });
-                let actions_enabled = !self.scanning && !self.selected.is_empty();
+                let actions_enabled =
+                    !self.scanning && self.confirm.is_none() && !self.selected.is_empty();
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(actions_enabled, egui::Button::new("Delete selected"))
@@ -320,26 +346,37 @@ impl eframe::App for DupDitApp {
 }
 
 impl DupDitApp {
-    fn add_folder(&mut self, path: PathBuf) {
+    fn add_folder(&mut self, path: PathBuf) -> bool {
+        if path.as_os_str().is_empty() {
+            self.status = "Vui lòng nhập đường dẫn thư mục.".to_owned();
+            return false;
+        }
         if !path.is_dir() {
             self.status = format!(
                 "Không phải thư mục hoặc không truy cập được: {}",
                 path.display()
             );
+            false
         } else if self.folders.contains(&path) {
             self.status = "Thư mục này đã có trong danh sách.".to_owned();
+            false
         } else {
             self.folders.push(path);
             self.status = "Đã thêm thư mục.".to_owned();
+            true
         }
     }
     fn begin_scan(&mut self) {
+        if let Some(cancel) = self.cancel.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
         self.groups.clear();
         self.selected.clear();
         self.textures.clear();
         self.summary.clear();
         self.confirm = None;
         self.action_report.clear();
+        self.unverified.clear();
         self.status = "Đang khởi động…".to_owned();
         self.scanning = true;
         self.cancelling = false;
@@ -361,6 +398,8 @@ impl DupDitApp {
         };
         let mut execute = false;
         let mut cancel = false;
+        let trash_supported = default_platform().supports_trash();
+        let touches_unverified = !self.unverified.is_disjoint(&self.selected);
 
         egui::Window::new("Xác nhận thao tác file")
             .collapsible(false)
@@ -369,8 +408,13 @@ impl DupDitApp {
             .show(ctx, |ui| {
                 match &dialog.action {
                     PendingFileAction::Delete => {
+                        let delete_mode = if dialog.permanent_delete {
+                            "XÓA VĨNH VIỄN — không qua Thùng rác, không thể hoàn tác"
+                        } else {
+                            "chuyển vào Thùng rác"
+                        };
                         ui.label(format!(
-                            "Chuẩn bị xóa {} file đã chọn ({}) (mặc định chuyển vào Thùng rác).",
+                            "Chuẩn bị xóa {} file đã chọn ({}) ({delete_mode}).",
                             dialog.count,
                             format_bytes(dialog.total_bytes)
                         ));
@@ -378,6 +422,12 @@ impl DupDitApp {
                             &mut dialog.permanent_delete,
                             "Xóa vĩnh viễn (không qua Thùng rác)",
                         );
+                        if !trash_supported && !dialog.permanent_delete {
+                            ui.label(
+                                "Bản này chưa hỗ trợ Thùng rác nên chưa file nào bị xóa. \
+                                 Muốn còn lấy lại được, bấm Hủy rồi dùng Move selected.",
+                            );
+                        }
                     }
                     PendingFileAction::Move(dest) => {
                         ui.label(format!(
@@ -398,8 +448,15 @@ impl DupDitApp {
                         ui.small("Không ghi đè file trùng tên (tự thêm hậu tố (2), (3)…).");
                     }
                 }
+                if touches_unverified {
+                    ui.colored_label(egui::Color32::from_rgb(170, 60, 30), UNVERIFIED_WARNING);
+                }
+                let can_confirm = can_confirm(&dialog, trash_supported);
                 ui.horizontal(|ui| {
-                    if ui.button("Xác nhận").clicked() {
+                    if ui
+                        .add_enabled(can_confirm, egui::Button::new("Xác nhận"))
+                        .clicked()
+                    {
                         execute = true;
                     }
                     if ui.button("Hủy").clicked() {
@@ -416,10 +473,11 @@ impl DupDitApp {
     }
 
     fn selected_bytes(&self) -> u64 {
+        let mut seen = HashSet::new();
         self.groups
             .iter()
             .flat_map(|group| &group.images)
-            .filter(|image| self.selected.contains(&image.path))
+            .filter(|image| self.selected.contains(&image.path) && seen.insert(&image.path))
             .fold(0u64, |total, image| total.saturating_add(image.size))
     }
 
@@ -502,9 +560,34 @@ impl DupDitApp {
             self.textures.remove(*path);
         }
         for group in &mut self.groups {
+            let lost_reference = group
+                .images
+                .first()
+                .is_some_and(|image| removed.contains(&image.path));
             group.images.retain(|image| !removed.contains(&image.path));
+            if lost_reference {
+                self.unverified
+                    .extend(group.images.iter().map(|image| image.path.clone()));
+            }
         }
         self.groups.retain(|group| group.images.len() >= 2);
+        let duplicate_files: usize = self.groups.iter().map(|group| group.images.len()).sum();
+        let reclaimable_bytes: u64 = self
+            .groups
+            .iter()
+            .map(|group| {
+                group
+                    .images
+                    .iter()
+                    .skip(1)
+                    .fold(0_u64, |sum, image| sum.saturating_add(image.size))
+            })
+            .fold(0_u64, u64::saturating_add);
+        self.summary = format!(
+            "Còn lại: {} nhóm · {duplicate_files} ảnh trong nhóm · thu hồi {}",
+            self.groups.len(),
+            format_bytes(reclaimable_bytes),
+        );
     }
 
     fn receive_worker_messages(&mut self, ctx: &egui::Context) {
@@ -528,6 +611,7 @@ impl DupDitApp {
                 ScanMessage::Groups(groups) => {
                     self.groups = groups;
                     self.selected.clear();
+                    self.unverified.clear();
                     self.status =
                         format!("Đã tìm thấy {} nhóm ảnh cùng nội dung.", self.groups.len());
                 }
@@ -580,14 +664,27 @@ impl DupDitApp {
     fn group_row(&mut self, ui: &mut egui::Ui, index: usize) {
         let line_left = ui.min_rect().left();
         let line_right = ui.max_rect().right();
-        // Clone only the visible row's small metadata/preview buffers. The list
-        // itself remains virtualized, so off-screen groups allocate no textures.
-        let images = self.groups[index].images.clone();
         let ctx = ui.ctx().clone();
-        let mut cards: Vec<(ImageRow, Option<egui::TextureId>)> = Vec::with_capacity(images.len());
+        let Self {
+            groups,
+            selected,
+            textures,
+            confirm,
+            unverified,
+            ..
+        } = self;
+        let interaction_enabled = confirm.is_none();
+        let needs_rescan = groups[index]
+            .images
+            .iter()
+            .any(|image| unverified.contains(&image.path));
+        let images = &groups[index].images;
+        // Build texture IDs for visible cards without cloning `ImageRow` or
+        // its 64×64 preview buffer every frame.
+        let mut texture_ids: Vec<Option<egui::TextureId>> = Vec::with_capacity(images.len());
         for image in images {
             let texture_id = image.thumbnail.as_ref().map(|pixels| {
-                self.textures
+                textures
                     .entry(image.path.clone())
                     .or_insert_with(|| {
                         ctx.load_texture(
@@ -598,7 +695,7 @@ impl DupDitApp {
                     })
                     .id()
             });
-            cards.push((image, texture_id));
+            texture_ids.push(texture_id);
         }
 
         ui.horizontal(|ui| {
@@ -607,22 +704,34 @@ impl DupDitApp {
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.label(format!("Nhóm {:04}", index + 1));
+                    if needs_rescan {
+                        ui.colored_label(egui::Color32::from_rgb(170, 60, 30), "⚠ Quét lại")
+                            .on_hover_text(UNVERIFIED_WARNING);
+                    }
                     egui::ScrollArea::horizontal()
                         .id_salt(("group-images", index))
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                for (image_index, (image, texture_id)) in cards.iter().enumerate() {
+                                for (image_index, (image, texture_id)) in
+                                    images.iter().zip(texture_ids.iter()).enumerate()
+                                {
                                     ui.allocate_ui_with_layout(
                                         egui::vec2(CARD_WIDTH, ROW_HEIGHT - 12.0),
                                         egui::Layout::left_to_right(egui::Align::Center),
                                         |ui| {
-                                            let mut checked = self.selected.contains(&image.path);
-                                            if ui.checkbox(&mut checked, "").changed() {
+                                            let mut checked = selected.contains(&image.path);
+                                            if ui
+                                                .add_enabled(
+                                                    interaction_enabled,
+                                                    egui::Checkbox::new(&mut checked, ""),
+                                                )
+                                                .changed()
+                                            {
                                                 if checked {
-                                                    self.selected.insert(image.path.clone());
+                                                    selected.insert(image.path.clone());
                                                 } else {
-                                                    self.selected.remove(&image.path);
+                                                    selected.remove(&image.path);
                                                 }
                                             }
                                             if let Some(texture_id) = texture_id {
@@ -635,7 +744,9 @@ impl DupDitApp {
                                                 });
                                             }
                                             ui.vertical(|ui| {
-                                                ui.strong(if image_index == 0 {
+                                                ui.strong(if needs_rescan {
+                                                    "CHƯA XÁC MINH LẠI"
+                                                } else if image_index == 0 {
                                                     "BẢN TRÙNG 1"
                                                 } else {
                                                     "BẢN TRÙNG"
@@ -677,6 +788,16 @@ impl DupDitApp {
         ui.add_space(10.0);
     }
 }
+const UNVERIFIED_WARNING: &str = "Ảnh chuẩn của nhóm đã bị xóa hoặc chuyển đi. Các ảnh còn lại \
+     chưa được xác minh với nhau; hãy quét lại trước khi xóa.";
+
+/// A trash request on a platform without a Recycle Bin can only fail.
+fn can_confirm(dialog: &ConfirmDialog, trash_supported: bool) -> bool {
+    !matches!(dialog.action, PendingFileAction::Delete)
+        || dialog.permanent_delete
+        || trash_supported
+}
+
 fn format_bytes(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;
@@ -800,5 +921,141 @@ mod worker_disconnect_tests {
         assert_eq!(app.groups[0].images.len(), 2);
         assert!(!app.selected.contains(&one));
         assert!(app.selected.contains(&two));
+    }
+
+    #[test]
+    fn removing_the_reference_marks_the_rest_of_the_group_unverified() {
+        let row = |name: &str| ImageRow {
+            path: PathBuf::from(name),
+            size: 10,
+            mtime: None,
+            thumbnail: None,
+        };
+        let group = |names: [&str; 3]| DuplicateGroup {
+            images: names.map(row).to_vec(),
+        };
+        let mut app = DupDitApp {
+            groups: vec![group(["a", "b", "c"]), group(["d", "e", "f"])],
+            ..DupDitApp::default()
+        };
+        let success = |name: &str| dupdit_core::file_ops::FileOpSuccess {
+            source: PathBuf::from(name),
+            destination: None,
+        };
+        let outcome = FileOpOutcome {
+            succeeded: vec![success("a"), success("e")],
+            failed: Vec::new(),
+        };
+        app.apply_file_op_outcome(&outcome, true);
+        assert_eq!(
+            app.unverified,
+            HashSet::from([PathBuf::from("b"), PathBuf::from("c")])
+        );
+    }
+
+    #[test]
+    fn trash_cannot_be_confirmed_without_a_recycle_bin() {
+        let mut dialog = ConfirmDialog {
+            action: PendingFileAction::Delete,
+            permanent_delete: false,
+            count: 1,
+            total_bytes: 1,
+        };
+        assert!(!can_confirm(&dialog, false));
+        assert!(can_confirm(&dialog, true));
+        dialog.permanent_delete = true;
+        assert!(can_confirm(&dialog, false));
+        dialog.permanent_delete = false;
+        dialog.action = PendingFileAction::Move(PathBuf::from("dest"));
+        assert!(can_confirm(&dialog, false));
+    }
+
+    #[test]
+    fn selected_bytes_deduplicates_paths_across_groups() {
+        let shared = PathBuf::from("shared.png");
+        let other = PathBuf::from("other.png");
+        let app = DupDitApp {
+            groups: vec![
+                DuplicateGroup {
+                    images: vec![
+                        ImageRow {
+                            path: shared.clone(),
+                            size: 100,
+                            mtime: None,
+                            thumbnail: None,
+                        },
+                        ImageRow {
+                            path: other.clone(),
+                            size: 50,
+                            mtime: None,
+                            thumbnail: None,
+                        },
+                    ],
+                },
+                DuplicateGroup {
+                    images: vec![ImageRow {
+                        path: shared.clone(),
+                        size: 100,
+                        mtime: None,
+                        thumbnail: None,
+                    }],
+                },
+            ],
+            selected: HashSet::from([shared, other]),
+            ..DupDitApp::default()
+        };
+        assert_eq!(app.selected_bytes(), 150);
+    }
+
+    #[test]
+    fn empty_folder_input_is_rejected_with_clear_status() {
+        let mut app = DupDitApp::default();
+        assert!(!app.add_folder(PathBuf::new()));
+        assert!(app.folders.is_empty());
+        assert_eq!(app.status, "Vui lòng nhập đường dẫn thư mục.");
+    }
+
+    #[test]
+    fn apply_file_op_outcome_updates_summary_after_removal() {
+        let one = PathBuf::from("one.png");
+        let two = PathBuf::from("two.png");
+        let three = PathBuf::from("three.png");
+        let mut app = DupDitApp {
+            groups: vec![DuplicateGroup {
+                images: vec![
+                    ImageRow {
+                        path: one.clone(),
+                        size: 100,
+                        mtime: None,
+                        thumbnail: None,
+                    },
+                    ImageRow {
+                        path: two,
+                        size: 100,
+                        mtime: None,
+                        thumbnail: None,
+                    },
+                    ImageRow {
+                        path: three,
+                        size: 100,
+                        mtime: None,
+                        thumbnail: None,
+                    },
+                ],
+            }],
+            summary: "stale".to_owned(),
+            ..DupDitApp::default()
+        };
+        let outcome = FileOpOutcome {
+            succeeded: vec![dupdit_core::file_ops::FileOpSuccess {
+                source: one,
+                destination: None,
+            }],
+            failed: Vec::new(),
+        };
+        app.apply_file_op_outcome(&outcome, true);
+        assert!(app.summary.contains("1 nhóm"));
+        assert!(app.summary.contains("2 ảnh"));
+        assert!(app.summary.contains("100 B"));
     }
 }

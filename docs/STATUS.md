@@ -9,9 +9,24 @@ Cập nhật: 2026-12-30. Main đang ở commit `816981e` (PR #69); CI main run 
 - **Core matching:** pHash 64-bit, vét cạn XOR/popcount để tìm ứng viên, cổng tỷ lệ khung hình, SSIM xác minh và gom nhóm theo ảnh chuẩn. Ngưỡng vẫn là provisional.
 - **Desktop scan:** GUI worker dùng pipeline trên; có hủy hợp tác, tiến độ theo giai đoạn và cache SQLite cho normalized luma. Cache nằm cạnh executable (`cache.db`); dữ liệu cache được tái sử dụng khi path, size và mtime không đổi.
 - **Kết quả:** nhóm được gửi lên UI sau khi matcher hoàn tất; chưa có live streaming nhóm trong lúc matching.
-- **File actions:** Copy, Move, chuyển vào Thùng rác và xóa vĩnh viễn; có hộp xác nhận. Mỗi thao tác kiểm tra file còn là regular file và size/mtime khớp snapshot; lỗi từng file được báo riêng. Collision tên đích được xử lý bằng hậu tố.
+- **File actions:** Copy, Move và xóa vĩnh viễn; có hộp xác nhận. **Thùng rác trên Windows đã có code nhưng đang khóa** (`supports_trash()` = false), `trash_verified` từ chối và GUI khóa nút xác nhận. `reveal`/`open` đã có code nhưng chưa có nút trên GUI. Mỗi thao tác kiểm tra file còn là regular file và size/mtime khớp snapshot; lỗi từng file được báo riêng. Collision tên đích được xử lý bằng hậu tố.
 - **CLI:** `dupdit scan` dùng pHash + SSIM và có `--csv`; CSV tạo mới, không ghi đè file có sẵn. `exact` và benchmark cũ là tiện ích di sản, không phải pipeline sản phẩm.
 - **Windows app:** chọn nhiều thư mục, kéo-thả thư mục, Segoe UI nếu đọc được font hệ thống, danh sách nhóm ảo hóa theo chiều dọc.
+
+## Review tích hợp 2026-12-31 (branch `fix/final-integration-review`, chưa vào main)
+
+- Gộp `fix/app-ui-review-2026-12-31` và `feat/matching-benchmark-harness`; có lệnh `dupdit bench-match`.
+- Sửa: Copy/Move giữ tên đích bằng file mới tạo (không ghi xuyên symlink hỏng); Move vào chính thư mục nguồn bị từ chối; snapshot ngày sửa lấy từ lúc duyệt; nhóm mất ảnh chuẩn được đánh dấu quét lại; hủy quét có tác dụng khi đang duyệt và gom file giống hệt; harness từ chối file sản phẩm không quét và hai ID cùng một file.
+- Còn lại: Thùng rác/reveal/open trên Windows (M4); ảnh tỷ lệ cạnh quá dài (cạnh ngắn của ảnh SSIM < 11 px) không bao giờ khớp; chưa thử tay trên Windows.
+
+## Review tổng hợp 2026-12-31 (branch `fix/daily-review-2026-12-31`, chưa vào main)
+
+- Gộp `fix/final-integration-review`, `feat/m4-windows-platform` và `feat/hard-negatives-and-docs`.
+- Sửa `windows.rs`: bỏ tiền tố `\\?\` trước khi gọi shell API (`SHFileOperationW` không nhận tiền tố này, mà mọi file quét được đều có); thêm `FOF_WANTNUKEWARNING` và chỉ nhận ổ cố định để không xóa vĩnh viễn âm thầm; khởi tạo COM cho `reveal`/`open`.
+- Sửa `file_ops`: `trash_verified` từ chối khi `supports_trash()` = false; Copy/Move khác ổ kiểm lại snapshot sau khi chép.
+- CI Windows chạy thêm clippy và một phép thử Thùng rác trên file tạm của runner.
+- Chưa làm: bật Thùng rác (cần thử tay, xem `docs/WINDOWS-UI-CHECKLIST.md`); nút Open in folder / Open in app; giao diện còn hiện tiền tố `\\?\`.
+- Giới hạn đã đo trên ảnh tổng hợp: bản đổi màu (hoán vị kênh RGB) vẫn bị gom với ảnh gốc (pHash 0, SSIM 0,9997) vì so khớp chỉ dùng ảnh xám. Cần người dùng quyết định trước khi đổi.
 
 ## Chưa nghiệm thu
 
