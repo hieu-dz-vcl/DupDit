@@ -5,6 +5,8 @@ use std::sync::Arc;
 use thiserror::Error;
 
 pub mod stub;
+#[cfg(any(windows, test))]
+mod win_path;
 #[cfg(windows)]
 pub mod windows;
 

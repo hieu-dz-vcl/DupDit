@@ -12,7 +12,7 @@ use std::time::SystemTime;
 
 use thiserror::Error;
 
-use crate::platform::Platform;
+use crate::platform::{Platform, PlatformError};
 
 /// File identity captured before the user triggers an action.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -211,10 +211,18 @@ pub fn move_verified(items: &[FileSnapshot], dest_dir: &Path) -> FileOpOutcome {
 
 /// Moves verified files to the OS Recycle Bin / Trash via `platform`.
 ///
-/// Never falls back to permanent deletion when the platform returns an error.
+/// Refuses every item unless [`Platform::supports_trash`] is true, and never falls
+/// back to permanent deletion when the platform returns an error.
 pub fn trash_verified(items: &[FileSnapshot], platform: &dyn Platform) -> FileOpOutcome {
     let mut outcome = FileOpOutcome::default();
     for item in items {
+        if !platform.supports_trash() {
+            outcome.failed.push(FileOpFailure {
+                source: item.path.clone(),
+                error: FileOpError::Platform(PlatformError::Unsupported("trash").to_string()),
+            });
+            continue;
+        }
         if let Err(error) = verify_snapshot(item) {
             outcome.failed.push(FileOpFailure {
                 source: item.path.clone(),
@@ -271,14 +279,28 @@ fn copy_one(item: &FileSnapshot, dest_dir: &Path) -> Result<PathBuf, FileOpError
         .file_name()
         .ok_or_else(|| FileOpError::InvalidFileName(item.path.clone()))?;
     let destination = reserve_destination(dest_dir, file_name)?;
-    if let Err(source) = fs::copy(&item.path, &destination) {
-        let _ = fs::remove_file(&destination);
-        return Err(FileOpError::Io {
-            path: destination,
-            source,
-        });
-    }
+    copy_into_reserved(item, &destination)?;
     Ok(destination)
+}
+
+/// Copies `item` over the placeholder at `destination` and checks that the source
+/// still matches its snapshot afterwards. On failure the destination is removed.
+fn copy_into_reserved(item: &FileSnapshot, destination: &Path) -> Result<(), FileOpError> {
+    let result = fs::copy(&item.path, destination)
+        .map_err(|source| FileOpError::Io {
+            path: destination.to_path_buf(),
+            source,
+        })
+        .and_then(|copied| {
+            if copied != item.size {
+                return Err(FileOpError::Modified(item.path.clone()));
+            }
+            verify_snapshot(item)
+        });
+    if result.is_err() {
+        let _ = fs::remove_file(destination);
+    }
+    result
 }
 
 fn move_one(item: &FileSnapshot, dest_dir: &Path) -> Result<PathBuf, FileOpError> {
@@ -294,20 +316,7 @@ fn move_one(item: &FileSnapshot, dest_dir: &Path) -> Result<PathBuf, FileOpError
     match fs::rename(&item.path, &destination) {
         Ok(()) => Ok(destination),
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            let copied = match fs::copy(&item.path, &destination) {
-                Ok(copied) => copied,
-                Err(source) => {
-                    let _ = fs::remove_file(&destination);
-                    return Err(FileOpError::Io {
-                        path: destination,
-                        source,
-                    });
-                }
-            };
-            if copied != item.size {
-                let _ = fs::remove_file(&destination);
-                return Err(FileOpError::Modified(item.path.clone()));
-            }
+            copy_into_reserved(item, &destination)?;
             fs::remove_file(&item.path).map_err(|source| FileOpError::Io {
                 path: item.path.clone(),
                 source,
@@ -472,7 +481,79 @@ mod tests {
         assert!(!dir.path().join("keep (2).png").exists());
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn a_copy_of_a_source_that_changed_is_discarded() {
+        let dir = tempdir().unwrap();
+        let source = dir.path().join("source.png");
+        let snapshot = write_file(&source, b"before");
+        // Same size, so only the modification time tells the two apart.
+        fs::write(&source, b"after!").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&source)
+            .unwrap()
+            .set_modified(snapshot.mtime + std::time::Duration::from_secs(10))
+            .unwrap();
+        let destination = dir.path().join("reserved.png");
+        fs::write(&destination, b"").unwrap();
+
+        let result = copy_into_reserved(&snapshot, &destination);
+        assert!(matches!(result, Err(FileOpError::Modified(_))));
+        assert!(!destination.exists());
+        assert!(source.exists());
+    }
+
+    /// A platform whose Recycle Bin always fails; counts how often it is asked.
+    struct FailingTrash {
+        supported: bool,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Platform for FailingTrash {
+        fn is_ssd(&self, _path: &Path) -> Option<bool> {
+            None
+        }
+        fn supports_trash(&self) -> bool {
+            self.supported
+        }
+        fn trash(&self, _path: &Path) -> Result<(), PlatformError> {
+            self.calls
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Err(PlatformError::Other("cannot recycle".to_owned()))
+        }
+        fn reveal(&self, _path: &Path) -> Result<(), PlatformError> {
+            Err(PlatformError::Unsupported("reveal"))
+        }
+        fn open(&self, _path: &Path) -> Result<(), PlatformError> {
+            Err(PlatformError::Unsupported("open"))
+        }
+        fn is_reparse_point(&self, _metadata: &fs::Metadata) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn trash_is_gated_and_never_falls_back_to_deletion() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("safe.png");
+        let snapshot = write_file(&file, b"keep-me");
+
+        for (supported, expected_calls) in [(false, 0), (true, 1)] {
+            let platform = FailingTrash {
+                supported,
+                calls: Default::default(),
+            };
+            let outcome = trash_verified(std::slice::from_ref(&snapshot), &platform);
+            assert!(outcome.succeeded.is_empty());
+            assert_eq!(outcome.failed.len(), 1);
+            assert_eq!(
+                platform.calls.load(std::sync::atomic::Ordering::Relaxed),
+                expected_calls
+            );
+            assert!(file.exists());
+        }
+    }
+
     #[test]
     fn trash_verified_reports_unsupported_without_deleting_file() {
         let dir = tempdir().unwrap();
