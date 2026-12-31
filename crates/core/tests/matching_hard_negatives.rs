@@ -14,7 +14,7 @@ use dupdit_core::ssim::compare_luma;
 use dupdit_core::version_match::{MatchOutcome, VersionGroup, find_version_groups};
 use dupdit_core::walk::WalkedFile;
 use dupdit_testkit::hard_negatives::{HardNegativeKind, build_hard_negative_suite};
-use dupdit_testkit::synth::{generate_photo, save_png};
+use dupdit_testkit::synth::{generate_photo, save_bmp, save_png};
 use image::imageops;
 use tempfile::TempDir;
 
@@ -111,10 +111,10 @@ fn synthetic_hard_negatives_are_stable_and_do_not_chain() {
 fn synthetic_similarity_chain_uses_reference_matching_not_transitive_closure() {
     let dir = TempDir::new().unwrap();
     let source = generate_photo(600, 450, 30_001);
-    let a = dir.path().join("chain-a.png");
+    let a = dir.path().join("chain-a.bmp");
     let b = dir.path().join("chain-b.png");
     let c = dir.path().join("chain-c.png");
-    save_png(&a, &source);
+    save_bmp(&a, &source);
     save_png(&b, &imageops::blur(&source, 3.0));
     save_png(&c, &imageops::blur(&source, 9.0));
 
