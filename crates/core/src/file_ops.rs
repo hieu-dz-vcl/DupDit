@@ -4,8 +4,8 @@
 //! that its size and modification time still match the snapshot taken during
 //! scanning. Destinations never overwrite an existing file (`name (2).ext`).
 
-use std::ffi::OsStr;
-use std::fs;
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -44,6 +44,8 @@ pub enum FileOpError {
     Modified(PathBuf),
     #[error("destination is not a directory: {0}")]
     InvalidDestination(PathBuf),
+    #[error("file is already in the destination folder: {0}")]
+    AlreadyInDestination(PathBuf),
     #[error("file has no valid name: {0}")]
     InvalidFileName(PathBuf),
     #[error("platform error: {0}")]
@@ -101,33 +103,57 @@ pub fn verify_snapshot(snapshot: &FileSnapshot) -> Result<(), FileOpError> {
     Ok(())
 }
 
-/// Returns a non-existing path inside `dest_dir`, appending ` (2)`, ` (3)`, ... if needed.
+/// Returns a path inside `dest_dir` that no entry uses, appending ` (2)`, ` (3)`,
+/// ... if needed. A dangling symlink counts as an entry.
+///
+/// The name is not reserved; file operations use [`reserve_destination`].
 pub fn unique_destination_path(dest_dir: &Path, file_name: &OsStr) -> PathBuf {
-    let direct = dest_dir.join(file_name);
-    if !direct.exists() {
-        return direct;
-    }
-
-    let name_path = Path::new(file_name);
-    let stem = name_path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let ext = name_path
-        .extension()
-        .map(|e| e.to_string_lossy().into_owned());
-
-    let mut counter = 2u64;
+    let mut counter = 1u64;
     loop {
-        let candidate_name = match &ext {
-            Some(ext) if !ext.is_empty() => format!("{stem} ({counter}).{ext}"),
-            _ => format!("{stem} ({counter})"),
-        };
-        let candidate = dest_dir.join(candidate_name);
-        if !candidate.exists() {
+        let candidate = dest_dir.join(numbered_name(file_name, counter));
+        if fs::symlink_metadata(&candidate).is_err() {
             return candidate;
         }
         counter += 1;
+    }
+}
+
+/// `file_name` itself for 1, otherwise `stem (counter).ext`.
+fn numbered_name(file_name: &OsStr, counter: u64) -> OsString {
+    if counter == 1 {
+        return file_name.to_os_string();
+    }
+    let name_path = Path::new(file_name);
+    let mut name = name_path.file_stem().unwrap_or_default().to_os_string();
+    name.push(format!(" ({counter})"));
+    if let Some(ext) = name_path.extension().filter(|ext| !ext.is_empty()) {
+        name.push(".");
+        name.push(ext);
+    }
+    name
+}
+
+/// Atomically claims a free name in `dest_dir` by creating an empty placeholder,
+/// so a copy or rename can only ever replace a file this operation created.
+fn reserve_destination(dest_dir: &Path, file_name: &OsStr) -> Result<PathBuf, FileOpError> {
+    let mut counter = 1u64;
+    loop {
+        let candidate = dest_dir.join(numbered_name(file_name, counter));
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(_) => return Ok(candidate),
+            // Taken (file, directory or symlink): try the next number.
+            Err(_) if fs::symlink_metadata(&candidate).is_ok() => counter += 1,
+            Err(source) => {
+                return Err(FileOpError::Io {
+                    path: candidate,
+                    source,
+                });
+            }
+        }
     }
 }
 
@@ -244,11 +270,14 @@ fn copy_one(item: &FileSnapshot, dest_dir: &Path) -> Result<PathBuf, FileOpError
         .path
         .file_name()
         .ok_or_else(|| FileOpError::InvalidFileName(item.path.clone()))?;
-    let destination = unique_destination_path(dest_dir, file_name);
-    fs::copy(&item.path, &destination).map_err(|source| FileOpError::Io {
-        path: destination.clone(),
-        source,
-    })?;
+    let destination = reserve_destination(dest_dir, file_name)?;
+    if let Err(source) = fs::copy(&item.path, &destination) {
+        let _ = fs::remove_file(&destination);
+        return Err(FileOpError::Io {
+            path: destination,
+            source,
+        });
+    }
     Ok(destination)
 }
 
@@ -258,14 +287,23 @@ fn move_one(item: &FileSnapshot, dest_dir: &Path) -> Result<PathBuf, FileOpError
         .path
         .file_name()
         .ok_or_else(|| FileOpError::InvalidFileName(item.path.clone()))?;
-    let destination = unique_destination_path(dest_dir, file_name);
+    if is_in_directory(&item.path, dest_dir) {
+        return Err(FileOpError::AlreadyInDestination(item.path.clone()));
+    }
+    let destination = reserve_destination(dest_dir, file_name)?;
     match fs::rename(&item.path, &destination) {
         Ok(()) => Ok(destination),
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            let copied = fs::copy(&item.path, &destination).map_err(|source| FileOpError::Io {
-                path: destination.clone(),
-                source,
-            })?;
+            let copied = match fs::copy(&item.path, &destination) {
+                Ok(copied) => copied,
+                Err(source) => {
+                    let _ = fs::remove_file(&destination);
+                    return Err(FileOpError::Io {
+                        path: destination,
+                        source,
+                    });
+                }
+            };
             if copied != item.size {
                 let _ = fs::remove_file(&destination);
                 return Err(FileOpError::Modified(item.path.clone()));
@@ -276,11 +314,19 @@ fn move_one(item: &FileSnapshot, dest_dir: &Path) -> Result<PathBuf, FileOpError
             })?;
             Ok(destination)
         }
-        Err(source) => Err(FileOpError::Io {
-            path: item.path.clone(),
-            source,
-        }),
+        Err(source) => {
+            let _ = fs::remove_file(&destination);
+            Err(FileOpError::Io {
+                path: item.path.clone(),
+                source,
+            })
+        }
     }
+}
+
+fn is_in_directory(path: &Path, directory: &Path) -> bool {
+    let parent = path.parent().and_then(|p| fs::canonicalize(p).ok());
+    parent.is_some() && parent == fs::canonicalize(directory).ok()
 }
 
 #[cfg(test)]
@@ -383,6 +429,47 @@ mod tests {
             fs::read(dest_dir.path().join("img (2).png")).unwrap(),
             b"moved"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_and_move_skip_a_name_held_by_a_dangling_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let src_dir = tempdir().unwrap();
+        let dest_dir = tempdir().unwrap();
+        let elsewhere = tempdir().unwrap();
+        let target = elsewhere.path().join("outside.jpg");
+        let link = dest_dir.path().join("photo.jpg");
+        symlink(&target, &link).unwrap();
+
+        let source = src_dir.path().join("photo.jpg");
+        let copied = copy_verified(&[write_file(&source, b"data")], dest_dir.path());
+        assert_eq!(
+            copied.succeeded[0].destination,
+            Some(dest_dir.path().join("photo (2).jpg"))
+        );
+        assert!(!target.exists(), "copy wrote through the link");
+
+        let moved = move_verified(&[FileSnapshot::from_path(source).unwrap()], dest_dir.path());
+        assert_eq!(
+            moved.succeeded[0].destination,
+            Some(dest_dir.path().join("photo (3).jpg"))
+        );
+        assert_eq!(fs::read_link(&link).unwrap(), target, "link was replaced");
+    }
+
+    #[test]
+    fn move_into_the_files_own_folder_leaves_it_untouched() {
+        let dir = tempdir().unwrap();
+        let source = dir.path().join("keep.png");
+        let snapshot = write_file(&source, b"keep");
+
+        let outcome = move_verified(&[snapshot], &dir.path().join("."));
+        assert!(outcome.succeeded.is_empty());
+        assert_eq!(outcome.failed.len(), 1);
+        assert!(source.exists(), "the file was renamed");
+        assert!(!dir.path().join("keep (2).png").exists());
     }
 
     #[test]
