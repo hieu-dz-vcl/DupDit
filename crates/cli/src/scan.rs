@@ -279,6 +279,22 @@ mod tests {
     }
 
     #[test]
+    fn scan_does_not_overwrite_existing_csv() {
+        let directory = TestDirectory::new();
+        sample_image().save(directory.0.join("sample.png")).unwrap();
+        let csv = directory.0.join("existing.csv");
+        std::fs::write(&csv, "keep existing contents").unwrap();
+        let args = vec![
+            directory.0.to_string_lossy().into_owned(),
+            "--csv".to_owned(),
+            csv.to_string_lossy().into_owned(),
+        ];
+
+        assert_eq!(run(&args), ExitCode::FAILURE);
+        assert_eq!(std::fs::read_to_string(csv).unwrap(), "keep existing contents");
+    }
+
+    #[test]
     fn scan_exports_csv_for_matched_versions_via_phash_ssim() {
         let directory = TestDirectory::new();
         let source = directory.0.join("original.png");
