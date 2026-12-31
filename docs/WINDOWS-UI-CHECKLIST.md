@@ -32,15 +32,19 @@ Dùng artifact `dupdit-app-windows-x64` từ CI trên Windows 10/11 x64. Chạy 
 Chỉ dùng file thử có thể xóa và thư mục đích tạm.
 
 - [ ] Tick một ảnh và nhiều ảnh; bộ đếm số ảnh đã tick chính xác.
-- [ ] Bấm **Delete selected**; hộp xác nhận hiển thị số file và mặc định chuyển vào Thùng rác.
+- [ ] Bấm **Delete selected**; vì Thùng rác trên Windows **chưa được cài đặt** (M4), hộp xác nhận báo rõ và nút **Xác nhận** bị khóa khi chưa chọn xóa vĩnh viễn.
 - [ ] Hủy hộp xác nhận; file vẫn còn nguyên.
-- [ ] Xác nhận Delete; file vào Thùng rác, không bị xóa vĩnh viễn.
+- [ ] Xóa vào Thùng rác: ghi **NOT RUN** cho tới khi M4 được cài đặt.
 - [ ] Thử tùy chọn **Xóa vĩnh viễn** riêng trên file thử; chỉ thực hiện sau khi kiểm tra đúng file.
 - [ ] Bấm **Move selected**, chọn thư mục đích; xác nhận xong file chuyển sang đích.
 - [ ] Bấm **Copy selected**; bản sao xuất hiện ở đích và file nguồn vẫn còn.
 - [ ] Tạo file đích trùng tên; Copy/Move không ghi đè, tên mới có hậu tố `(2)`, `(3)`…
 - [ ] Sau khi quét, sửa hoặc xóa một file trước khi thao tác; app bỏ qua file không còn khớp snapshot và báo lỗi.
 - [ ] Sau Delete/Move, file đã xử lý biến khỏi nhóm; Copy không làm mất file nguồn khỏi nhóm.
+- [ ] Move một file vào chính thư mục đang chứa nó; app báo lỗi, file giữ nguyên tên.
+- [ ] Move/Delete ảnh ngoài cùng bên trái của nhóm ≥3 ảnh; nhóm hiện **⚠ Quét lại**, tick ảnh trong nhóm thì hộp xác nhận cảnh báo.
+- [ ] Sửa một file (giữ nguyên dung lượng) trong lúc đang quét; thao tác trên file đó bị từ chối.
+- [ ] Bấm **Hủy quét** khi app còn đang duyệt thư mục lớn; app dừng ngay.
 - [ ] Chọn nhiều file, gồm cả file lỗi và file hợp lệ; app xử lý độc lập, báo đúng số thành công/thất bại.
 
 ## Kết quả
