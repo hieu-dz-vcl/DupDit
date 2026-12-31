@@ -2,9 +2,9 @@
 
 > **Định hướng ADR-020:** Một pipeline duy nhất: decode + normalize → pHash tìm ứng viên → SSIM xác minh → gom nhóm trực tiếp theo ảnh chuẩn, không ghép bắc cầu. Mục tiêu là các phiên bản của cùng ảnh sau nén, resize/giảm độ phân giải hoặc đổi định dạng; không mở rộng sang ảnh chỉnh sửa nội dung.
 
-Cập nhật: 2026-12-30. Main đang ở commit `816981e` (PR #69); CI main run #902 đã xanh trên Linux và Windows.
+Cập nhật: 2026-12-31. `main` hiện ở `c581ebd`; nhánh `fix/daily-review-2026-12-31` ở `13e2080`. Các thay đổi review tổng hợp chưa có trên `main`; branch `feat/m1ef-bench-tests-docs` được tách từ nhánh review đó.
 
-## Đang có trên main
+## Baseline được ghi nhận trên nhánh review (không đồng nghĩa đã có trên main)
 
 - **Core matching:** pHash 64-bit, vét cạn XOR/popcount để tìm ứng viên, cổng tỷ lệ khung hình, SSIM xác minh và gom nhóm theo ảnh chuẩn. Ngưỡng vẫn là provisional.
 - **Desktop scan:** GUI worker dùng pipeline trên; có hủy hợp tác, tiến độ theo giai đoạn và cache SQLite cho normalized luma. Cache nằm cạnh executable (`cache.db`); dữ liệu cache được tái sử dụng khi path, size và mtime không đổi.
@@ -38,9 +38,9 @@ Cập nhật: 2026-12-30. Main đang ở commit `816981e` (PR #69); CI main run 
 
 ## Kiểm tra tự động gần nhất
 
-- Main commit: `816981eb778379627c43e9e3cd9449af320cc4e9`.
-- GitHub Actions CI run #902: completed / success.
-- Không thực hiện build hoặc test local trong lần cập nhật tài liệu này.
+- `main`: `c581ebdca3aed87e8a40e9fb10eb4899254935c5`.
+- Nhánh review làm base: `fix/daily-review-2026-12-31` @ `13e2080c068ed2d9fc89058bdf83fc3b957aec30`.
+- Không có kết quả Cargo local cho thay đổi M1e/M1f trong session này; không suy diễn trạng thái CI.
 
 ## Lệnh kiểm tra
 
@@ -57,3 +57,11 @@ cargo build --release -p dupdit-app
 2. Hoàn tất checklist Windows: `docs/WINDOWS-UI-CHECKLIST.md`.
 3. Hoàn tất nghiệm thu decoder/RAM và rà các mục backlog.
 4. Sau khi benchmark và acceptance đủ tốt, mới cân nhắc gỡ code legacy; không tạo thêm pipeline matching.
+
+## Cập nhật nhánh `feat/m1ef-bench-tests-docs` (2026-12-31)
+
+- Thêm fixture positive cùng nguồn qua resize + JPEG recompression và sáu cặp hard-negative tổng hợp dùng chung bố cục/palette/texture; thêm test khẳng định positive variants vào cùng nhóm và negative không bị ghép.
+- Checklist Windows đã rút gọn, gồm Telex/IME, tên file có dấu, kéo-thả nhiều thư mục, hủy quét, Recycle Bin, Open in folder và Open in app.
+- Protocol benchmark bổ sung bảng held-out với candidate recall, final recall, hard-negative FPR, candidate volume, thời gian và peak RSS. Các stage time chưa có instrument trong harness phải ghi `NOT MEASURED`.
+- M1f chưa hoàn tất: `dupdit bench` hiện còn đo exact/dHash legacy thay vì pipeline pHash → SSIM. Không công bố số benchmark ADR-020 từ lệnh hiện tại.
+- Chưa chạy `cargo fmt`, `cargo clippy` hoặc `cargo test` trong môi trường này.

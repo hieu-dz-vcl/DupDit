@@ -8,11 +8,13 @@ use std::path::PathBuf;
 use image::{Rgb, RgbImage, imageops};
 use tempfile::TempDir;
 
-use crate::synth::{generate_sparse_graphic, save_png};
+use crate::synth::{generate_sparse_graphic, resize_rgb, save_jpeg, save_png};
 
-/// Why a pair is included in the synthetic test suite.
+/// Why a pair is included in the synthetic matching suite.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HardNegativeKind {
+    /// Same source image after an in-scope resize/recompression.
+    InScopePositiveVariant,
     /// Different image content with a deliberately shared composition and palette.
     InScopeDifferentContent,
     /// Crop, watermark/text-like overlay, or deliberate color edit; outside ADR-020.
@@ -35,10 +37,8 @@ pub struct HardNegativeSuite {
     pub pairs: Vec<HardNegativePair>,
 }
 
-/// Builds diverse synthetic negatives with shared layouts, palettes and textures.
-///
-/// All generated images are deterministic. The out-of-scope pairs are retained
-/// as explicitly labelled negatives for observing current behaviour only.
+/// Builds deterministic positive variants and negatives sharing layouts,
+/// palettes, textures, or visual structure.
 pub fn build_hard_negative_suite() -> HardNegativeSuite {
     let dir = tempfile::tempdir().expect("failed to create hard-negative fixture directory");
     let root = dir.path();
@@ -47,8 +47,30 @@ pub fn build_hard_negative_suite() -> HardNegativeSuite {
         ("warm", [246, 229, 207], [132, 65, 35]),
         ("green", [226, 239, 218], [45, 92, 53]),
         ("violet", [235, 226, 244], [83, 54, 112]),
+        ("mono", [245, 245, 245], [24, 24, 24]),
+        ("gold", [247, 232, 190], [112, 75, 22]),
     ];
     let mut pairs = Vec::new();
+
+    let source = themed_graphic(640, 480, 9_000, themes[0].1, themes[0].2);
+    let original = root.join("positive-source.png");
+    save_png(&original, &source);
+    let resized = root.join("positive-resized-recompressed.jpg");
+    save_jpeg(&resized, &resize_rgb(&source, 320, 240), 72);
+    pairs.push(HardNegativePair {
+        label: "same source, resized and JPEG recompressed",
+        kind: HardNegativeKind::InScopePositiveVariant,
+        left: original.clone(),
+        right: resized,
+    });
+    let recompressed = root.join("positive-recompressed.jpg");
+    save_jpeg(&recompressed, &source, 48);
+    pairs.push(HardNegativePair {
+        label: "same dimensions, JPEG recompressed at lower quality",
+        kind: HardNegativeKind::InScopePositiveVariant,
+        left: original.clone(),
+        right: recompressed,
+    });
 
     for (index, (theme, light, dark)) in themes.into_iter().enumerate() {
         let left = root.join(format!("{theme}-layout-a.png"));
@@ -64,10 +86,6 @@ pub fn build_hard_negative_suite() -> HardNegativeSuite {
             right,
         });
     }
-
-    let source = themed_graphic(640, 480, 20_000, themes[0].1, themes[0].2);
-    let original = root.join("out-of-scope-original.png");
-    save_png(&original, &source);
 
     let cropped = root.join("out-of-scope-crop.png");
     let crop = imageops::crop_imm(&source, 48, 32, 544, 416).to_image();

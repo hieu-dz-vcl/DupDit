@@ -3,7 +3,7 @@
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use dupdit_core::config::ScanConfig;
+use dupdit_core::config::{MAX_IMAGE_FILE_BYTES, ScanConfig};
 use dupdit_core::platform::default_platform;
 use dupdit_core::version_match::{MatchPhase, find_version_groups_with_control};
 use dupdit_core::walk::{walk_roots, walk_roots_with_control};
@@ -65,5 +65,38 @@ fn a_complete_or_cancelled_scan_leaves_the_folder_untouched() {
     .unwrap()
     .unwrap();
     assert_eq!(outcome.groups.len(), 1);
+    before.assert_unchanged(&FolderFingerprint::capture(dir.path()).unwrap());
+}
+
+#[test]
+fn scan_is_read_only_for_valid_and_over_200_mib_images() {
+    use std::fs::OpenOptions;
+
+    let dir = TempDir::new().unwrap();
+    let valid = dir.path().join("under-limit.png");
+    let oversized = dir.path().join("over-limit.jpg");
+    save_png(&valid, &generate_photo(600, 450, 40_003));
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&oversized)
+        .unwrap()
+        .set_len(MAX_IMAGE_FILE_BYTES + 1)
+        .unwrap();
+
+    let config = ScanConfig::new(vec![dir.path().to_path_buf()]);
+    let platform = default_platform();
+    let before = FolderFingerprint::capture(dir.path()).unwrap();
+    let walked = walk_roots(&config, platform.as_ref());
+    let outcome = dupdit_core::version_match::find_version_groups(&walked.files, &config).unwrap();
+
+    assert_eq!(outcome.stats.pass1_decodes, 1);
+    assert!(
+        walked.skipped.iter().any(|item| {
+            item.path == fs::canonicalize(&oversized).unwrap() && item.reason.contains("200 MiB")
+        }),
+        "oversized image must be skipped with a size-limit reason: {:#?}",
+        walked.skipped
+    );
     before.assert_unchanged(&FolderFingerprint::capture(dir.path()).unwrap());
 }

@@ -612,12 +612,16 @@ fn report(results: &[PairResult], manifest: String, candidates: u64, ssim: u64, 
             continue;
         }
         let mut c = Counts::default();
-        let (mut pos, mut candidate_hits) = (0, 0);
+        let (mut pos, mut candidate_hits, mut candidate_count) = (0, 0, 0);
+        let mut image_ids = HashSet::new();
         let (mut hn, mut hfp) = (0, 0);
         let (mut en, mut efp) = (0, 0);
         for r in &rows {
             let positive = r.pair.label == "positive";
             c.add(positive, r.matched);
+            candidate_count += usize::from(r.candidate);
+            image_ids.insert(r.pair.left.as_str());
+            image_ids.insert(r.pair.right.as_str());
             if positive {
                 pos += 1;
                 candidate_hits += usize::from(r.candidate);
@@ -636,9 +640,13 @@ fn report(results: &[PairResult], manifest: String, candidates: u64, ssim: u64, 
             c.tp, c.fp, c.fn_, c.tn
         );
         metric("precision", c.precision());
-        metric("recall", c.recall());
+        metric("final recall", c.recall());
         metric("F1", c.f1());
         metric("candidate recall", ratio(candidate_hits, pos));
+        metric(
+            "candidate pairs/image",
+            ratio(candidate_count, image_ids.len()),
+        );
         metric("hard-negative FPR", ratio(hfp, hn));
         metric("easy-negative FPR", ratio(efp, en));
     }
@@ -719,6 +727,17 @@ fn io_error(e: io::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn benchmark_report_does_not_overwrite_existing_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("existing.csv");
+        fs::write(&output, "preserve me").unwrap();
+
+        let error = write_results(&output, &[]).unwrap_err();
+        assert!(error.contains("không ghi đè"));
+        assert_eq!(fs::read_to_string(output).unwrap(), "preserve me");
+    }
+
     #[test]
     fn csv_supports_quotes_commas_and_newlines() {
         assert_eq!(

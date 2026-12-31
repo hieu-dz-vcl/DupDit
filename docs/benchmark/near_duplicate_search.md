@@ -116,3 +116,20 @@ cargo run --release -p dupdit-cli -- bench-match `
 Lệnh không ghi đè output đã tồn tại. Mỗi cặp được đánh giá riêng bằng cùng pHash → SSIM core pipeline; do đó kết quả là pairwise, không thay thế kiểm tra grouping nhiều ảnh. Báo cáo tách từng split: TP/FP/FN/TN, precision, recall, F1, candidate recall, hard-negative FPR, easy-negative FPR; kèm tổng thời gian, số lần SSIM, latency p50/p95 và SHA-256 của hai manifest CSV. Cặp byte-identical được báo riêng vì internal exact fast path không phải pHash candidate hit. `uncertain` bị loại khỏi metrics.
 
 Ảnh, CSV đã điền và `pair-results.csv` không được commit. Git chỉ chứa template và protocol. Hiện chưa có corpus ảnh thật gán nhãn trong repository; số liệu từ test tự động chỉ là kiểm thử tổng hợp.
+
+## Bảng báo cáo chuẩn (bắt buộc cho held-out test)
+
+Mỗi split phải có một dòng, không gộp development/validation/test:
+
+| Split | Positive pairs | Hard negatives | Candidate recall | Final recall | Hard-negative FPR | Candidate volume (pairs/image) | Decode/normalize | pHash/candidate search | SSIM | Total time | Peak RSS |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| held-out test |  |  |  |  |  |  |  |  |  |  |  |
+
+Bổ sung TP/FP/FN/TN, số cặp candidate, số lần SSIM, latency p50/p95, commit SHA, config và manifest SHA-256. Candidate volume được tính bằng tổng candidate pairs chia số ảnh trong split; ghi thêm tổng candidate pairs để tránh mất ngữ cảnh.
+
+**Giới hạn harness hiện tại:** `dupdit bench-match` hiện báo candidate recall, final recall, hard-negative FPR, tổng candidate pairs, tổng thời gian theo cặp và peak RSS của tiến trình. Nó chưa tách riêng decode/normalize, pHash/candidate search và SSIM thành thời gian độc lập; các ô giai đoạn này phải ghi `NOT MEASURED`, không suy diễn từ tổng thời gian. `dupdit bench` hiện vẫn chứa đường đo exact/dHash lịch sử, không được xem là benchmark ADR-020. M1f chỉ hoàn tất khi phép đo được chuyển sang pipeline pHash → SSIM và các giai đoạn được đo đúng.
+
+## Trạng thái ngưỡng
+
+Mọi ngưỡng hiện tại (bao gồm pHash radius, SSIM threshold và kích thước chuẩn hóa) đều **PROVISIONAL**. Fixture tổng hợp chỉ kiểm tra cơ chế và hồi quy; không chứng minh hiệu năng/độ chính xác trên phân phối ảnh thực tế. Chỉ xem xét hiệu chỉnh sau khi có corpus riêng tư được gán nhãn và held-out test theo ảnh nguồn ở M7.
+

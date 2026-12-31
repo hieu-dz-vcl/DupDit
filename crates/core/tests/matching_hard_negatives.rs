@@ -94,9 +94,6 @@ fn synthetic_hard_negatives_are_stable_and_do_not_chain() {
         );
     }
 
-    // Crops, watermark-like overlays and deliberate color edits are outside the
-    // product scope. Keep them in the run to observe behaviour, but do not assert
-    // that the current provisional thresholds accept or reject them.
     assert_eq!(
         suite
             .pairs
@@ -105,6 +102,24 @@ fn synthetic_hard_negatives_are_stable_and_do_not_chain() {
             .count(),
         3
     );
+}
+
+#[test]
+fn synthetic_positive_variants_survive_resize_and_jpeg_recompression() {
+    let suite = build_hard_negative_suite();
+    let mut config = ScanConfig::new(vec![suite.dir.path().to_path_buf()]);
+    config.cpu_threads = Some(2);
+
+    for pair in suite
+        .pairs
+        .iter()
+        .filter(|pair| pair.kind == HardNegativeKind::InScopePositiveVariant)
+    {
+        let outcome = run(&[pair.left.clone(), pair.right.clone()], &config);
+        assert_eq!(outcome.skipped.len(), 0, "{}", pair.label);
+        assert_eq!(outcome.groups.len(), 1, "{}", pair.label);
+        assert_eq!(outcome.groups[0].len(), 2, "{}", pair.label);
+    }
 }
 
 #[test]
@@ -157,7 +172,6 @@ fn different_content_negatives_are_also_rejected_by_ssim() {
         assert_eq!(outcome.stats.ssim_comparisons, 1, "{}", pair.label);
         assert!(outcome.groups.is_empty(), "{}", pair.label);
 
-        // Threshold-free: a recompressed version scores above a different image.
         let version = versions.path().join(format!("version-{index}.jpg"));
         save_jpeg(&version, &image::open(&pair.left).unwrap().to_rgb8(), 70);
         let same = ssim_between(&pair.left, &version, &config);

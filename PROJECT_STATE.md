@@ -1,6 +1,6 @@
 # DupDit — Project State
 
-_Last verified: 2026-12-30 (UTC)_
+_Verified: 2026-12-31 (UTC)_
 
 ## Sources of truth
 
@@ -9,11 +9,11 @@ _Last verified: 2026-12-30 (UTC)_
 - Graphify is a navigation/index layer and may lag GitHub.
 - Mark work complete only after checking source, CI, or a local acceptance test.
 
-## Current repository snapshot
+## Current repository snapshot (baseline and active work)
 
 - Repository: `hieu-dz-vcl/DupDit`; default branch: `main`.
-- Main head at verification: `816981eb778379627c43e9e3cd9449af320cc4e9` (PR #69).
-- Latest observed main CI: run #902, Linux and Windows workflow completed successfully.
+- Current `main` head: `c581ebdca3aed87e8a40e9fb10eb4899254935c5` (three task handoff files removed).
+- `fix/daily-review-2026-12-31` head: `13e2080c068ed2d9fc89058bdf83fc3b957aec30`; this feature branch is based on that head and has not been merged into `main`.
 - Matching follows ADR-020: pHash candidate retrieval → SSIM verification → reference-based grouping without transitive chaining. Thresholds remain provisional pending labelled real-image evaluation.
 - Desktop scans now use the matching pipeline, cooperative cancellation, progress reporting, and SQLite caching of normalized luma.
 - Desktop Copy/Move/Trash/permanent Delete actions are wired with confirmation and size/mtime snapshot checks. Windows manual testing is still required.
@@ -23,6 +23,8 @@ _Last verified: 2026-12-30 (UTC)_
 - Matching thresholds and hard-negative false-positive rate have not been validated against a representative real-world labelled corpus.
 
 ## Active priorities
+
+- Active implementation branch: `feat/m1ef-bench-tests-docs`. Do not treat its changes as present on `main` until the PR is merged.
 
 1. Complete the private labelled-image benchmark: positive variants, hard negatives, held-out split by source image, candidate recall, final recall, hard-negative FPR, runtime and memory.
 2. Calibrate matching thresholds only from benchmark evidence; do not add a second matching pipeline or expand scope to content edits.
@@ -38,3 +40,11 @@ _Last verified: 2026-12-30 (UTC)_
 - Work on a focused feature branch; do not push unverified changes to `main`.
 - Preserve unrelated changes and never claim tests ran without observed results.
 - Keep updates concise: changed files, branch/commit/PR, checks, and remaining blockers.
+
+## M1e/M1f review note (2026-12-31)
+
+- Synthetic matching fixtures now include JPEG recompression and resize-positive pairs, plus six deterministic shared-layout/palette hard-negative pairs. These fixtures are not real-world benchmark evidence.
+- The Windows manual checklist is reduced to the required user-facing acceptance cases.
+- The labelled benchmark protocol now specifies a held-out report table and explicitly marks unmeasured per-stage timings as `NOT MEASURED`.
+- `dupdit bench` still uses legacy exact/dHash work; per-stage timing for the ADR-020 pHash → SSIM path remains unresolved. Do not mark M1f complete until corrected and verified.
+- The required Cargo commands were not run in the cloud environment for this change; CI is the next verification gate.
