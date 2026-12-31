@@ -793,7 +793,7 @@ mod tests {
         assert!(
             load_pairs(pair_records("positive", "development"), &fixture_images())
                 .unwrap_err()
-                .contains("same source_image_id")
+                .contains("positive phải cùng source_image_id")
         );
     }
 
@@ -816,7 +816,7 @@ mod tests {
     #[test]
     fn image_validation_rejects_parent_path_traversal() {
         let csv = format!(
-            "{},a,../outside.png,,,,project-a,source-a,original,development\n",
+            "{}\na,../outside.png,,,,project-a,source-a,original,development\n",
             IMAGE_HEADERS.join(",")
         );
         let records = parse_csv(csv.as_bytes(), "images").unwrap();
