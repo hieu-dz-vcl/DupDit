@@ -88,14 +88,14 @@ fn scan_is_read_only_for_valid_and_over_200_mib_images() {
     let platform = default_platform();
     let before = FolderFingerprint::capture(dir.path()).unwrap();
     let walked = walk_roots(&config, platform.as_ref());
-    let outcome = dupdit_core::version_match::find_version_groups(&walked.files, &config)
-        .unwrap();
+    let outcome = dupdit_core::version_match::find_version_groups(&walked.files, &config).unwrap();
 
     assert_eq!(outcome.stats.pass1_decodes, 1);
     assert!(
-        outcome.skipped.iter().any(|item| {
-            item.path == oversized && item.reason.contains("200 MiB")
-        }),
+        outcome
+            .skipped
+            .iter()
+            .any(|item| { item.path == oversized && item.reason.contains("200 MiB") }),
         "oversized image must be skipped with a size-limit reason: {:#?}",
         outcome.skipped
     );
