@@ -14,7 +14,7 @@ use dupdit_core::file_ops::{
 };
 use dupdit_core::platform::default_platform;
 use eframe::egui;
-use scan_worker::{DuplicateGroup, ImageRow, ScanMessage, start_scan_cancellable};
+use scan_worker::{DuplicateGroup, ScanMessage, start_scan_cancellable};
 
 const BEIGE_BG: egui::Color32 = egui::Color32::from_rgb(246, 240, 228);
 const ROW_HEIGHT: f32 = 160.0;
@@ -764,6 +764,7 @@ fn format_bytes(bytes: u64) -> String {
 #[cfg(test)]
 mod worker_disconnect_tests {
     use super::*;
+    use crate::scan_worker::ImageRow;
     use std::sync::mpsc;
 
     #[test]
