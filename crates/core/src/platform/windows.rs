@@ -103,10 +103,8 @@ fn normalize_windows_path(path: &Path) -> PathBuf {
     }
 
     let bytes = backslash_normalized.as_bytes();
-    let is_drive_abs = bytes.len() >= 3
-        && bytes[0].is_ascii_alphabetic()
-        && bytes[1] == b':'
-        && bytes[2] == b'\\';
+    let is_drive_abs =
+        bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\';    
 
     if is_drive_abs && backslash_normalized.len() >= LONG_PATH_THRESHOLD {
         return PathBuf::from(format!(r"\\?\{backslash_normalized}"));
