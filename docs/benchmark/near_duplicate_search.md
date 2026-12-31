@@ -80,7 +80,7 @@ Không lấy candidate recall thay cho final recall. Không báo một điểm a
 
 ## Giới hạn hiện tại
 
-Repo chưa có corpus ảnh thật đã gán nhãn. Protocol này chỉ định cách đánh giá; chưa có số liệu chứng minh ngưỡng hoặc chất lượng matching.
+Repo chưa có corpus ảnh thật đã gán nhãn. Protocol này chỉ định cách đánh giá; chưa có số liệu chứng minh ngưỡng hoặc chất lượng matching. Hướng dẫn PowerShell hiện tại dùng `dupdit scan` một lần cho mỗi cặp; đây là runner pairwise thủ công, không phải benchmark toàn thư viện và không đo đầy đủ từng giai đoạn/peak RSS. Nhánh `feat/matching-benchmark-harness` bổ sung `dupdit bench-match`, nhưng chưa nằm trên main tại snapshot này.
 
 
 ## Thực hành trên dữ liệu thật (Windows / PowerShell 7)
@@ -163,7 +163,7 @@ $Results = foreach ($pair in $Pairs) {
         $CandidateLine = [regex]::Match($Log, 'pHash:\s*(\d+)\s*cặp')
         if (-not $CandidateLine.Success) { throw "Không đọc được candidate count ở pair $($pair.pair_id):`n$Log" }
         $Candidate = [int]$CandidateLine.Groups[1].Value
-        $Members = @(Import-Csv $OutCsv | Where-Object { $_.role -eq 'member' })
+        $Members = @(Import-Csv $OutCsv | Where-Object { $_.role -eq 'member' -and $_.reason -eq 'phash_ssim' })
         [pscustomobject]@{
             pair_id = $pair.pair_id
             split = $pair.split
@@ -205,4 +205,4 @@ Script cần PowerShell 7 và Rust/Cargo; lần chạy đầu sẽ build CLI. K�
 - **Final recall** = positive có `final_match=1` / tổng positive.
 - **Hard-negative FPR** = hard negative có `final_match=1` / tổng hard negative.
 
-Mỗi lần chạy scan chỉ chứa hai ảnh, do đó `candidate` phản ánh pHash retrieval và `final_match` phản ánh kết quả cuối sau SSIM. Đây là phép đo pairwise của pipeline hiện tại; nó không thay thế kiểm tra grouping trên các nhóm nhiều ảnh. Giữ `pair-results.csv`, ảnh và hai CSV đã điền ngoài Git; chỉ chia sẻ số liệu tổng hợp và ID đã ẩn danh.
+Mỗi lần chạy scan chỉ chứa hai ảnh, do đó `candidate` phản ánh pHash retrieval và `final_match` chỉ tính member có `reason=phash_ssim` (đã qua SSIM). Member `byte_identical` bị loại khỏi final-match metric vì nhánh tối ưu byte-identical không phải phép xác minh SSIM; không dùng cặp byte-identical làm positive/hard-negative trong các metric pHash/SSIM. Đây là phép đo pairwise của pipeline hiện tại; nó không thay thế kiểm tra grouping trên các nhóm nhiều ảnh. Giữ `pair-results.csv`, ảnh và hai CSV đã điền ngoài Git; chỉ chia sẻ số liệu tổng hợp và ID đã ẩn danh.
