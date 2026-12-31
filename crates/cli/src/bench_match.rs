@@ -34,11 +34,13 @@ const PAIR_HEADERS: &[&str] = &[
 const LABELS: &[&str] = &["positive", "hard_negative", "easy_negative", "uncertain"];
 const SPLITS: &[&str] = &["development", "validation", "test"];
 
+#[derive(Debug)]
 struct ImageRow {
     file: WalkedFile,
     split: String,
     source: String,
 }
+#[derive(Debug)]
 struct PairRow {
     id: String,
     left: String,
@@ -746,6 +748,78 @@ mod tests {
             validate_table(t, IMAGE_HEADERS, "images")
                 .unwrap_err()
                 .contains("sha256")
+        );
+    }
+
+    fn fixture_images() -> HashMap<String, ImageRow> {
+        use std::time::SystemTime;
+        [("a", "source-a"), ("b", "source-b")]
+            .into_iter()
+            .map(|(id, source)| {
+                (
+                    id.to_owned(),
+                    ImageRow {
+                        file: WalkedFile {
+                            path: PathBuf::from(format!("{id}.png")),
+                            size: 100,
+                            mtime: SystemTime::UNIX_EPOCH,
+                            ext: "png".into(),
+                        },
+                        split: "development".into(),
+                        source: source.into(),
+                    },
+                )
+            })
+            .collect()
+    }
+
+    fn pair_records(label: &str, split: &str) -> Vec<Vec<String>> {
+        parse_csv(
+            format!(
+                "pair_id,left_image_id,right_image_id,label,case_family,split,annotation_note\np1,a,b,{label},fixture,{split},"
+            )
+            .as_bytes(),
+            "pairs",
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn pair_validation_rejects_positive_pairs_from_different_sources() {
+        assert!(
+            load_pairs(pair_records("positive", "development"), &fixture_images())
+                .unwrap_err()
+                .contains("same source_image_id")
+        );
+    }
+
+    #[test]
+    fn pair_validation_rejects_split_mismatch_and_negative_same_source() {
+        let mut images = fixture_images();
+        images.get_mut("b").unwrap().source = "source-a".into();
+        assert!(
+            load_pairs(pair_records("hard_negative", "development"), &images)
+                .unwrap_err()
+                .contains("negative")
+        );
+        assert!(
+            load_pairs(pair_records("uncertain", "test"), &fixture_images())
+                .unwrap_err()
+                .contains("split")
+        );
+    }
+
+    #[test]
+    fn image_validation_rejects_parent_path_traversal() {
+        let csv = format!(
+            "{},a,../outside.png,,,,project-a,source-a,original,development\n",
+            IMAGE_HEADERS.join(",")
+        );
+        let records = parse_csv(csv.as_bytes(), "images").unwrap();
+        assert!(
+            load_images(Path::new("."), records)
+                .unwrap_err()
+                .contains("relative_path")
         );
     }
 }
