@@ -220,7 +220,9 @@ fn load_images(
     records: Vec<Vec<String>>,
 ) -> Result<HashMap<String, ImageRow>, String> {
     let rows = validate_table(records, IMAGE_HEADERS, "images")?;
+    let product = ScanConfig::new(Vec::new());
     let mut images = HashMap::new();
+    let mut seen_paths = HashSet::new();
     let mut project_splits = HashMap::<String, String>::new();
     let mut source_splits = HashMap::<String, String>::new();
     for (line, row) in rows {
@@ -289,6 +291,24 @@ fn load_images(
         if ext.is_empty() {
             return Err(format!(
                 "images.csv dòng {line}: file thiếu extension: {rel}"
+            ));
+        }
+        // The matcher alone does not apply the walk's filters; a pair the product
+        // would never see must not count towards its recall.
+        if !product.allows_extension(&ext) {
+            return Err(format!(
+                "images.csv dòng {line}: sản phẩm không quét đuôi file .{ext}: {rel}"
+            ));
+        }
+        if md.len() < product.min_bytes {
+            return Err(format!(
+                "images.csv dòng {line}: file nhỏ hơn min_bytes ({} byte), sản phẩm sẽ bỏ qua: {rel}",
+                product.min_bytes
+            ));
+        }
+        if !seen_paths.insert(path.clone()) {
+            return Err(format!(
+                "images.csv dòng {line}: hai image_id trỏ cùng một file: {rel}"
             ));
         }
         let expected = field(&row, "sha256");
@@ -811,6 +831,38 @@ mod tests {
                 .unwrap_err()
                 .contains("split")
         );
+    }
+
+    fn image_records(rows: &[(&str, &str)]) -> Vec<Vec<String>> {
+        let mut csv = IMAGE_HEADERS.join(",") + "\n";
+        for (id, rel) in rows {
+            csv += &format!("{id},{rel},,,,,project-a,source-a,original,development\n");
+        }
+        parse_csv(csv.as_bytes(), "images").unwrap()
+    }
+
+    fn corpus(name: &str, bytes: usize) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("dupdit-bench-{name}-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("a.png"), vec![0u8; bytes]).unwrap();
+        fs::canonicalize(root).unwrap()
+    }
+
+    #[test]
+    fn image_validation_rejects_files_the_product_scan_would_not_see() {
+        let root = corpus("small", 100);
+        let error = load_images(&root, image_records(&[("a", "a.png")])).unwrap_err();
+        assert!(error.contains("min_bytes"), "{error}");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_validation_rejects_two_ids_for_one_file() {
+        let root = corpus("twice", 20 * 1024);
+        let error =
+            load_images(&root, image_records(&[("a", "a.png"), ("b", "./a.png")])).unwrap_err();
+        assert!(error.contains("cùng một file"), "{error}");
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
