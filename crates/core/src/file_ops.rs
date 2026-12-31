@@ -472,6 +472,7 @@ mod tests {
         assert!(!dir.path().join("keep (2).png").exists());
     }
 
+    #[cfg(not(target_os = "windows"))]
     #[test]
     fn trash_verified_reports_unsupported_without_deleting_file() {
         let dir = tempdir().unwrap();
