@@ -9,5 +9,7 @@ pub mod suite;
 pub mod synth;
 
 pub use fingerprint::{FileFingerprint, FolderFingerprint};
-pub use hard_negatives::{HardNegativeKind, HardNegativePair, HardNegativeSuite, build_hard_negative_suite};
+pub use hard_negatives::{
+    HardNegativeKind, HardNegativePair, HardNegativeSuite, build_hard_negative_suite,
+};
 pub use suite::{AcceptanceSuite, ExpectedGroup, SuiteMatchKind, build_acceptance_suite};

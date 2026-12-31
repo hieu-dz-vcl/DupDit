@@ -71,7 +71,10 @@ pub fn build_hard_negative_suite() -> HardNegativeSuite {
 
     let cropped = root.join("out-of-scope-crop.png");
     let crop = imageops::crop_imm(&source, 48, 32, 544, 416).to_image();
-    save_png(&cropped, &imageops::resize(&crop, 640, 480, imageops::FilterType::Triangle));
+    save_png(
+        &cropped,
+        &imageops::resize(&crop, 640, 480, imageops::FilterType::Triangle),
+    );
     pairs.push(HardNegativePair {
         label: "cropped version (outside ADR-020)",
         kind: HardNegativeKind::OutOfScopeTransformation,
@@ -119,9 +122,8 @@ fn themed_graphic(width: u32, height: u32, seed: u64, light: [u8; 3], dark: [u8;
         let value = source.get_pixel(x, y)[0];
         let amount = f32::from(value) / 255.0;
         let channel = |index: usize| {
-            (f32::from(dark[index]) * (1.0 - amount)
-                + f32::from(light[index]) * amount)
-                .round() as u8
+            (f32::from(dark[index]) * (1.0 - amount) + f32::from(light[index]) * amount).round()
+                as u8
         };
         *pixel = Rgb([channel(0), channel(1), channel(2)]);
     }

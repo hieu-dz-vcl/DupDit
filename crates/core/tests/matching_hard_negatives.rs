@@ -24,7 +24,11 @@ fn walked(path: &Path) -> WalkedFile {
         path: path.to_path_buf(),
         size: metadata.len(),
         mtime: metadata.modified().unwrap(),
-        ext: path.extension().unwrap().to_string_lossy().to_ascii_lowercase(),
+        ext: path
+            .extension()
+            .unwrap()
+            .to_string_lossy()
+            .to_ascii_lowercase(),
     }
 }
 
@@ -64,9 +68,16 @@ fn synthetic_hard_negatives_are_stable_and_do_not_chain() {
     let first = run(&paths, &config);
     let second = run(&paths, &config);
 
-    assert_eq!(first.groups, second.groups, "matching must be deterministic");
+    assert_eq!(
+        first.groups, second.groups,
+        "matching must be deterministic"
+    );
     assert_eq!(first.skipped, second.skipped);
-    assert!(first.skipped.is_empty(), "fixtures should decode: {:#?}", first.skipped);
+    assert!(
+        first.skipped.is_empty(),
+        "fixtures should decode: {:#?}",
+        first.skipped
+    );
 
     for pair in suite
         .pairs
@@ -113,7 +124,10 @@ fn synthetic_similarity_chain_uses_reference_matching_not_transitive_closure() {
     let ab = ssim_between(&a, &b, &config);
     let bc = ssim_between(&b, &c, &config);
     let ac = ssim_between(&a, &c, &config);
-    assert!(ac < ab.min(bc), "fixture must form a chain: {ab}, {bc}, {ac}");
+    assert!(
+        ac < ab.min(bc),
+        "fixture must form a chain: {ab}, {bc}, {ac}"
+    );
     config.matching.ssim_min_score = (ac + ab.min(bc)) / 2.0;
 
     let outcome = run(&[a.clone(), b.clone(), c.clone()], &config);
