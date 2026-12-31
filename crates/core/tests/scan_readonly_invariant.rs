@@ -1,0 +1,69 @@
+//! Safety rule 1: a scan reads user files and nothing else, also when cancelled.
+
+use std::fs;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use dupdit_core::config::ScanConfig;
+use dupdit_core::platform::default_platform;
+use dupdit_core::version_match::{MatchPhase, find_version_groups_with_control};
+use dupdit_core::walk::{walk_roots, walk_roots_with_control};
+use dupdit_testkit::FolderFingerprint;
+use dupdit_testkit::synth::{generate_photo, save_jpeg, save_png};
+use tempfile::TempDir;
+
+#[test]
+fn a_complete_or_cancelled_scan_leaves_the_folder_untouched() {
+    let dir = TempDir::new().unwrap();
+    let cache = TempDir::new().unwrap();
+    let photo = generate_photo(600, 450, 40_001);
+    save_png(&dir.path().join("source.png"), &photo);
+    save_jpeg(&dir.path().join("version.jpg"), &photo, 70);
+    fs::copy(dir.path().join("source.png"), dir.path().join("copy.png")).unwrap();
+    save_png(
+        &dir.path().join("other.png"),
+        &generate_photo(600, 450, 40_002),
+    );
+    fs::write(dir.path().join("broken.jpg"), vec![7u8; 20_000]).unwrap();
+
+    let mut config = ScanConfig::new(vec![dir.path().to_path_buf()]);
+    config.min_bytes = 0;
+    config.cpu_threads = Some(2);
+    let platform = default_platform();
+    let before = FolderFingerprint::capture(dir.path()).unwrap();
+
+    let stopped = walk_roots_with_control(&config, platform.as_ref(), || false);
+    assert!(stopped.cancelled);
+    let walked = walk_roots(&config, platform.as_ref());
+    assert_eq!(walked.files.len(), 5);
+
+    // Cancelled runs come first, so none of them is served by a warm cache.
+    config.cache_path = Some(cache.path().join("cache.db"));
+    for stop_at in [
+        MatchPhase::Clustering,
+        MatchPhase::Hashing,
+        MatchPhase::Verifying,
+    ] {
+        let cancel = AtomicBool::new(false);
+        let outcome =
+            find_version_groups_with_control(&walked.files, &config, &cancel, &|phase, _, _| {
+                if phase == stop_at {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            })
+            .unwrap();
+        assert!(cancel.load(Ordering::Relaxed), "{stop_at:?} never reported");
+        assert!(outcome.is_none(), "{stop_at:?} returned partial results");
+        before.assert_unchanged(&FolderFingerprint::capture(dir.path()).unwrap());
+    }
+
+    let outcome = find_version_groups_with_control(
+        &walked.files,
+        &config,
+        &AtomicBool::new(false),
+        &|_, _, _| {},
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(outcome.groups.len(), 1);
+    before.assert_unchanged(&FolderFingerprint::capture(dir.path()).unwrap());
+}

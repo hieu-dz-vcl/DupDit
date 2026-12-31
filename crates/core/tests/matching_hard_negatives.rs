@@ -14,7 +14,7 @@ use dupdit_core::ssim::compare_luma;
 use dupdit_core::version_match::{MatchOutcome, VersionGroup, find_version_groups};
 use dupdit_core::walk::WalkedFile;
 use dupdit_testkit::hard_negatives::{HardNegativeKind, build_hard_negative_suite};
-use dupdit_testkit::synth::{generate_photo, save_bmp, save_png};
+use dupdit_testkit::synth::{generate_photo, save_bmp, save_jpeg, save_png};
 use image::imageops;
 use tempfile::TempDir;
 
@@ -135,4 +135,33 @@ fn synthetic_similarity_chain_uses_reference_matching_not_transitive_closure() {
     let expected: BTreeSet<_> = [a.clone(), b.clone()].into_iter().collect();
     assert_eq!(group_members(&outcome.groups[0]), expected);
     assert!(!group_members(&outcome.groups[0]).contains(&c));
+}
+
+/// With the default radius these pairs never get past pHash, so this test opens
+/// pHash completely to make sure SSIM itself sees and rejects them.
+#[test]
+fn different_content_negatives_are_also_rejected_by_ssim() {
+    let suite = build_hard_negative_suite();
+    let versions = TempDir::new().unwrap();
+    let mut config = ScanConfig::new(vec![suite.dir.path().to_path_buf()]);
+    config.cpu_threads = Some(2);
+    config.matching.phash_max_distance = 64;
+
+    for (index, pair) in suite
+        .pairs
+        .iter()
+        .filter(|pair| pair.kind == HardNegativeKind::InScopeDifferentContent)
+        .enumerate()
+    {
+        let outcome = run(&[pair.left.clone(), pair.right.clone()], &config);
+        assert_eq!(outcome.stats.ssim_comparisons, 1, "{}", pair.label);
+        assert!(outcome.groups.is_empty(), "{}", pair.label);
+
+        // Threshold-free: a recompressed version scores above a different image.
+        let version = versions.path().join(format!("version-{index}.jpg"));
+        save_jpeg(&version, &image::open(&pair.left).unwrap().to_rgb8(), 70);
+        let same = ssim_between(&pair.left, &version, &config);
+        let different = ssim_between(&pair.left, &pair.right, &config);
+        assert!(different < same, "{different} >= {same}: {}", pair.label);
+    }
 }
