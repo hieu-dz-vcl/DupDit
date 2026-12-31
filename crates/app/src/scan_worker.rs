@@ -223,10 +223,15 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
                 image.thumbnail = Some(Box::new(downsample_gray64(&decoded.gray256)));
             }
             processed += 1;
-            if processed.is_multiple_of(16) || processed == preview_target {
-                let _ = sender.send(ScanMessage::Status(format!(
-                    "Đang tạo ảnh xem trước {processed}/{preview_target}…"
-                )));
+            if (processed.is_multiple_of(16) || processed == preview_target)
+                && sender
+                    .send(ScanMessage::Status(format!(
+                        "Đang tạo ảnh xem trước {processed}/{preview_target}…"
+                    )))
+                    .is_err()
+            {
+                cancel.store(true, Ordering::Relaxed);
+                return;
             }
         }
         if processed >= MAX_PREVIEWS {
