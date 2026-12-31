@@ -659,7 +659,7 @@ fn sha256_parts(a: &[u8], b: &[u8]) -> String {
     h.update(a);
     h.update((b.len() as u64).to_le_bytes());
     h.update(b);
-    format!("{:x}", h.finalize())
+    hex_digest(&h.finalize())
 }
 fn sha256_file(path: &Path) -> io::Result<String> {
     let mut f = std::fs::File::open(path)?;
@@ -672,8 +672,18 @@ fn sha256_file(path: &Path) -> io::Result<String> {
         }
         h.update(&buf[..n]);
     }
-    Ok(format!("{:x}", h.finalize()))
+    Ok(hex_digest(&h.finalize()))
 }
+fn hex_digest(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        output.push(HEX[(byte >> 4) as usize] as char);
+        output.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    output
+}
+
 fn io_error(e: io::Error) -> String {
     e.to_string()
 }
