@@ -92,13 +92,9 @@ fn scan_is_read_only_for_valid_and_over_200_mib_images() {
 
     assert_eq!(outcome.stats.pass1_decodes, 1);
     assert!(
-        walked
-            .skipped
-            .iter()
-            .any(|item| {
-                item.path == fs::canonicalize(&oversized).unwrap()
-                    && item.reason.contains("200 MiB")
-            }),
+        walked.skipped.iter().any(|item| {
+            item.path == fs::canonicalize(&oversized).unwrap() && item.reason.contains("200 MiB")
+        }),
         "oversized image must be skipped with a size-limit reason: {:#?}",
         walked.skipped
     );
