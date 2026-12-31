@@ -291,7 +291,10 @@ mod tests {
         ];
 
         assert_eq!(run(&args), ExitCode::FAILURE);
-        assert_eq!(std::fs::read_to_string(csv).unwrap(), "keep existing contents");
+        assert_eq!(
+            std::fs::read_to_string(csv).unwrap(),
+            "keep existing contents"
+        );
     }
 
     #[test]
