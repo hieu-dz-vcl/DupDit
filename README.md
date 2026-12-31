@@ -29,7 +29,7 @@ DupDit is **not** intended to find images that merely look alike. Crops, waterma
 | Image previews and grouped results | Implemented; results appear after matching completes |
 | SQLite cache for normalized image data | Integrated into desktop scans |
 | Copy, Move, and permanent Delete | Implemented with confirmation and file-snapshot checks |
-| Windows Recycle Bin / Trash | Not implemented; the Windows platform reports Unsupported and the GUI disables the action |
+| Windows Recycle Bin / Trash | Implemented in the platform layer but disabled until verified on a real machine; the GUI disables the action |
 | CLI `scan` using pHash + SSIM, optional CSV export | Implemented |
 | Labelled real-world benchmark and calibrated thresholds | Not yet complete |
 | Windows IME, font, and large-list manual acceptance | Requires Windows testing |
@@ -107,7 +107,7 @@ The `exact` command and parts of the old dHash implementation are legacy utiliti
 
 - Scanning does not modify source images. The desktop cache and skipped-file log are separate application outputs.
 - Copy, Move, and permanent Delete require an explicit confirmation.
-- Windows Recycle Bin / Trash is not available yet; Delete does not move files to the Recycle Bin.
+- Windows Recycle Bin / Trash is not enabled yet; Delete does not move files to the Recycle Bin.
 - Before acting, the app checks that each selected file is still a regular file with the scanned size and modification time.
 - Destination name collisions are handled without intentionally overwriting existing files.
 - Matching thresholds have not been calibrated on a representative real-world corpus.

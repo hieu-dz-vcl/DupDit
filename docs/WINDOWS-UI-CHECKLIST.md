@@ -47,6 +47,14 @@ Chỉ dùng file thử có thể xóa và thư mục đích tạm.
 - [ ] Bấm **Hủy quét** khi app còn đang duyệt thư mục lớn; app dừng ngay.
 - [ ] Chọn nhiều file, gồm cả file lỗi và file hợp lệ; app xử lý độc lập, báo đúng số thành công/thất bại.
 
+## Thùng rác, Open in folder, Open in app (chưa bật trên giao diện)
+
+Cần Rust và source của branch. Các lệnh chỉ dùng file tạm do test tự tạo.
+
+- [ ] `cargo test -p dupdit-core recycle_bin_ -- --ignored --nocapture`: test đạt; mở Thùng rác thấy file có tên như dòng in ra; bấm Restore được.
+- [ ] `cargo test -p dupdit-core manual_reveal_and_open -- --ignored --nocapture`: Explorer mở và chọn đúng file; ảnh mở bằng app mặc định.
+- [ ] Đường dẫn dài hơn 260 ký tự: quét được, Copy/Move được (Thùng rác và Open sẽ báo lỗi, không xóa gì).
+
 ## Kết quả
 
 Ghi Windows version, IME/bộ gõ, kết quả từng mục và ảnh chụp lỗi. Mục không thực hiện được ghi **NOT RUN**; không đánh dấu đạt theo suy đoán.
