@@ -31,6 +31,14 @@ pub fn run(args: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    // Checked up front: a scan can take hours, too long to find this out afterwards.
+    if let Some(path) = &csv_path
+        && let Err(message) = check_csv_target(path)
+    {
+        eprintln!("Không xuất được CSV {}: {message}", path.display());
+        return ExitCode::FAILURE;
+    }
+
     let started = Instant::now();
     let platform = default_platform();
     let walked = walk_roots(&config, platform.as_ref());
@@ -49,6 +57,8 @@ pub fn run(args: &[String]) -> ExitCode {
         eprintln!("Không ghi được skipped.txt: {error}");
     }
 
+    // A failed export still prints the results below.
+    let mut status = ExitCode::SUCCESS;
     if let Some(path) = csv_path {
         match OpenOptions::new()
             .write(true)
@@ -59,7 +69,7 @@ pub fn run(args: &[String]) -> ExitCode {
             Ok(()) => println!("Đã xuất CSV: {}", path.display()),
             Err(error) => {
                 eprintln!("Không xuất được CSV {}: {error}", path.display());
-                return ExitCode::FAILURE;
+                status = ExitCode::FAILURE;
             }
         }
     }
@@ -131,7 +141,18 @@ pub fn run(args: &[String]) -> ExitCode {
     }
 
     // Source paths are strictly read-only. CSV uses create_new so an existing file is never overwritten.
-    ExitCode::SUCCESS
+    status
+}
+
+fn check_csv_target(path: &std::path::Path) -> Result<(), &'static str> {
+    if std::fs::symlink_metadata(path).is_ok() {
+        return Err("file đã tồn tại, không ghi đè");
+    }
+    let parent = path.parent().filter(|dir| !dir.as_os_str().is_empty());
+    if parent.is_some_and(|dir| !dir.is_dir()) {
+        return Err("thư mục chứa file không tồn tại");
+    }
+    Ok(())
 }
 
 fn write_version_groups_csv<W: Write>(mut writer: W, groups: &[VersionGroup]) -> io::Result<()> {
@@ -284,6 +305,18 @@ mod tests {
         assert_eq!(std::fs::read(&source).unwrap(), original_contents);
         assert_eq!(metadata.modified().unwrap(), original_modified);
         assert!(csv.is_file());
+    }
+
+    #[test]
+    fn unusable_csv_target_is_rejected_before_scanning() {
+        let directory = TestDirectory::new();
+        let existing = directory.0.join("results.csv");
+        std::fs::write(&existing, "keep").unwrap();
+
+        assert!(check_csv_target(&existing).is_err());
+        assert!(check_csv_target(&directory.0.join("missing").join("a.csv")).is_err());
+        assert!(check_csv_target(&directory.0.join("new.csv")).is_ok());
+        assert!(check_csv_target(std::path::Path::new("new-in-cwd.csv")).is_ok());
     }
 
     #[test]
