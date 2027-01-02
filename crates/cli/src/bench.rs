@@ -1,22 +1,48 @@
-use std::fs::File;
-use std::io::{self, Read};
 use std::process::ExitCode;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use dupdit_core::config::ScanConfig;
-use dupdit_core::decode::{MemoryBudget, decode_file};
-use dupdit_core::exact::find_exact_groups;
-use dupdit_core::hash::{dhash64, dhash256};
-use dupdit_core::matcher::count_candidate_pairs_from_hashes;
 use dupdit_core::platform::Platform;
+use dupdit_core::version_match::{MatchPhase, find_version_groups_with_control};
 use dupdit_core::walk::walk_roots;
 
-const READ_BUFFER_SIZE: usize = 64 * 1024;
+#[derive(Default)]
+struct PhaseTimings {
+    current: Option<(MatchPhase, Instant)>,
+    clustering: Duration,
+    hashing: Duration,
+    verifying: Duration,
+}
 
-/// Measures the main read-only scan stages without retaining decoded images.
-///
-/// Decode and dHash timings are accumulated separately per file so the
-/// benchmark's memory use remains bounded by one decoder result plus hashes.
+impl PhaseTimings {
+    fn record(&mut self, phase: MatchPhase, now: Instant) {
+        if let Some((prev, started)) = self.current {
+            if prev == phase {
+                return;
+            }
+            self.add(prev, now.saturating_duration_since(started));
+        }
+        self.current = Some((phase, now));
+    }
+
+    fn finish(&mut self, now: Instant) {
+        if let Some((prev, started)) = self.current.take() {
+            self.add(prev, now.saturating_duration_since(started));
+        }
+    }
+
+    fn add(&mut self, phase: MatchPhase, elapsed: Duration) {
+        match phase {
+            MatchPhase::Clustering => self.clustering += elapsed,
+            MatchPhase::Hashing => self.hashing += elapsed,
+            MatchPhase::Verifying => self.verifying += elapsed,
+        }
+    }
+}
+
+/// Measures the read-only ADR-020 scan pipeline (walk, pHash clustering/hashing, SSIM verify).
 pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
     let total_started = Instant::now();
 
@@ -29,106 +55,79 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
         .iter()
         .fold(0_u64, |sum, file| sum.saturating_add(file.size));
 
-    let read_started = Instant::now();
-    let mut bytes_read = 0_u64;
-    let mut read_errors = Vec::new();
-    for file in &walked.files {
-        match read_file_bytes(&file.path) {
-            Ok(bytes) => bytes_read = bytes_read.saturating_add(bytes),
-            Err(error) => read_errors.push((file.path.clone(), error.to_string())),
+    let cancel = AtomicBool::new(false);
+    let timings = Mutex::new(PhaseTimings::default());
+    let progress = |phase: MatchPhase, _done: usize, _total: usize| {
+        if let Ok(mut guard) = timings.lock() {
+            guard.record(phase, Instant::now());
         }
-    }
-    let read_elapsed = read_started.elapsed();
-
-    let exact_started = Instant::now();
-    let exact = find_exact_groups(&walked.files);
-    let exact_elapsed = exact_started.elapsed();
-
-    let budget = MemoryBudget::new(config.mem_budget_bytes);
-    let mut hashes = Vec::with_capacity(walked.files.len());
-    let mut hashes256_count = 0usize;
-    let mut decoded_count = 0usize;
-    let mut short_images = 0usize;
-    let mut decode_errors = Vec::new();
-    let mut decode_elapsed = Duration::ZERO;
-    let mut hash_elapsed = Duration::ZERO;
-
-    for file in &walked.files {
-        let decode_started = Instant::now();
-        let decoded = decode_file(&file.path, &budget);
-        decode_elapsed += decode_started.elapsed();
-
-        match decoded {
-            Ok(decoded) => {
-                if decoded.width.min(decoded.height) < config.min_short_side {
-                    short_images += 1;
-                    continue;
-                }
-
-                let hash_started = Instant::now();
-                hashes.push(dhash64(&decoded.gray256));
-                let _hash256 = dhash256(&decoded.gray256);
-                hashes256_count += 1;
-                hash_elapsed += hash_started.elapsed();
-                decoded_count += 1;
-            }
-            Err(error) => decode_errors.push((file.path.clone(), error.to_string())),
-        }
-    }
+    };
 
     let match_started = Instant::now();
-    let candidate_pair_count = count_candidate_pairs_from_hashes(&hashes, config.max_dist);
+    let outcome = match find_version_groups_with_control(&walked.files, config, &cancel, &progress)
+    {
+        Ok(Some(outcome)) => outcome,
+        Ok(None) => {
+            eprintln!("Benchmark đã bị hủy.");
+            return ExitCode::FAILURE;
+        }
+        Err(error) => {
+            eprintln!("Lỗi cấu hình benchmark: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     let match_elapsed = match_started.elapsed();
 
-    for skipped in &walked.skipped {
+    let phase_timings = match timings.into_inner() {
+        Ok(mut inner) => {
+            inner.finish(Instant::now());
+            inner
+        }
+        Err(poisoned) => {
+            let mut inner = poisoned.into_inner();
+            inner.finish(Instant::now());
+            inner
+        }
+    };
+
+    for skipped in walked.skipped.iter().chain(outcome.skipped.iter()) {
         eprintln!("Bỏ qua: {} ({})", skipped.path.display(), skipped.reason);
     }
-    for skipped in &exact.skipped {
-        eprintln!("Bỏ qua: {} ({})", skipped.path.display(), skipped.reason);
-    }
-    for (path, reason) in read_errors.iter().chain(decode_errors.iter()) {
-        eprintln!("Bỏ qua: {} ({reason})", path.display());
-    }
 
-    let skipped_count = walked.skipped.len()
-        + exact.skipped.len()
-        + read_errors.len()
-        + decode_errors.len()
-        + short_images;
+    let skipped_count = walked.skipped.len() + outcome.skipped.len();
+    let stats = &outcome.stats;
 
-    println!("DupDit benchmark — chỉ đọc, không thay đổi file nguồn");
-    println!("File ứng viên:              {}", walked.files.len());
+    println!("DupDit benchmark (ADR-020 pHash + SSIM) — chỉ đọc, không thay đổi file nguồn");
+    println!("File ứng viên sau walk:     {}", walked.files.len());
+    println!("File đưa vào matcher:       {}", stats.input_files);
     println!("Tổng dung lượng:            {}", format_bytes(total_bytes));
-    println!("Byte đọc ở lượt đo riêng:   {}", format_bytes(bytes_read));
-    println!("Nhóm trùng tuyệt đối:       {}", exact.groups.len());
-    println!("Ảnh giải mã và hash:        {decoded_count}");
-    println!("dHash256 đã tính:           {hashes256_count}");
-    println!("Ảnh dưới cạnh ngắn tối thiểu: {short_images}");
-    println!("Cặp ứng viên dHash64:       {}", candidate_pair_count);
+    println!("Cụm byte-identical:         {}", stats.exact_clusters);
+    println!("Decode Pass 1 (pHash):      {}", stats.pass1_decodes);
+    println!("Cache hits (SQLite):        {}", stats.cache_hits);
+    println!("Cặp ứng viên pHash:         {}", stats.candidate_pairs);
+    println!("Phép so sánh SSIM:          {}", stats.ssim_comparisons);
+    println!("Decode Pass 2 (SSIM):       {}", stats.pass2_decodes);
+    println!("Nhóm phiên bản tìm được:    {}", outcome.groups.len());
     println!("Mục bị bỏ qua/lỗi đọc:      {skipped_count}");
     println!();
     println!(
-        "Duyệt thư mục:              {}",
+        "Duyệt thư mục (walk):       {}",
         format_duration(walk_elapsed)
     );
     println!(
-        "Đọc tuần tự:                {}",
-        format_duration(read_elapsed)
+        "Clustering (exact):         {}",
+        format_duration(phase_timings.clustering)
     );
     println!(
-        "Hash file exact:            {}",
-        format_duration(exact_elapsed)
+        "Hashing (decode + pHash):   {}",
+        format_duration(phase_timings.hashing)
     );
     println!(
-        "Giải mã ảnh:                {}",
-        format_duration(decode_elapsed)
+        "Verifying (SSIM + group):   {}",
+        format_duration(phase_timings.verifying)
     );
     println!(
-        "Tính dHash64 + dHash256:    {}",
-        format_duration(hash_elapsed)
-    );
-    println!(
-        "Tìm ứng viên:               {}",
+        "Tổng matcher ADR-020:       {}",
         format_duration(match_elapsed)
     );
     println!(
@@ -142,22 +141,8 @@ pub fn run_benchmark(config: &ScanConfig, platform: &dyn Platform) -> ExitCode {
         "Tổng thời gian:             {}",
         format_duration(total_started.elapsed())
     );
-    println!("Lưu ý: cặp dHash64 là ứng viên, chưa qua ba cổng xác minh SPEC §5.5.");
 
     ExitCode::SUCCESS
-}
-
-fn read_file_bytes(path: &std::path::Path) -> io::Result<u64> {
-    let mut file = File::open(path)?;
-    let mut buffer = [0_u8; READ_BUFFER_SIZE];
-    let mut total = 0_u64;
-    loop {
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            return Ok(total);
-        }
-        total = total.saturating_add(count as u64);
-    }
 }
 
 #[cfg(target_os = "linux")]
