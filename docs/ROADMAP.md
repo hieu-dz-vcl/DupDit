@@ -69,7 +69,7 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] `scan`: ghép pipeline mục 4, `ScanHandle` (sự kiện, tạm dừng/tiếp tục/dừng), nhận diện HDD/SSD qua `Platform`
 - [x] `dupdit scan <thư_mục...> [--csv <file.csv>]`: chạy pHash + SSIM, in nhóm và xuất CSV không ghi đè.
 - [ ] `dupdit bench <thư_mục>`: tách thời gian đọc / giải mã / hash / so khớp trên pipeline ADR-020; đo peak RSS. Hiện bench vẫn đo exact/dHash legacy, chưa đạt.
-- [ ] Test bất biến "quét không ghi" trên bộ mẫu, gồm quét hoàn tất, file lỗi/quá 200 MiB và dừng giữa chừng. Test hiện có cover file lỗi và cancel nhưng chưa cover hai biên dung lượng 200 MiB.
+- [x] Test bất biến "quét không ghi" bao phủ hai biên 200 MiB: đúng 200 MiB được nhận; 200 MiB + 1 byte bị loại trước decode/hash. Dùng sparse file để không ghi 200 MiB dữ liệu thật.
 - [x] `docs/BENCH.md`: số đo decode/hash đầu tiên
 
 **Xong khi**: CLI chạy trọn trên bộ mẫu lớn (tự sinh vài nghìn ảnh), kết quả đúng, số đo ghi lại; so khớp 200.000 hash giả nhanh hơn mốc 18 giây của thử nghiệm sơ bộ.
@@ -133,3 +133,11 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 ## Ý tưởng [SAU] (chưa duyệt, không làm nếu chưa được yêu cầu)
 
 Xem SPEC mục 9.
+
+
+## Quyết định sản phẩm đang chờ chủ repo
+
+- Ảnh đổi màu (hoán vị kênh RGB) hiện có thể bị gom cùng ảnh gốc do SSIM chỉ chạy ảnh xám; cần chốt hành vi.
+- Chỉ bật `supports_trash() = true` sau khi chạy tay `docs/WINDOWS-UI-CHECKLIST.md` trên Windows 10/11.
+- Chốt có hỗ trợ AVIF trên CI Windows hay không.
+- Chốt khôi phục hay bỏ hẳn `00_QUY_TAC.md`, `01_CONG_VIEC.md`, `02_BAN_GIAO.md` trên `main`.
