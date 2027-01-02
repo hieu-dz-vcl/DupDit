@@ -12,7 +12,7 @@ use dupdit_core::file_ops::{
     FileOpOutcome, FileSnapshot, copy_verified, delete_permanent_verified, move_verified,
     trash_verified,
 };
-use dupdit_core::platform::default_platform;
+use dupdit_core::platform::{default_platform, without_verbatim_prefix};
 use eframe::egui;
 #[cfg(test)]
 use scan_worker::ImageRow;
@@ -569,7 +569,10 @@ impl DupDitApp {
             self.status = format!("{label} hoàn tất: {ok_count} file.");
             self.action_report = format!("{label}: thành công {ok_count}, thất bại 0.");
         } else {
-            let first = errors.first().map(String::as_str).unwrap_or("");
+            let first = errors
+                .first()
+                .map(|error| without_verbatim_prefix(error))
+                .unwrap_or_default();
             self.status = format!("{label}: {ok_count} thành công, {fail_count} thất bại.");
             self.action_report = format!(
                 "{label}: thành công {ok_count}, thất bại {fail_count}. Lỗi đầu tiên: {first}"
@@ -802,14 +805,13 @@ impl DupDitApp {
                                                         .unwrap_or_default()
                                                         .to_string_lossy(),
                                                 );
-                                                ui.small(
-                                                    image
+                                                ui.small(without_verbatim_prefix(
+                                                    &image
                                                         .path
                                                         .parent()
                                                         .unwrap_or(&image.path)
-                                                        .display()
-                                                        .to_string(),
-                                                );
+                                                        .to_string_lossy(),
+                                                ));
                                             });
                                         },
                                     );

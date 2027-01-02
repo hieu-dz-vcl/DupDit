@@ -51,6 +51,50 @@ pub trait Platform: Send + Sync {
     }
 }
 
+/// `text` with Windows paths written the way people know them: without the `\\?\`
+/// prefix that `fs::canonicalize` puts on every scanned file.
+///
+/// For screens and logs only; file operations keep the original path. Volume GUID
+/// and device paths have no shorter form and are left alone.
+pub fn without_verbatim_prefix(text: &str) -> String {
+    const VERBATIM: &str = r"\\?\";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(VERBATIM) {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at + VERBATIM.len()..];
+        rest = if let Some(share) = tail.strip_prefix(r"UNC\") {
+            out.push_str(r"\\");
+            share
+        } else {
+            if tail.as_bytes().get(1) != Some(&b':') {
+                out.push_str(VERBATIM);
+            }
+            tail
+        };
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod display_tests {
+    use super::without_verbatim_prefix;
+
+    #[test]
+    fn verbatim_prefix_is_hidden_only_where_a_plain_path_exists() {
+        let show = without_verbatim_prefix;
+        assert_eq!(show(r"\\?\E:\Ảnh\a.jpg"), r"E:\Ảnh\a.jpg");
+        assert_eq!(show(r"\\?\UNC\nas\share\a.jpg"), r"\\nas\share\a.jpg");
+        assert_eq!(
+            show(r"\\?\C:\a: file changed since scan: \\?\C:\a"),
+            r"C:\a: file changed since scan: C:\a"
+        );
+        assert_eq!(show(r"\\?\Volume{1}\a.jpg"), r"\\?\Volume{1}\a.jpg");
+        assert_eq!(show("/home/a.jpg"), "/home/a.jpg");
+    }
+}
+
 /// Returns the default platform implementation for the current OS.
 pub fn default_platform() -> Arc<dyn Platform> {
     #[cfg(windows)]

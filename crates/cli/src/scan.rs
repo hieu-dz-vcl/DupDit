@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use dupdit_core::config::ScanConfig;
-use dupdit_core::platform::default_platform;
+use dupdit_core::platform::{default_platform, without_verbatim_prefix};
 use dupdit_core::types::append_skipped_log;
 use dupdit_core::validation::validate_config;
 use dupdit_core::version_match::{MatchReason, VersionGroup, find_version_groups};
@@ -103,7 +103,7 @@ pub fn run(args: &[String]) -> ExitCode {
             group.reference.width,
             group.reference.height,
             group.reference.size,
-            group.reference.path.display()
+            shown(&group.reference.path)
         );
         for member in &group.members {
             let reason = match member.reason {
@@ -118,12 +118,16 @@ pub fn run(args: &[String]) -> ExitCode {
                 member.image.width,
                 member.image.height,
                 member.image.size,
-                member.image.path.display()
+                shown(&member.image.path)
             );
         }
     }
     for item in skipped {
-        eprintln!("Bỏ qua: {} ({})", item.path.display(), item.reason);
+        eprintln!(
+            "Bỏ qua: {} ({})",
+            shown(&item.path),
+            without_verbatim_prefix(&item.reason)
+        );
     }
 
     // Source paths are strictly read-only. CSV uses create_new so an existing file is never overwritten.
@@ -143,7 +147,7 @@ fn write_version_groups_csv<W: Write>(mut writer: W, groups: &[VersionGroup]) ->
             group.reference.width,
             group.reference.height,
             group.reference.size,
-            csv_escape(&group.reference.path.display().to_string())
+            csv_escape(&shown(&group.reference.path))
         )?;
         for member in &group.members {
             match member.reason {
@@ -153,7 +157,7 @@ fn write_version_groups_csv<W: Write>(mut writer: W, groups: &[VersionGroup]) ->
                     member.image.width,
                     member.image.height,
                     member.image.size,
-                    csv_escape(&member.image.path.display().to_string())
+                    csv_escape(&shown(&member.image.path))
                 )?,
                 MatchReason::PhashSsim {
                     phash_distance,
@@ -164,12 +168,16 @@ fn write_version_groups_csv<W: Write>(mut writer: W, groups: &[VersionGroup]) ->
                     member.image.width,
                     member.image.height,
                     member.image.size,
-                    csv_escape(&member.image.path.display().to_string())
+                    csv_escape(&shown(&member.image.path))
                 )?,
             }
         }
     }
     Ok(())
+}
+
+fn shown(path: &std::path::Path) -> String {
+    without_verbatim_prefix(&path.to_string_lossy())
 }
 
 fn csv_escape(value: &str) -> String {

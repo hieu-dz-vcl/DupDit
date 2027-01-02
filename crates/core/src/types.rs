@@ -3,6 +3,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::platform::without_verbatim_prefix;
+
 /// Stable file identifier (maps to cache SQLite rowid once cached).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileId(pub u64);
@@ -104,7 +106,7 @@ pub fn append_skipped_log(path: &Path, skipped: &[SkippedFile]) -> io::Result<()
     }
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     for item in skipped {
-        let clean = |value: &str| value.replace(['\r', '\n', '\t'], " ");
+        let clean = |value: &str| without_verbatim_prefix(value).replace(['\r', '\n', '\t'], " ");
         writeln!(
             file,
             "{} | {}",
