@@ -115,6 +115,7 @@ Một cửa sổ chính là danh sách nhóm cuộn dọc. Mỗi nhóm là một
 - Mỗi nhóm là **một dòng duy nhất**, ảnh cạnh nhau, **không xuống dòng**.
 - Mỗi ảnh có: ô tick; thông tin (dung lượng, độ phân giải, có EXIF, ngày, đường dẫn đầy đủ); nút **Open in folder** (mở Explorer và chọn sẵn file, `SHOpenFolderAndSelectItems`); nút **Open in app** (chương trình mặc định của Windows).
 - Thanh công cụ: **Delete selected, Move selected, Copy selected**; sắp xếp, bộ lọc, thanh chỉnh cỡ ảnh (Detail ◂━●━▸ Large), điều khiển quét, bộ đếm số nhóm và dung lượng tiết kiệm được.
+- Delete mà có nhóm bị tick hết ảnh thì hộp xác nhận cảnh báo sẽ không còn bản nào, hai nút là **Xóa hết** và **Cancel**.
 - Ba nút Delete, Move, Copy tác động lên **mọi ảnh đã tick ở mọi dòng**. Dòng nào xử lý xong thì biến khỏi danh sách.
 - **[ĐỀ XUẤT]** Nút "Chọn tất cả trừ cột trái" (chỉ tick, không xóa), có tùy chọn "chỉ các dòng đang nhìn thấy".
 

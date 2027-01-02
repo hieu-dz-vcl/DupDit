@@ -400,6 +400,15 @@ impl DupDitApp {
         let mut cancel = false;
         let trash_supported = default_platform().supports_trash();
         let touches_unverified = !self.unverified.is_disjoint(&self.selected);
+        let wiped_groups = match dialog.action {
+            PendingFileAction::Delete => self.fully_selected_groups(),
+            _ => 0,
+        };
+        let (confirm_label, cancel_label) = if wiped_groups > 0 {
+            ("Xóa hết", "Cancel")
+        } else {
+            ("Xác nhận", "Hủy")
+        };
 
         egui::Window::new("Xác nhận thao tác file")
             .collapsible(false)
@@ -423,10 +432,10 @@ impl DupDitApp {
                             "Xóa vĩnh viễn (không qua Thùng rác)",
                         );
                         if !trash_supported && !dialog.permanent_delete {
-                            ui.label(
+                            ui.label(format!(
                                 "Bản này chưa hỗ trợ Thùng rác nên chưa file nào bị xóa. \
-                                 Muốn còn lấy lại được, bấm Hủy rồi dùng Move selected.",
-                            );
+                                 Muốn còn lấy lại được, bấm {cancel_label} rồi dùng Move selected.",
+                            ));
                         }
                     }
                     PendingFileAction::Move(dest) => {
@@ -451,15 +460,24 @@ impl DupDitApp {
                 if touches_unverified {
                     ui.colored_label(egui::Color32::from_rgb(170, 60, 30), UNVERIFIED_WARNING);
                 }
+                if wiped_groups > 0 {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(170, 60, 30),
+                        format!(
+                            "⚠ {wiped_groups} nhóm bị tick hết ảnh: sẽ không còn lại bản nào \
+                             của những ảnh đó."
+                        ),
+                    );
+                }
                 let can_confirm = can_confirm(&dialog, trash_supported);
                 ui.horizontal(|ui| {
                     if ui
-                        .add_enabled(can_confirm, egui::Button::new("Xác nhận"))
+                        .add_enabled(can_confirm, egui::Button::new(confirm_label))
                         .clicked()
                     {
                         execute = true;
                     }
-                    if ui.button("Hủy").clicked() {
+                    if ui.button(cancel_label).clicked() {
                         cancel = true;
                     }
                 });
@@ -470,6 +488,19 @@ impl DupDitApp {
         } else if !cancel {
             self.confirm = Some(dialog);
         }
+    }
+
+    /// Groups with every image ticked: deleting them leaves no version behind.
+    fn fully_selected_groups(&self) -> usize {
+        self.groups
+            .iter()
+            .filter(|group| {
+                group
+                    .images
+                    .iter()
+                    .all(|image| self.selected.contains(&image.path))
+            })
+            .count()
     }
 
     fn selected_bytes(&self) -> u64 {
@@ -1018,6 +1049,31 @@ mod worker_disconnect_tests {
             app.selected.is_empty(),
             "a hidden image must not stay ticked"
         );
+    }
+
+    #[test]
+    fn only_groups_with_every_image_ticked_count_as_wiped() {
+        let row = |name: &str| ImageRow {
+            path: PathBuf::from(name),
+            size: 10,
+            mtime: None,
+            thumbnail: None,
+        };
+        let mut app = DupDitApp {
+            groups: vec![
+                DuplicateGroup {
+                    images: vec![row("a"), row("b")],
+                },
+                DuplicateGroup {
+                    images: vec![row("c"), row("d")],
+                },
+            ],
+            selected: HashSet::from([PathBuf::from("a"), PathBuf::from("c")]),
+            ..DupDitApp::default()
+        };
+        assert_eq!(app.fully_selected_groups(), 0);
+        app.selected.insert(PathBuf::from("b"));
+        assert_eq!(app.fully_selected_groups(), 1);
     }
 
     #[test]
