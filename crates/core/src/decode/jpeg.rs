@@ -104,16 +104,18 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
             }
         }
         PixelFormat::CMYK32 => {
-            // jpeg-decoder returns inverted CMYK components. Convert to RGB,
+            // For Adobe CMYK/YCCK JPEG (what Photoshop and most tools write)
+            // jpeg-decoder returns ink amounts, 0 meaning no ink. Convert to RGB,
             // then apply the same Rec.601 grayscale conversion as other formats.
             for row in pixels.chunks_exact(width_usize * 4) {
                 let (pixels, remainder) = row.as_chunks::<4>();
                 debug_assert!(remainder.is_empty());
                 for (out, cmyk) in gray_row.iter_mut().zip(pixels) {
-                    let k = u16::from(cmyk[3]);
-                    let r = (u16::from(cmyk[0]) * k + 127) / 255;
-                    let g = (u16::from(cmyk[1]) * k + 127) / 255;
-                    let b = (u16::from(cmyk[2]) * k + 127) / 255;
+                    let paper = |ink: u8| u16::from(255 - ink);
+                    let k = paper(cmyk[3]);
+                    let r = (paper(cmyk[0]) * k + 127) / 255;
+                    let g = (paper(cmyk[1]) * k + 127) / 255;
+                    let b = (paper(cmyk[2]) * k + 127) / 255;
                     *out = luma601(r as u8, g as u8, b as u8);
                 }
                 resizer.push_row(&gray_row)?;
@@ -153,6 +155,21 @@ fn jpeg_error(error: jpeg_decoder::Error) -> DecodeError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adobe_cmyk_is_not_decoded_as_a_negative() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cmyk.jpg");
+        // 64×64, left half red (M+Y ink), right half bare paper.
+        std::fs::write(&path, include_bytes!("fixtures/cmyk_red_white.jpg")).unwrap();
+
+        let raw = decode(&path, &MemoryBudget::new(8 * 1024 * 1024)).unwrap();
+
+        let row = 128 * 256;
+        let (red, white) = (raw.gray[row + 32], raw.gray[row + 224]);
+        assert!(red.abs_diff(luma601(255, 0, 0)) <= 4, "red: {red}");
+        assert!(white >= 251, "white: {white}");
+    }
 
     #[test]
     fn short_edge_controls_idct_scale_for_both_orientations() {

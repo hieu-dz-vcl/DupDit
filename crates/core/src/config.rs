@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 /// Bump whenever perceptual hash computation or gray256 normalization changes.
 /// Any SQLite cache whose stored `hash_version` differs is invalidated and rescanned.
-pub const HASH_VERSION: u32 = 1;
+pub const HASH_VERSION: u32 = 2;
 
 pub const DEFAULT_MIN_SHORT_SIDE: u32 = 200;
 pub const DEFAULT_MIN_BYTES: u64 = 10 * 1024;
