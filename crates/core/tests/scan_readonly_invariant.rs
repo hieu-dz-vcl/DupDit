@@ -115,7 +115,8 @@ fn scan_readonly_invariant_covers_both_200_mib_size_boundaries() {
         .write(true)
         .open(&at_limit)
         .unwrap()
-        .set_len(MAX_IMAGE_FILE_BYTES);
+        .set_len(MAX_IMAGE_FILE_BYTES)
+        .unwrap();
     OpenOptions::new()
         .write(true)
         .create_new(true)
