@@ -630,12 +630,16 @@ impl DupDitApp {
                     reclaimable_bytes,
                     skipped,
                     elapsed_ms,
+                    warning,
                 } => {
                     self.scanning = false;
                     self.cancelling = false;
                     self.receiver = None;
                     self.cancel = None;
-                    self.status = "Quét hoàn tất.".to_owned();
+                    self.status = match warning {
+                        Some(warning) => format!("Quét hoàn tất. {warning}"),
+                        None => "Quét hoàn tất.".to_owned(),
+                    };
                     self.summary = format!(
                         "{scanned} file · {groups} nhóm · {duplicate_files} ảnh trong nhóm · thu hồi {} · bỏ qua {skipped} · {:.2}s",
                         format_bytes(reclaimable_bytes),
@@ -857,12 +861,36 @@ mod worker_disconnect_tests {
                 reclaimable_bytes: 0,
                 skipped: 0,
                 elapsed_ms: 1,
+                warning: None,
             })
             .unwrap();
         drop(sender);
         app.receive_worker_messages(&egui::Context::default());
         assert!(!app.scanning);
         assert_eq!(app.status, "Quét hoàn tất.");
+    }
+
+    #[test]
+    fn scan_warning_stays_visible_after_completion() {
+        let (sender, receiver) = mpsc::channel();
+        let mut app = DupDitApp {
+            scanning: true,
+            receiver: Some(receiver),
+            ..DupDitApp::default()
+        };
+        sender
+            .send(ScanMessage::Finished {
+                scanned: 1,
+                groups: 0,
+                duplicate_files: 0,
+                reclaimable_bytes: 0,
+                skipped: 1,
+                elapsed_ms: 1,
+                warning: Some("Không ghi được skipped.txt".to_owned()),
+            })
+            .unwrap();
+        app.receive_worker_messages(&egui::Context::default());
+        assert!(app.status.contains("skipped.txt"), "{}", app.status);
     }
 
     #[test]

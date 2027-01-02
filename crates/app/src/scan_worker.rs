@@ -43,6 +43,9 @@ pub enum ScanMessage {
         reclaimable_bytes: u64,
         skipped: usize,
         elapsed_ms: u64,
+        /// Problem that must stay visible after the scan; a `Status` would be
+        /// overwritten by the completion text in the same frame.
+        warning: Option<String>,
     },
     Cancelled,
     Failed(String),
@@ -224,13 +227,12 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
         return;
     }
 
+    let mut warning = None;
     if let Ok(executable) = std::env::current_exe()
         && let Some(directory) = executable.parent()
         && let Err(error) = append_skipped_log(&directory.join("skipped.txt"), &skipped)
     {
-        let _ = sender.send(ScanMessage::Status(format!(
-            "Không ghi được skipped.txt: {error}"
-        )));
+        warning = Some(format!("Không ghi được skipped.txt: {error}"));
     }
 
     let duplicate_files: usize = groups.iter().map(|group| group.images.len()).sum();
@@ -256,6 +258,7 @@ fn run_scan(roots: Vec<PathBuf>, sender: Sender<ScanMessage>, cancel: Arc<Atomic
         reclaimable_bytes,
         skipped: skipped.len(),
         elapsed_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+        warning,
     });
 }
 
