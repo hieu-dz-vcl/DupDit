@@ -65,12 +65,7 @@ fn a_complete_or_cancelled_scan_leaves_the_folder_untouched() {
     .unwrap()
     .unwrap();
     assert_eq!(outcome.groups.len(), 1);
-    let at_limit_after = fs::metadata(&at_limit).unwrap();
-    let over_limit_after = fs::metadata(&over_limit).unwrap();
-    assert_eq!(at_limit_after.len(), MAX_IMAGE_FILE_BYTES);
-    assert_eq!(over_limit_after.len(), MAX_IMAGE_FILE_BYTES + 1);
-    assert_eq!(at_limit_after.modified().unwrap(), at_limit_mtime);
-    assert_eq!(over_limit_after.modified().unwrap(), over_limit_mtime);
+    before.assert_unchanged(&FolderFingerprint::capture(dir.path()).unwrap());
 }
 
 #[test]
@@ -145,5 +140,11 @@ fn scan_readonly_invariant_covers_both_200_mib_size_boundaries() {
     assert_eq!(walked.skipped.len(), 1);
     assert_eq!(walked.skipped[0].path, fs::canonicalize(&over_limit).unwrap());
     assert!(walked.skipped[0].reason.contains("200 MiB"));
-    before.assert_unchanged(&FolderFingerprint::capture(dir.path()).unwrap());
+
+    let at_limit_after = fs::metadata(&at_limit).unwrap();
+    let over_limit_after = fs::metadata(&over_limit).unwrap();
+    assert_eq!(at_limit_after.len(), MAX_IMAGE_FILE_BYTES);
+    assert_eq!(over_limit_after.len(), MAX_IMAGE_FILE_BYTES + 1);
+    assert_eq!(at_limit_after.modified().unwrap(), at_limit_mtime);
+    assert_eq!(over_limit_after.modified().unwrap(), over_limit_mtime);
 }
