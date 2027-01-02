@@ -708,6 +708,7 @@ dependencies = [
  "dupdit-core",
  "image",
  "sha2",
+ "tempfile",
 ]
 
 [[package]]
