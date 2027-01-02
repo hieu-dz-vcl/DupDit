@@ -199,7 +199,7 @@ impl eframe::App for DupDitApp {
                         .add_enabled(input_enabled, egui::Button::new("Thêm đường dẫn"))
                         .clicked()
                     {
-                        let trimmed = self.folder_input.trim().to_owned();
+                        let trimmed = typed_path(&self.folder_input).to_owned();
                         if trimmed.is_empty() {
                             self.status = "Vui lòng nhập đường dẫn thư mục.".to_owned();
                         } else if self.add_folder(PathBuf::from(trimmed)) {
@@ -850,6 +850,15 @@ impl DupDitApp {
 const UNVERIFIED_WARNING: &str = "Ảnh chuẩn của nhóm đã bị xóa hoặc chuyển đi. Các ảnh còn lại \
      chưa được xác minh với nhau; hãy quét lại trước khi xóa.";
 
+/// The typed folder without surrounding blanks and quotes: Explorer's "Copy as
+/// path" wraps the path in double quotes, which no folder name can contain.
+fn typed_path(input: &str) -> &str {
+    let text = input.trim();
+    text.strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .map_or(text, str::trim)
+}
+
 /// A trash request on a platform without a Recycle Bin can only fail.
 fn can_confirm(dialog: &ConfirmDialog, trash_supported: bool) -> bool {
     !matches!(dialog.action, PendingFileAction::Delete)
@@ -1196,6 +1205,19 @@ mod worker_disconnect_tests {
         assert!(app.summary.contains("1 nhóm"));
         assert!(app.summary.contains("2 ảnh"));
         assert!(app.summary.contains("100 B"));
+    }
+}
+
+#[cfg(test)]
+mod typed_path_tests {
+    use super::typed_path;
+
+    #[test]
+    fn copy_as_path_quotes_are_removed() {
+        assert_eq!(typed_path("  \"E:\\Ảnh của tôi\"  "), "E:\\Ảnh của tôi");
+        assert_eq!(typed_path(" E:\\a "), "E:\\a");
+        assert_eq!(typed_path("\"\""), "");
+        assert_eq!(typed_path("\""), "\"");
     }
 }
 
