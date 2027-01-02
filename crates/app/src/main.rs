@@ -555,7 +555,6 @@ impl DupDitApp {
         if removed.is_empty() {
             return;
         }
-        self.selected.retain(|path| !removed.contains(path));
         for path in &removed {
             self.textures.remove(*path);
         }
@@ -571,6 +570,15 @@ impl DupDitApp {
             }
         }
         self.groups.retain(|group| group.images.len() >= 2);
+        // A dropped group takes its leftover image off screen; untick it so the
+        // selection count and confirm dialog only cover visible rows.
+        let visible: HashSet<&PathBuf> = self
+            .groups
+            .iter()
+            .flat_map(|group| &group.images)
+            .map(|image| &image.path)
+            .collect();
+        self.selected.retain(|path| visible.contains(path));
         let duplicate_files: usize = self.groups.iter().map(|group| group.images.len()).sum();
         let reclaimable_bytes: u64 = self
             .groups
@@ -950,6 +958,37 @@ mod worker_disconnect_tests {
         assert_eq!(
             app.unverified,
             HashSet::from([PathBuf::from("b"), PathBuf::from("c")])
+        );
+    }
+
+    #[test]
+    fn collapsing_a_group_unticks_its_leftover_image() {
+        let row = |name: &str| ImageRow {
+            path: PathBuf::from(name),
+            size: 10,
+            mtime: None,
+            thumbnail: None,
+        };
+        let mut app = DupDitApp {
+            groups: vec![DuplicateGroup {
+                images: vec![row("a"), row("b")],
+            }],
+            // Both were ticked; only "a" could be removed.
+            selected: HashSet::from([PathBuf::from("a"), PathBuf::from("b")]),
+            ..DupDitApp::default()
+        };
+        let outcome = FileOpOutcome {
+            succeeded: vec![dupdit_core::file_ops::FileOpSuccess {
+                source: PathBuf::from("a"),
+                destination: None,
+            }],
+            failed: Vec::new(),
+        };
+        app.apply_file_op_outcome(&outcome, true);
+        assert!(app.groups.is_empty());
+        assert!(
+            app.selected.is_empty(),
+            "a hidden image must not stay ticked"
         );
     }
 
