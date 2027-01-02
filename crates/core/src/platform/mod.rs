@@ -77,6 +77,18 @@ pub fn without_verbatim_prefix(text: &str) -> String {
     out
 }
 
+/// Returns the default platform implementation for the current OS.
+pub fn default_platform() -> Arc<dyn Platform> {
+    #[cfg(windows)]
+    {
+        Arc::new(windows::WindowsPlatform)
+    }
+    #[cfg(not(windows))]
+    {
+        Arc::new(stub::StubPlatform)
+    }
+}
+
 #[cfg(test)]
 mod display_tests {
     use super::without_verbatim_prefix;
@@ -92,17 +104,5 @@ mod display_tests {
         );
         assert_eq!(show(r"\\?\Volume{1}\a.jpg"), r"\\?\Volume{1}\a.jpg");
         assert_eq!(show("/home/a.jpg"), "/home/a.jpg");
-    }
-}
-
-/// Returns the default platform implementation for the current OS.
-pub fn default_platform() -> Arc<dyn Platform> {
-    #[cfg(windows)]
-    {
-        Arc::new(windows::WindowsPlatform)
-    }
-    #[cfg(not(windows))]
-    {
-        Arc::new(stub::StubPlatform)
     }
 }
