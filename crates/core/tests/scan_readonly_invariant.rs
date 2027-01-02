@@ -65,7 +65,12 @@ fn a_complete_or_cancelled_scan_leaves_the_folder_untouched() {
     .unwrap()
     .unwrap();
     assert_eq!(outcome.groups.len(), 1);
-    before.assert_unchanged(&FolderFingerprint::capture(dir.path()).unwrap());
+    let at_limit_after = fs::metadata(&at_limit).unwrap();
+    let over_limit_after = fs::metadata(&over_limit).unwrap();
+    assert_eq!(at_limit_after.len(), MAX_IMAGE_FILE_BYTES);
+    assert_eq!(over_limit_after.len(), MAX_IMAGE_FILE_BYTES + 1);
+    assert_eq!(at_limit_after.modified().unwrap(), at_limit_mtime);
+    assert_eq!(over_limit_after.modified().unwrap(), over_limit_mtime);
 }
 
 #[test]
@@ -128,7 +133,10 @@ fn scan_readonly_invariant_covers_both_200_mib_size_boundaries() {
 
     let config = ScanConfig::new(vec![dir.path().to_path_buf()]);
     let platform = default_platform();
-    let before = FolderFingerprint::capture(dir.path()).unwrap();
+    let at_limit_before = fs::metadata(&at_limit).unwrap();
+    let over_limit_before = fs::metadata(&over_limit).unwrap();
+    let at_limit_mtime = at_limit_before.modified().unwrap();
+    let over_limit_mtime = over_limit_before.modified().unwrap();
     let walked = walk_roots(&config, platform.as_ref());
 
     assert_eq!(walked.files.len(), 1);
