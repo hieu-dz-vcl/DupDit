@@ -1,6 +1,6 @@
 # DupDit — Project State
 
-_Verified: 2026-12-31 (UTC)_
+_Verified: 2027-01-02 (UTC)_
 
 ## Sources of truth
 
@@ -12,8 +12,7 @@ _Verified: 2026-12-31 (UTC)_
 ## Current repository snapshot (baseline and active work)
 
 - Repository: `hieu-dz-vcl/DupDit`; default branch: `main`.
-- Current `main` head: `c581ebdca3aed87e8a40e9fb10eb4899254935c5` (three task handoff files removed).
-- `fix/daily-review-2026-12-31` head: `13e2080c068ed2d9fc89058bdf83fc3b957aec30`; this feature branch is based on that head and has not been merged into `main`.
+- Current `main` head: `071f069fa1dc2d20c342d5babc4e97e99f9b6429`. PR #73 (`fix/daily-review-2026-12-31`) and PR #72 (`feat/m1ef-bench-tests-docs`) are included in `main`.
 - Matching follows ADR-020: pHash candidate retrieval → SSIM verification → reference-based grouping without transitive chaining. Thresholds remain provisional pending labelled real-image evaluation.
 - Desktop scans now use the matching pipeline, cooperative cancellation, progress reporting, and SQLite caching of normalized luma.
 - Desktop Copy/Move/Trash/permanent Delete actions are wired with confirmation and size/mtime snapshot checks. Windows manual testing is still required.
@@ -24,7 +23,7 @@ _Verified: 2026-12-31 (UTC)_
 
 ## Active priorities
 
-- Active implementation branch: `feat/m1ef-bench-tests-docs`. Do not treat its changes as present on `main` until the PR is merged.
+- PR #72 and #73 are merged; their work is present on `main`.
 
 1. Complete the private labelled-image benchmark: positive variants, hard negatives, held-out split by source image, candidate recall, final recall, hard-negative FPR, runtime and memory.
 2. Calibrate matching thresholds only from benchmark evidence; do not add a second matching pipeline or expand scope to content edits.
@@ -48,3 +47,11 @@ _Verified: 2026-12-31 (UTC)_
 - The labelled benchmark protocol now specifies a held-out report table and explicitly marks unmeasured per-stage timings as `NOT MEASURED`.
 - `dupdit bench` still uses legacy exact/dHash work; per-stage timing for the ADR-020 pHash → SSIM path remains unresolved. Do not mark M1f complete until corrected and verified.
 - The required Cargo commands were not run in the cloud environment for this change; CI is the next verification gate.
+
+
+## Product decisions awaiting repository owner
+
+1. RGB channel permutation/color changes may group with the source because SSIM verifies grayscale only; decide whether to preserve or change this behavior.
+2. Run `docs/WINDOWS-UI-CHECKLIST.md` manually on Windows 10/11 before enabling `supports_trash() = true`.
+3. Decide whether AVIF support is required on Windows CI.
+4. Decide whether to restore or permanently omit `00_QUY_TAC.md`, `01_CONG_VIEC.md`, and `02_BAN_GIAO.md` on `main`.
