@@ -14,6 +14,7 @@ _Verified: 2027-01-02 (UTC)_
 - Repository: `hieu-dz-vcl/DupDit`; default branch: `main`.
 - Current `main` head: `071f069fa1dc2d20c342d5babc4e97e99f9b6429`. PR #73 (`fix/daily-review-2026-12-31`) and PR #72 (`feat/m1ef-bench-tests-docs`) are included in `main`.
 - Matching follows ADR-020: pHash candidate retrieval → SSIM verification → reference-based grouping without transitive chaining. Thresholds remain provisional pending labelled real-image evaluation.
+- Product direction ADR-022: find re-encoded versions of the same source image (especially social-media upload/download variants), then separately assess which version retains better image quality. Resolution and file size alone are not quality verdicts; no quality score is implemented or calibrated yet.
 - Desktop scans now use the matching pipeline, cooperative cancellation, progress reporting, and SQLite caching of normalized luma.
 - Desktop Copy/Move/Trash/permanent Delete actions are wired with confirmation and size/mtime snapshot checks. Windows manual testing is still required.
 - CLI `scan` uses the pHash + SSIM pipeline and supports optional CSV export. The `exact` command and older benchmark paths are legacy utilities, not product matching modes.
@@ -25,12 +26,12 @@ _Verified: 2027-01-02 (UTC)_
 
 - PR #72 and #73 are merged; their work is present on `main`.
 
-1. Complete the private labelled-image benchmark: positive variants, hard negatives, held-out split by source image, candidate recall, final recall, hard-negative FPR, runtime and memory.
-2. Calibrate matching thresholds only from benchmark evidence; do not add a second matching pipeline or expand scope to content edits.
-3. Complete Windows manual acceptance using `docs/WINDOWS-UI-CHECKLIST.md`.
-4. Finish decoder/RAM acceptance for the remaining documented large-image and format cases.
-5. Reconcile legacy exact/dHash/GroupStore code only when the unified pipeline has regression coverage; do not expand legacy behavior.
-6. Continue branch cleanup by checking PR state, ancestry and unique commits. Do not bulk-delete branches.
+1. Reverse-engineer Photodedupe first: document matching/grouping, how it chooses a preferred version, limits, same-resolution compression cases and license. Do not copy code or replace DupDit's pipeline without review and evidence.
+2. Complete the private labelled matching benchmark with real social-media round-trip positives, hard negatives, held-out split by source image, candidate recall, final recall, hard-negative FPR, runtime and memory.
+3. Design a separate quality-ranking dataset/protocol with known better/worse pairs; measure pairwise and top-1 ranking accuracy before implementing a quality score.
+4. Calibrate matching thresholds only from benchmark evidence; do not add a second matching pipeline or expand scope to content edits.
+5. Complete Windows manual acceptance using `docs/WINDOWS-UI-CHECKLIST.md` and finish decoder/RAM acceptance.
+6. Reconcile legacy exact/dHash/GroupStore code only when the unified pipeline has regression coverage; do not expand legacy behavior.
 
 ## Working protocol
 
