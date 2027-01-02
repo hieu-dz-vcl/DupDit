@@ -105,7 +105,8 @@ pub(super) fn decode(path: &Path, budget: &MemoryBudget) -> Result<Raw, DecodeEr
         }
         PixelFormat::CMYK32 => {
             // For Adobe CMYK/YCCK JPEG (what Photoshop and most tools write)
-            // jpeg-decoder returns ink amounts, 0 meaning no ink. Convert to RGB,
+            // jpeg-decoder returns ink amounts, 0 meaning no ink. Like Pillow,
+            // assume Adobe conventions for every CMYK JPEG. Convert to RGB,
             // then apply the same Rec.601 grayscale conversion as other formats.
             for row in pixels.chunks_exact(width_usize * 4) {
                 let (pixels, remainder) = row.as_chunks::<4>();

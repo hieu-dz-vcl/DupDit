@@ -65,3 +65,10 @@ cargo build --release -p dupdit-app
 - Protocol benchmark bổ sung bảng held-out với candidate recall, final recall, hard-negative FPR, candidate volume, thời gian và peak RSS. Các stage time chưa có instrument trong harness phải ghi `NOT MEASURED`.
 - M1f chưa hoàn tất: `dupdit bench` hiện còn đo exact/dHash legacy thay vì pipeline pHash → SSIM. Không công bố số benchmark ADR-020 từ lệnh hiện tại.
 - Chưa chạy `cargo fmt`, `cargo clippy` hoặc `cargo test` trong môi trường này.
+
+## Sửa lỗi 2027-01-02 (nhánh `fix/bug-sweep-2027-01-02`, chưa vào main)
+
+- Đã sửa: ảnh còn tick sau khi nhóm biến mất; Move khác ổ lỗi để lại bản sao; cảnh báo `skipped.txt` bị ghi đè; cảnh báo khi xóa hết mọi bản trong nhóm.
+- Đã sửa: JPEG CMYK bị giải mã thành âm bản (`HASH_VERSION` = 2, cache cũ tự bỏ); thư mục chọn nằm trong `temp`/`cache` bị bỏ qua khi chọn kèm thư mục cha; đường dẫn hiện tiền tố `\\?\`; `scan --csv` báo lỗi sau khi quét xong; dòng kết quả cao hơn danh sách ảo tính (cuộn lệch); đường dẫn dán kèm ngoặc kép bị từ chối.
+- Cần thử trên Windows: dán đường dẫn bằng Copy as path; thẻ ảnh không còn `\\?\`; tên dài bị cắt, rê chuột thấy đủ; cuộn danh sách nhiều nhóm.
+- Chưa làm: TIFF CMYK và TIFF bảng màu chưa giải mã được (bị ghi vào `skipped.txt`); thẻ ảnh chưa hiện độ phân giải, EXIF, ngày như SPEC yêu cầu.
