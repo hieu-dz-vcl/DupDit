@@ -798,20 +798,32 @@ impl DupDitApp {
                                                     "BẢN TRÙNG"
                                                 });
                                                 ui.label(format_bytes(image.size));
-                                                ui.label(
-                                                    image
-                                                        .path
-                                                        .file_name()
-                                                        .unwrap_or_default()
-                                                        .to_string_lossy(),
+                                                // One line each: a wrapped long
+                                                // path would make the row taller.
+                                                // Hovering shows the full text.
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        image
+                                                            .path
+                                                            .file_name()
+                                                            .unwrap_or_default()
+                                                            .to_string_lossy(),
+                                                    )
+                                                    .truncate(),
                                                 );
-                                                ui.small(without_verbatim_prefix(
+                                                let parent = without_verbatim_prefix(
                                                     &image
                                                         .path
                                                         .parent()
                                                         .unwrap_or(&image.path)
                                                         .to_string_lossy(),
-                                                ));
+                                                );
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        egui::RichText::new(parent).small(),
+                                                    )
+                                                    .truncate(),
+                                                );
                                             });
                                         },
                                     );
