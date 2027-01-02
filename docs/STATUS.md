@@ -2,9 +2,9 @@
 
 > **Định hướng ADR-020:** Một pipeline duy nhất: decode + normalize → pHash tìm ứng viên → SSIM xác minh → gom nhóm trực tiếp theo ảnh chuẩn, không ghép bắc cầu. Mục tiêu là các phiên bản của cùng ảnh sau nén, resize/giảm độ phân giải hoặc đổi định dạng; không mở rộng sang ảnh chỉnh sửa nội dung.
 
-Cập nhật: 2026-12-31. `main` hiện ở `c581ebd`; nhánh `fix/daily-review-2026-12-31` ở `13e2080`. Các thay đổi review tổng hợp chưa có trên `main`; branch `feat/m1ef-bench-tests-docs` được tách từ nhánh review đó.
+Cập nhật: 2027-01-02. `main` hiện ở `071f069` (đã bao gồm PR #73 `fix/daily-review-2026-12-31` và PR #72 `feat/m1ef-bench-tests-docs`).
 
-## Baseline được ghi nhận trên nhánh review (không đồng nghĩa đã có trên main)
+## Hiện trạng trên main
 
 - **Core matching:** pHash 64-bit, vét cạn XOR/popcount để tìm ứng viên, cổng tỷ lệ khung hình, SSIM xác minh và gom nhóm theo ảnh chuẩn. Ngưỡng vẫn là provisional.
 - **Desktop scan:** GUI worker dùng pipeline trên; có hủy hợp tác, tiến độ theo giai đoạn và cache SQLite cho normalized luma. Cache nằm cạnh executable (`cache.db`); dữ liệu cache được tái sử dụng khi path, size và mtime không đổi.
@@ -13,13 +13,13 @@ Cập nhật: 2026-12-31. `main` hiện ở `c581ebd`; nhánh `fix/daily-review-
 - **CLI:** `dupdit scan` dùng pHash + SSIM và có `--csv`; CSV tạo mới, không ghi đè file có sẵn. `exact` và benchmark cũ là tiện ích di sản, không phải pipeline sản phẩm.
 - **Windows app:** chọn nhiều thư mục, kéo-thả thư mục, Segoe UI nếu đọc được font hệ thống, danh sách nhóm ảo hóa theo chiều dọc.
 
-## Review tích hợp 2026-12-31 (branch `fix/final-integration-review`, chưa vào main)
+## Tích hợp và sửa lỗi đã có trên main
 
 - Gộp `fix/app-ui-review-2026-12-31` và `feat/matching-benchmark-harness`; có lệnh `dupdit bench-match`.
 - Sửa: Copy/Move giữ tên đích bằng file mới tạo (không ghi xuyên symlink hỏng); Move vào chính thư mục nguồn bị từ chối; snapshot ngày sửa lấy từ lúc duyệt; nhóm mất ảnh chuẩn được đánh dấu quét lại; hủy quét có tác dụng khi đang duyệt và gom file giống hệt; harness từ chối file sản phẩm không quét và hai ID cùng một file.
 - Còn lại: Thùng rác/reveal/open trên Windows (M4); ảnh tỷ lệ cạnh quá dài (cạnh ngắn của ảnh SSIM < 11 px) không bao giờ khớp; chưa thử tay trên Windows.
 
-## Review tổng hợp 2026-12-31 (branch `fix/daily-review-2026-12-31`, chưa vào main)
+## Daily review đã merge qua PR #73
 
 - Gộp `fix/final-integration-review`, `feat/m4-windows-platform` và `feat/hard-negatives-and-docs`.
 - Sửa `windows.rs`: bỏ tiền tố `\\?\` trước khi gọi shell API (`SHFileOperationW` không nhận tiền tố này, mà mọi file quét được đều có); thêm `FOF_WANTNUKEWARNING` và chỉ nhận ổ cố định để không xóa vĩnh viễn âm thầm; khởi tạo COM cho `reveal`/`open`.
@@ -38,8 +38,7 @@ Cập nhật: 2026-12-31. `main` hiện ở `c581ebd`; nhánh `fix/daily-review-
 
 ## Kiểm tra tự động gần nhất
 
-- `main`: `c581ebdca3aed87e8a40e9fb10eb4899254935c5`.
-- Nhánh review làm base: `fix/daily-review-2026-12-31` @ `13e2080c068ed2d9fc89058bdf83fc3b957aec30`.
+- `main`: `071f069fa1dc2d20c342d5babc4e97e99f9b6429`; PR #72 và #73 đã có trong lịch sử nhánh.
 - Không có kết quả Cargo local cho thay đổi M1e/M1f trong session này; không suy diễn trạng thái CI.
 
 ## Lệnh kiểm tra
@@ -51,6 +50,13 @@ cargo test --workspace
 cargo build --release -p dupdit-app
 ```
 
+## Quyết định sản phẩm đang chờ chủ repo
+
+1. Ảnh đổi màu (hoán vị kênh RGB) hiện có thể bị gom cùng ảnh gốc do SSIM chỉ xác minh ảnh xám; cần chốt có đổi hành vi hay không.
+2. Chỉ bật `supports_trash() = true` sau khi chạy tay `docs/WINDOWS-UI-CHECKLIST.md` trên Windows 10/11.
+3. Chốt có hỗ trợ AVIF trên CI Windows hay không.
+4. Chốt khôi phục hay bỏ hẳn `00_QUY_TAC.md`, `01_CONG_VIEC.md`, `02_BAN_GIAO.md` trên `main`.
+
 ## Việc tiếp theo
 
 1. Chạy harness benchmark trên dataset private đã gán nhãn; báo candidate recall, final recall, hard-negative FPR, candidate volume, runtime và peak memory.
@@ -58,7 +64,7 @@ cargo build --release -p dupdit-app
 3. Hoàn tất nghiệm thu decoder/RAM và rà các mục backlog.
 4. Sau khi benchmark và acceptance đủ tốt, mới cân nhắc gỡ code legacy; không tạo thêm pipeline matching.
 
-## Cập nhật nhánh `feat/m1ef-bench-tests-docs` (2026-12-31)
+## Benchmark tests và docs đã merge qua PR #72
 
 - Thêm fixture positive cùng nguồn qua resize + JPEG recompression và sáu cặp hard-negative tổng hợp dùng chung bố cục/palette/texture; thêm test khẳng định positive variants vào cùng nhóm và negative không bị ghép.
 - Checklist Windows đã rút gọn, gồm Telex/IME, tên file có dấu, kéo-thả nhiều thư mục, hủy quét, Recycle Bin, Open in folder và Open in app.
