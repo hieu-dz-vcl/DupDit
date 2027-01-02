@@ -109,14 +109,13 @@ fn scan_readonly_invariant_covers_both_200_mib_size_boundaries() {
     let at_limit = dir.path().join("at-limit.jpg");
     let over_limit = dir.path().join("over-limit.jpg");
 
-    // Sparse files exercise metadata filtering without writing 200 MiB.
+    // Keep a valid JPEG header and sparse padding to test the inclusive size boundary.
+    save_jpeg(&at_limit, &generate_photo(600, 450, 40_004), 80);
     OpenOptions::new()
         .write(true)
-        .create_new(true)
         .open(&at_limit)
         .unwrap()
-        .set_len(MAX_IMAGE_FILE_BYTES)
-        .unwrap();
+        .set_len(MAX_IMAGE_FILE_BYTES);
     OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -127,6 +126,7 @@ fn scan_readonly_invariant_covers_both_200_mib_size_boundaries() {
 
     let config = ScanConfig::new(vec![dir.path().to_path_buf()]);
     let platform = default_platform();
+    let before = FolderFingerprint::capture(dir.path()).unwrap();
     let at_limit_before = fs::metadata(&at_limit).unwrap();
     let over_limit_before = fs::metadata(&over_limit).unwrap();
     let at_limit_mtime = at_limit_before.modified().unwrap();
@@ -134,10 +134,7 @@ fn scan_readonly_invariant_covers_both_200_mib_size_boundaries() {
     let walked = walk_roots(&config, platform.as_ref());
 
     assert_eq!(walked.files.len(), 1);
-    assert_eq!(
-        walked.files[0].path,
-        fs::canonicalize(&at_limit).unwrap()
-    );
+    assert_eq!(walked.files[0].path, fs::canonicalize(&at_limit).unwrap());
     assert_eq!(walked.files[0].size, MAX_IMAGE_FILE_BYTES);
     assert_eq!(walked.skipped.len(), 1);
     assert_eq!(
@@ -145,6 +142,10 @@ fn scan_readonly_invariant_covers_both_200_mib_size_boundaries() {
         fs::canonicalize(&over_limit).unwrap()
     );
     assert!(walked.skipped[0].reason.contains("200 MiB"));
+
+    let outcome = dupdit_core::version_match::find_version_groups(&walked.files, &config).unwrap();
+    assert_eq!(outcome.stats.pass1_decodes, 1);
+    before.assert_unchanged(&FolderFingerprint::capture(dir.path()).unwrap());
 
     let at_limit_after = fs::metadata(&at_limit).unwrap();
     let over_limit_after = fs::metadata(&over_limit).unwrap();
