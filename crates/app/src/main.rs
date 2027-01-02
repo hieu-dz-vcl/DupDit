@@ -830,7 +830,9 @@ impl DupDitApp {
             ],
             egui::Stroke::new(1.0, egui::Color32::from_rgb(148, 134, 112)),
         );
-        ui.add_space(10.0);
+        // Together with the row and its spacing this must add up to ROW_HEIGHT:
+        // `show_rows` places every row at a multiple of it.
+        ui.add_space(6.0);
     }
 }
 const UNVERIFIED_WARNING: &str = "Ảnh chuẩn của nhóm đã bị xóa hoặc chuyển đi. Các ảnh còn lại \
@@ -1182,5 +1184,47 @@ mod worker_disconnect_tests {
         assert!(app.summary.contains("1 nhóm"));
         assert!(app.summary.contains("2 ảnh"));
         assert!(app.summary.contains("100 B"));
+    }
+}
+
+#[cfg(test)]
+mod row_layout_tests {
+    use super::*;
+
+    #[test]
+    fn a_group_row_is_exactly_as_tall_as_the_virtual_list_assumes() {
+        let row = |name: &str| ImageRow {
+            path: PathBuf::from(name),
+            size: 10,
+            mtime: None,
+            thumbnail: None,
+        };
+        let long = format!("/{}/{}.jpg", "thư mục rất dài ".repeat(12), "a".repeat(120));
+        let mut app = DupDitApp {
+            groups: vec![DuplicateGroup {
+                images: vec![row(&long), row("/x/b.jpg")],
+            }],
+            ..DupDitApp::default()
+        };
+        let ctx = egui::Context::default();
+        install_readable_beige_theme(&ctx);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1180.0, 760.0),
+            )),
+            ..egui::RawInput::default()
+        };
+        let mut heights = (0.0, 0.0);
+        let mut frame = ctx.run_ui(input, |ui| {
+            let top = ui.cursor().min.y;
+            app.group_row(ui, 0);
+            heights = (
+                ui.cursor().min.y - top,
+                ROW_HEIGHT + ui.spacing().item_spacing.y,
+            );
+        });
+        frame.textures_delta.clear();
+        assert_eq!(heights.0, heights.1);
     }
 }
