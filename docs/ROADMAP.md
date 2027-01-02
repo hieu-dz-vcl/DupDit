@@ -57,8 +57,9 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] Pipeline sản phẩm dùng pHash candidate + SSIM verifier trong `version_match`; ngưỡng vẫn provisional, chờ benchmark dữ liệu thật.
 - [x] Pipeline version matcher gom nhóm trực tiếp theo ảnh chuẩn, không ghép bắc cầu; CLI và GUI đều gọi pipeline này.
 - [x] Không còn chế độ exact/SamePixels riêng trong luồng matching sản phẩm. Cụm byte-identical nội bộ chỉ là tối ưu xử lý; không mở rộng các tiện ích exact/dHash legacy.
-- [x] Bộ test positive: nén JPEG nhiều mức, resize nhiều tỷ lệ, JPG/PNG/WebP/BMP chuyển đổi (`crates/core/tests/version_match.rs`, ảnh tổng hợp, chỉ kiểm cơ chế, không phải benchmark).
-- [x] Thêm sáu cặp hard-negative tổng hợp khác nội dung nhưng dùng chung bố cục/palette/texture; đây chỉ là test cơ chế, không phải benchmark dữ liệu thật và không dùng để chốt ngưỡng. Crop/watermark/chữ lớn/chỉnh màu vẫn ngoài phạm vi ADR-020.
+- [x] Bộ test positive tổng hợp: nén JPEG nhiều mức, resize nhiều tỷ lệ, JPG/PNG/WebP/BMP chuyển đổi (`crates/core/tests/version_match.rs`, chỉ kiểm cơ chế, không phải benchmark).
+- [x] Sáu cặp hard-negative tổng hợp khác nội dung nhưng dùng chung bố cục/palette/texture; chỉ kiểm cơ chế, không phải benchmark dữ liệu thật và không dùng để chốt ngưỡng.
+- [ ] Bổ sung positive variants từ luồng thực tế: ảnh chụp gốc → upload/download mạng xã hội → bản nén/resize/đổi định dạng; lưu riêng dữ liệu private, chia held-out theo ảnh nguồn. Crop/watermark/chữ lớn/chỉnh màu vẫn ngoài phạm vi ADR-020.
 - [ ] Báo candidate recall, final recall, hard-negative FPR, candidate volume, thời gian và RAM; đánh giá trên held-out test.
 
 **Xong khi**: tìm được các biến thể thuộc phạm vi mà không ghép hard negatives; kết quả có số liệu benchmark lặp lại được. Không chấp nhận chỉ vì unit tests xanh.
@@ -73,6 +74,19 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 - [x] `docs/BENCH.md`: số đo decode/hash đầu tiên
 
 **Xong khi**: CLI chạy trọn trên bộ mẫu lớn (tự sinh vài nghìn ảnh), kết quả đúng, số đo ghi lại; so khớp 200.000 hash giả nhanh hơn mốc 18 giây của thử nghiệm sơ bộ.
+
+## M1g. Đánh giá chất lượng phiên bản (sau matching) 🐧
+
+Mục tiêu: trong một nhóm đã xác định là cùng ảnh nguồn, đề xuất bản giữ lại tốt hơn. Đây là nhiệm vụ riêng với matching; không dùng pHash/SSIM similarity score làm quality score.
+
+- [ ] Reverse-engineer Photodedupe: thuật toán matching, gom nhóm, lựa chọn phiên bản, giới hạn quy mô, hành vi với ảnh cùng độ phân giải nhưng khác mức nén; ghi kết quả và license, không sao chép code khi chưa rà license.
+- [ ] Đối chiếu Czkawka/Krokiet, DupeGem và imagededup ở đúng phần có thể học: decoder/hash/cache, hiệu năng Windows và phương pháp benchmark.
+- [ ] Xây dựng bộ cặp cùng ảnh nguồn có thứ tự chất lượng được xác nhận: ảnh gốc và bản tải lại qua nền tảng xã hội, gồm cả cặp cùng độ phân giải nhưng khác mức nén/độ nét.
+- [ ] Nghiên cứu tín hiệu chất lượng: độ phân giải hữu dụng, độ sắc nét/chi tiết, artifact nén và thông tin mã hóa; dung lượng/định dạng/EXIF chỉ là tín hiệu phụ.
+- [ ] Định nghĩa protocol đánh giá pairwise accuracy và top-1 ranking accuracy; chia held-out theo ảnh nguồn.
+- [ ] Chỉ sau khi protocol và dữ liệu đủ tin cậy mới đề xuất công thức/weight/threshold; khi chưa chắc chắn, UI phải để người dùng tự so sánh. Không tự động xóa.
+
+**Xong khi**: có báo cáo đối chiếu Photodedupe và benchmark quality ranking lặp lại được; kết luận rõ giới hạn và các trường hợp không thể tự tin chọn bản tốt nhất. Chưa yêu cầu triển khai thuật toán quality scoring trong milestone này.
 
 ## M2. Khung giao diện 🐧 (biên dịch) + 🪟 (thử)
 
@@ -125,10 +139,11 @@ Chú thích: 🐧 làm và test được hoàn toàn trên cloud (Linux). 🪟 c
 
 - [ ] Chạy trên ổ thật (người dùng chạy, gửi lại số liệu/ảnh chụp): đường dẫn dài, file bị khóa, ổ ngoài, tên có dấu, Telex
 - [ ] Hiệu chỉnh pHash radius, SSIM threshold và kích thước chuẩn hóa bằng dữ liệu thật; không thêm nhiều chế độ matching
-- [ ] Nhãn "có thể là bản sửa đổi" cho nhóm nghi ngờ
+- [ ] Đánh giá quality ranking trên held-out pairs có nhãn; không mặc định bản độ phân giải/dung lượng cao nhất là tốt nhất
+- [ ] Xác nhận UX: đề xuất bản tốt hơn, hiển thị trường hợp không chắc chắn và để người dùng duyệt trước thao tác
 - [ ] Xử lý các câu hỏi mở còn lại trong SPEC mục 9
 
-**Xong khi**: người dùng quét trọn ổ `E:\` và hài lòng với độ chính xác và tốc độ.
+**Xong khi**: matching đạt precision/recall chấp nhận được trên ảnh thực tế; quality ranking có số liệu held-out đủ tin cậy; người dùng quét thư viện thật và hài lòng với độ chính xác, tốc độ và lựa chọn bản nên giữ.
 
 ## Ý tưởng [SAU] (chưa duyệt, không làm nếu chưa được yêu cầu)
 
