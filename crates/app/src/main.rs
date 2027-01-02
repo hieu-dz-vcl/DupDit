@@ -690,7 +690,7 @@ impl DupDitApp {
                     .entry(image.path.clone())
                     .or_insert_with(|| {
                         ctx.load_texture(
-                            format!("preview:{}", format_display_path(&image.path)),
+                            format!("preview:{}", image.path.display()),
                             egui::ColorImage::from_gray([64, 64], pixels.as_ref()),
                             egui::TextureOptions::LINEAR,
                         )
