@@ -1,8 +1,17 @@
 # Trạng thái dự án
 
-> **Định hướng ADR-020:** Một pipeline duy nhất: decode + normalize → pHash tìm ứng viên → SSIM xác minh → gom nhóm trực tiếp theo ảnh chuẩn, không ghép bắc cầu. Mục tiêu là các phiên bản của cùng ảnh sau nén, resize/giảm độ phân giải hoặc đổi định dạng; không mở rộng sang ảnh chỉnh sửa nội dung.
+> **Định hướng ADR-020/022:** Tìm các phiên bản tái mã hóa của cùng ảnh nguồn (ví dụ upload/download mạng xã hội, nén, resize, đổi định dạng), sau đó đánh giá bản nào giữ chất lượng tốt hơn. Matching và quality ranking là hai nhiệm vụ riêng. Không dùng độ phân giải/dung lượng đơn lẻ làm kết luận chất lượng; công thức ranking chưa được chốt.
 
 Cập nhật: 2027-01-02. `main` hiện ở `071f069` (đã bao gồm PR #73 `fix/daily-review-2026-12-31` và PR #72 `feat/m1ef-bench-tests-docs`).
+
+## Định hướng sản phẩm mới (ADR-022, 2027-01-02)
+
+- Kịch bản cốt lõi: người dùng chụp ảnh, upload lên mạng xã hội rồi tải về máy tính; bản tải về có thể bị nén, resize/giảm độ phân giải hoặc đổi định dạng.
+- DupDit phải tìm các phiên bản của **cùng ảnh nguồn**, không phải ảnh chỉ na ná nhau và không cần byte-identical matching.
+- Sau matching mới đánh giá chất lượng từng phiên bản. Độ phân giải/dung lượng cao hơn không mặc định đồng nghĩa chất lượng tốt hơn.
+- Quality scoring chưa có implementation và chưa chốt công thức. Cần benchmark trên cặp cùng nguồn có thứ tự chất lượng được xác nhận; khi không chắc chắn phải để người dùng quyết định.
+- Không tự động xóa. Các quy tắc read-only và xác nhận thao tác file vẫn giữ nguyên.
+- Photodedupe là đối tượng nghiên cứu trực tiếp đầu tiên; Czkawka/Krokiet, DupeGem và imagededup là nguồn tham khảo kỹ thuật/benchmark. Chưa có head-to-head benchmark nên không kết luận dự án nào tốt hơn.
 
 ## Hiện trạng trên main
 
@@ -59,10 +68,11 @@ cargo build --release -p dupdit-app
 
 ## Việc tiếp theo
 
-1. Chạy harness benchmark trên dataset private đã gán nhãn; báo candidate recall, final recall, hard-negative FPR, candidate volume, runtime và peak memory.
-2. Hoàn tất checklist Windows: `docs/WINDOWS-UI-CHECKLIST.md`.
-3. Hoàn tất nghiệm thu decoder/RAM và rà các mục backlog.
-4. Sau khi benchmark và acceptance đủ tốt, mới cân nhắc gỡ code legacy; không tạo thêm pipeline matching.
+1. Nghiên cứu code và workflow Photodedupe; ghi rõ thuật toán, cách chọn bản, giới hạn và license. Chưa sao chép code hoặc thay pipeline.
+2. Hoàn thiện benchmark matching trên dataset private có positive pairs mô phỏng upload/download mạng xã hội và hard negatives; báo candidate recall, final recall, hard-negative FPR, candidate volume, runtime và peak memory.
+3. Thiết kế bộ cặp cùng ảnh nguồn có thứ tự chất lượng được xác nhận; nghiên cứu quality signals và đo pairwise/top-1 ranking accuracy. Chưa triển khai quality score trước khi có protocol và dữ liệu.
+4. Hoàn tất checklist Windows: `docs/WINDOWS-UI-CHECKLIST.md`.
+5. Hoàn tất nghiệm thu decoder/RAM và rà backlog. Chỉ sau benchmark/acceptance mới cân nhắc dọn code legacy; không tạo thêm pipeline matching.
 
 ## Benchmark tests và docs đã merge qua PR #72
 
