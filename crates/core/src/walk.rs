@@ -31,15 +31,18 @@ pub struct WalkResult {
 
 /// Canonicalizes roots and removes duplicates and roots nested inside another root.
 ///
+/// A nested root below an excluded folder is kept: the outer walk never reaches it,
+/// and the user chose it explicitly.
+///
 /// Preserves the relative order of the surviving roots as much as possible after
 /// sorting by component depth so parents always eliminate nested children.
 fn deduplicate_roots(
-    roots: &[PathBuf],
+    cfg: &ScanConfig,
     platform: &dyn Platform,
     skipped: &mut Vec<SkippedFile>,
 ) -> Vec<PathBuf> {
     let mut resolved: Vec<(usize, PathBuf)> = Vec::new();
-    for root in roots {
+    for root in &cfg.roots {
         let normalized = platform.normalize_path(root);
         let canonical = match fs::canonicalize(&normalized) {
             Ok(p) => p,
@@ -60,10 +63,16 @@ fn deduplicate_roots(
 
     let mut unique: Vec<PathBuf> = Vec::new();
     for (_, candidate) in resolved {
-        if unique
-            .iter()
-            .any(|existing| candidate.starts_with(existing))
-        {
+        let reached_by = |outer: &PathBuf| {
+            candidate.strip_prefix(outer).is_ok_and(|rest| {
+                !rest.components().any(|part| {
+                    part.as_os_str()
+                        .to_str()
+                        .is_some_and(|name| cfg.is_excluded_dir(name))
+                })
+            })
+        };
+        if unique.iter().any(reached_by) {
             continue;
         }
         unique.push(candidate);
@@ -92,7 +101,7 @@ where
     F: FnMut() -> bool,
 {
     let mut result = WalkResult::default();
-    let roots = deduplicate_roots(&cfg.roots, platform, &mut result.skipped);
+    let roots = deduplicate_roots(cfg, platform, &mut result.skipped);
     let mut seen_paths: HashSet<PathBuf> = HashSet::new();
     let mut per_root: Vec<Vec<WalkedFile>> = Vec::with_capacity(roots.len());
 
@@ -240,6 +249,32 @@ where
     }
 
     result
+}
+
+#[cfg(test)]
+mod nested_root_tests {
+    use super::*;
+    use crate::platform::default_platform;
+
+    #[test]
+    fn chosen_root_inside_an_excluded_folder_is_still_scanned() {
+        let dir = tempfile::tempdir().unwrap();
+        let inner = dir.path().join("temp").join("photos");
+        fs::create_dir_all(&inner).unwrap();
+        fs::write(dir.path().join("outer.jpg"), vec![1u8; 12_000]).unwrap();
+        fs::write(inner.join("inner.jpg"), vec![2u8; 12_000]).unwrap();
+
+        let cfg = ScanConfig::new(vec![dir.path().to_path_buf(), inner]);
+        let result = walk_roots(&cfg, default_platform().as_ref());
+
+        let mut names: Vec<_> = result
+            .files
+            .iter()
+            .filter_map(|file| file.path.file_name()?.to_str())
+            .collect();
+        names.sort_unstable();
+        assert_eq!(names, ["inner.jpg", "outer.jpg"]);
+    }
 }
 
 #[cfg(test)]
