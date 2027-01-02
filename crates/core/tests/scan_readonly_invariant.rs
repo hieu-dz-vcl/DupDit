@@ -101,7 +101,6 @@ fn scan_is_read_only_for_valid_and_over_200_mib_images() {
     before.assert_unchanged(&FolderFingerprint::capture(dir.path()).unwrap());
 }
 
-
 #[test]
 fn scan_readonly_invariant_covers_both_200_mib_size_boundaries() {
     use std::fs::OpenOptions;
@@ -135,10 +134,16 @@ fn scan_readonly_invariant_covers_both_200_mib_size_boundaries() {
     let walked = walk_roots(&config, platform.as_ref());
 
     assert_eq!(walked.files.len(), 1);
-    assert_eq!(walked.files[0].path, fs::canonicalize(&at_limit).unwrap());
+    assert_eq!(
+        walked.files[0].path,
+        fs::canonicalize(&at_limit).unwrap()
+    );
     assert_eq!(walked.files[0].size, MAX_IMAGE_FILE_BYTES);
     assert_eq!(walked.skipped.len(), 1);
-    assert_eq!(walked.skipped[0].path, fs::canonicalize(&over_limit).unwrap());
+    assert_eq!(
+        walked.skipped[0].path,
+        fs::canonicalize(&over_limit).unwrap()
+    );
     assert!(walked.skipped[0].reason.contains("200 MiB"));
 
     let at_limit_after = fs::metadata(&at_limit).unwrap();
