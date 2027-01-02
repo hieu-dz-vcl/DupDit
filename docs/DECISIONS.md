@@ -86,3 +86,15 @@ Trạng thái: **Tạm** (cơ chế đã có test; ngưỡng chờ benchmark). M
 - **Mọi giá trị trong `MatchingThresholds` là tạm** (`PROVISIONAL_*`), không phải ngưỡng sản phẩm; chốt ở benchmark (PR 2).
 - **Rủi ro đã biết, theo dõi ở hard negatives**: SSIM trung bình toàn cục chấp nhận sửa cục bộ nhỏ (trong thử nghiệm tổng hợp, một mảng đỏ 120×200 trên ảnh 1280×960 vẫn cho SSIM 0.993 và khoảng cách pHash 0). Ngoài phạm vi sản phẩm hiện tại; chỉ thêm chỉ số cục bộ nếu benchmark cho thấy cần.
 
+## ADR-022. Tách nhận diện cùng ảnh nguồn khỏi đánh giá phiên bản tốt hơn
+Trạng thái: **Chốt mục tiêu sản phẩm; phương pháp quality ranking còn nghiên cứu** (người dùng xác nhận ngày 2027-01-02).
+
+- Kịch bản cốt lõi: người dùng chụp ảnh, upload lên mạng xã hội rồi tải về; file tải về có thể bị nén, resize/giảm độ phân giải hoặc đổi định dạng. DupDit tìm các phiên bản của cùng ảnh nguồn để người dùng giữ bản tốt hơn và loại bỏ bản kém hơn.
+- Không cần tìm file giống nhau 100% theo byte; không mở rộng sang ảnh chỉ cùng chủ đề/chủ thể/bố cục hoặc chỉnh sửa nội dung (crop, watermark, thêm chữ, đổi màu có chủ ý).
+- Tách hai nhiệm vụ: (1) matching xác định cùng ảnh nguồn; (2) quality assessment xếp hạng các phiên bản sau matching. Similarity score không phải quality score.
+- Độ phân giải cao nhất hoặc dung lượng lớn nhất không tự động là bản tốt nhất. Cùng độ phân giải vẫn có thể khác mạnh về nén/độ nét; bản nhỏ hơn có thể rõ hơn bản lớn bị nén/mờ.
+- Nghiên cứu độ phân giải hữu dụng, độ sắc nét/chi tiết, artifact nén và thông tin mã hóa; dung lượng, định dạng và EXIF chỉ là tín hiệu phụ.
+- Chưa chốt công thức, trọng số, ngưỡng hoặc thứ tự quality ranking. Cần dữ liệu cặp cùng nguồn có thứ tự chất lượng được xác nhận và đánh giá pairwise accuracy/top-1 ranking accuracy trước khi triển khai.
+- Nếu không đủ chắc chắn, để người dùng so sánh và quyết định. Không tự động xóa; giữ nguyên mọi quy tắc an toàn thao tác file.
+- Đối tượng nghiên cứu tham khảo ưu tiên: Photodedupe (workflow nhận diện và chọn bản độ phân giải tốt hơn); Czkawka/Krokiet (thuật toán/decoder/cache); DupeGem (Windows, hiệu năng/cache); imagededup (benchmark). Đây là tài liệu tham khảo, không phải yêu cầu sao chép hay kết luận phần mềm nào tốt hơn.
+

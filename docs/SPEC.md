@@ -6,7 +6,7 @@ Nhãn: **[CHỐT]** người dùng đã nói rõ, bắt buộc. **[ĐỀ XUẤT]
 
 ## 1. Tóm tắt và bối cảnh
 
-- Chọn thư mục, phần mềm gom ảnh cùng nội dung thành **nhóm**, mỗi nhóm là **một dòng ảnh nằm ngang** để so sánh. Người dùng tick ảnh thừa rồi bấm Delete, Move hoặc Copy.
+- Chọn thư mục, phần mềm tìm và gom các phiên bản tái mã hóa của **cùng một ảnh nguồn** thành **nhóm**, mỗi nhóm là **một dòng ảnh nằm ngang** để so sánh. Tình huống điển hình: chụp ảnh → upload lên mạng xã hội → tải về máy tính; bản tải về có thể bị nén, resize/giảm độ phân giải hoặc đổi định dạng. DupDit đề xuất bản có chất lượng tốt hơn để người dùng giữ lại và loại bỏ bản kém hơn. Người dùng tick ảnh cần xử lý rồi bấm Delete, Move hoặc Copy.
 - **Phạm vi sản phẩm [CHỐT]:** công cụ đa dụng cho file ảnh nói chung, không giới hạn theo lĩnh vực, chủ đề, phong cách hay mục đích tạo ảnh. Dữ liệu kiểm thử phải đa dạng về nội dung và kiểu hình ảnh; thuật toán chỉ đánh giá mức tương đồng của ảnh, không suy đoán lĩnh vực.
 - **[CHỐT]** Tốc độ là số 1, giao diện không cần đẹp. Một file `.exe`, cửa sổ riêng, không cài đặt, không mở trình duyệt. Quét ngầm: nhóm nào tìm thấy là hiện ngay, quét vẫn tiếp tục. Chỉ xử lý file ảnh có dung lượng tối đa 200 MiB; file lớn hơn được bỏ qua và ghi vào `skipped.txt`.
 - Quy mô: ổ `E:\` khoảng 300GB, khoảng 40.000 ảnh ứng viên, đã gặp ảnh tới 172 triệu pixel (ảnh có độ phân giải rất cao).
@@ -69,14 +69,22 @@ pHash chỉ tìm ứng viên, không phải kết luận trùng. SSIM là cổng
 
 Phạm vi dương tính bắt buộc: cùng ảnh sau nén, resize/giảm độ phân giải và chuyển đổi JPG/PNG/WebP cùng các định dạng được hỗ trợ. Không nhắm tới crop, watermark, thêm chữ, đổi màu có chủ ý, chỉnh sửa nội dung hoặc ảnh chỉ cùng chủ thể/bố cục.
 
-### 4.5 Đánh giá chất lượng matching
+### 4.5 Đánh giá matching và chất lượng phiên bản
 
-- Dataset đa dạng nội dung/phong cách, gồm ảnh nguồn và biến thể qua nhiều mức nén, resize, chuyển đổi định dạng.
-- Có hard negatives: ảnh khác nội dung nhưng gần giống về bố cục, màu sắc, texture hoặc chủ thể; chúng phải không bị ghép.
-- Báo riêng candidate recall, final recall, hard-negative false-positive rate, số cặp ứng viên, thời gian và RAM.
+**Matching — xác định cùng ảnh nguồn:**
+- Dataset positive phải mô phỏng luồng sử dụng thật: ảnh chụp gốc và bản upload/download từ mạng xã hội, gồm nén lại, resize/giảm độ phân giải và chuyển đổi định dạng.
+- Dataset phải đa dạng nội dung/phong cách, không thiên về một lĩnh vực ảnh.
+- Có hard negatives: ảnh chụp khác nhau nhưng cùng cảnh/bố cục/chủ thể hoặc gần nhau về màu sắc, texture; chúng không được ghép nhầm.
+- Báo riêng candidate recall, final recall, hard-negative false-positive rate, số cặp ứng viên, thời gian và RAM. Chia train/validation/held-out theo ảnh nguồn, không để biến thể cùng nguồn rơi vào nhiều tập.
 - Chỉ mục pHash phải được kiểm tra recall so với vét cạn trên cùng tập dữ liệu.
 - Ngưỡng chỉ được chốt sau benchmark; không giữ mặc định các ngưỡng dHash cũ.
-- Ảnh tốt nhất trong nhóm xếp đầu theo độ phân giải, sau đó dung lượng, EXIF và tie-break hiện có.
+
+**Quality assessment — chọn phiên bản nên giữ (nhiệm vụ riêng sau matching):**
+- Chỉ so sánh chất lượng giữa các file đã được xác định là cùng ảnh nguồn. Similarity score không phải quality score.
+- Không mặc định độ phân giải cao nhất hoặc dung lượng lớn nhất là tốt nhất. Cùng độ phân giải vẫn có thể có mức nén và độ nét rất khác nhau; bản nhỏ hơn có thể rõ hơn bản lớn bị nén/mờ.
+- Nghiên cứu các tín hiệu: độ phân giải hữu dụng, độ sắc nét/chi tiết, artifact nén và thông tin mã hóa. Dung lượng, định dạng và EXIF là tín hiệu phụ, không phải bằng chứng quyết định đơn lẻ.
+- Chưa chốt công thức, trọng số hoặc ngưỡng quality score. Cần cặp cùng nguồn có thứ tự chất lượng được xác nhận (ưu tiên ảnh gốc và bản tải lại từ nền tảng xã hội), rồi đo pairwise accuracy và top-1 ranking accuracy.
+- Nếu không đủ bằng chứng để xếp hạng chắc chắn, hiển thị thông tin/so sánh và để người dùng quyết định. Không tự động xóa.
 
 ### 4.6 Gom nhóm **[CHỐT]**
 
@@ -85,14 +93,21 @@ Phạm vi dương tính bắt buộc: cùng ảnh sau nén, resize/giảm độ 
 - Quét ngầm gặp ảnh tốt hơn ảnh chuẩn: đổi ảnh chuẩn, xác minh lại mọi thành viên; ai không còn khớp thì tách ra.
 - Nhóm chỉ xuất hiện khi có ít nhất hai phiên bản được xác minh là cùng ảnh.
 
-### 4.7 Xếp hạng chất lượng (thứ tự cột) **[CHỐT]**: ảnh tốt nhất ở cột ngoài cùng bên trái
+### 4.7 Đề xuất phiên bản nên giữ và thứ tự cột
 
-1. Độ phân giải (rộng × cao sau khi xoay theo EXIF), cao hơn đứng trước.
-2. Dung lượng, cùng độ phân giải thì file nặng hơn đứng trước.
-3. Có EXIF camera đứng trước.
-4. Hòa nữa: ngày sửa rồi đường dẫn, chỉnh được (ngày cũ hay mới đứng trước: **câu hỏi mở**).
+**[CHỐT]** Mục tiêu UX: đặt phiên bản được đánh giá tốt hơn ở bên trái, làm nổi bật các bản kém hơn để người dùng cân nhắc loại bỏ. Matching và quality ranking là hai bước riêng.
 
-**[ĐỀ XUẤT]** Mỗi cột hiện thêm ước lượng chất lượng nén JPEG và độ nét. Chỉ để cảnh báo ảnh độ phân giải cao nhưng mờ, **không tự đổi thứ tự cột**.
+**[ĐỀ XUẤT — chưa chốt công thức]** Quality ranking cần kết hợp các tín hiệu có ý nghĩa trực tiếp về chất lượng:
+1. Độ phân giải hữu dụng/chi tiết còn giữ lại (không chỉ số pixel danh nghĩa).
+2. Độ sắc nét và mức mất chi tiết.
+3. Artifact do nén/tái mã hóa.
+4. Các tín hiệu bổ trợ như định dạng, thông tin mã hóa, dung lượng và EXIF.
+
+Không được dùng riêng độ phân giải, dung lượng, định dạng hoặc EXIF để kết luận bản tốt nhất. Ví dụ: hai file cùng độ phân giải nhưng một file bị nén mạnh; hoặc file độ phân giải thấp hơn nhưng rõ hơn file lớn bị nén/mờ.
+
+Trước khi triển khai, cần xây dựng dữ liệu cặp cùng nguồn có thứ tự chất lượng được xác nhận và đo pairwise accuracy/top-1 ranking accuracy. Chưa có công thức, trọng số hay ngưỡng được phê duyệt. Khi điểm số không đủ chắc chắn, không ép thứ tự chất lượng; hiển thị các thông tin so sánh để người dùng quyết định.
+
+Các tie-break metadata hiện có (ngày sửa, đường dẫn) chỉ dùng khi chất lượng tương đương/không phân biệt được, không được giả làm chất lượng ảnh. Không tự động xóa file nào.
 
 ### 4.8 Lỗi đã gặp khi thử nghiệm (không được lặp lại)
 
