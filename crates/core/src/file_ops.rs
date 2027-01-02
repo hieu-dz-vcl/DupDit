@@ -317,10 +317,7 @@ fn move_one(item: &FileSnapshot, dest_dir: &Path) -> Result<PathBuf, FileOpError
         Ok(()) => Ok(destination),
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
             copy_into_reserved(item, &destination)?;
-            fs::remove_file(&item.path).map_err(|source| FileOpError::Io {
-                path: item.path.clone(),
-                source,
-            })?;
+            remove_moved_source(item, &destination, |path| fs::remove_file(path))?;
             Ok(destination)
         }
         Err(source) => {
@@ -331,6 +328,25 @@ fn move_one(item: &FileSnapshot, dest_dir: &Path) -> Result<PathBuf, FileOpError
             })
         }
     }
+}
+
+/// Last step of a cross-device move. If the source cannot be removed (for example it
+/// is open in another program), the move failed, so the copy is taken back. The copy
+/// is kept when the source no longer matches: it may be the only good one left.
+fn remove_moved_source(
+    item: &FileSnapshot,
+    destination: &Path,
+    remove: impl FnOnce(&Path) -> io::Result<()>,
+) -> Result<(), FileOpError> {
+    remove(&item.path).map_err(|source| {
+        if verify_snapshot(item).is_ok() {
+            let _ = fs::remove_file(destination);
+        }
+        FileOpError::Io {
+            path: item.path.clone(),
+            source,
+        }
+    })
 }
 
 fn is_in_directory(path: &Path, directory: &Path) -> bool {
@@ -396,6 +412,25 @@ mod tests {
             fs::read(dest_dir.path().join("photo (2).jpg")).unwrap(),
             b"new-content"
         );
+    }
+
+    #[test]
+    fn failed_cross_device_move_takes_the_copy_back_only_if_the_source_survives() {
+        let dir = tempdir().unwrap();
+        let source = dir.path().join("a.png");
+        let copy = dir.path().join("copy.png");
+        let snapshot = write_file(&source, b"data");
+        let locked = || Err(io::Error::from(io::ErrorKind::PermissionDenied));
+
+        fs::write(&copy, b"data").unwrap();
+        assert!(remove_moved_source(&snapshot, &copy, |_| locked()).is_err());
+        assert!(source.exists());
+        assert!(!copy.exists(), "a failed move must not leave a copy behind");
+
+        fs::write(&copy, b"data").unwrap();
+        fs::remove_file(&source).unwrap();
+        assert!(remove_moved_source(&snapshot, &copy, |_| locked()).is_err());
+        assert!(copy.exists(), "the copy may be the only one left");
     }
 
     #[test]
