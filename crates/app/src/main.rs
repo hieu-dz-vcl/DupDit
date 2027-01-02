@@ -3,7 +3,7 @@
 mod scan_worker;
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -19,7 +19,7 @@ use scan_worker::ImageRow;
 use scan_worker::{DuplicateGroup, ScanMessage, start_scan_cancellable};
 
 const BEIGE_BG: egui::Color32 = egui::Color32::from_rgb(246, 240, 228);
-const ROW_HEIGHT: f32 = 160.0;
+const ROW_HEIGHT: f32 = 188.0;
 const CARD_WIDTH: f32 = 420.0;
 
 fn main() -> eframe::Result {
@@ -235,7 +235,7 @@ impl eframe::App for DupDitApp {
                         |ui| {
                             for (index, folder) in self.folders.iter().enumerate() {
                                 ui.horizontal(|ui| {
-                                    ui.label(folder.display().to_string());
+                                    ui.label(format_display_path(folder));
                                     if ui.small_button("Bỏ").clicked() {
                                         remove = Some(index);
                                     }
@@ -354,7 +354,7 @@ impl DupDitApp {
         if !path.is_dir() {
             self.status = format!(
                 "Không phải thư mục hoặc không truy cập được: {}",
-                path.display()
+                format_display_path(&path)
             );
             false
         } else if self.folders.contains(&path) {
@@ -434,7 +434,7 @@ impl DupDitApp {
                             "Di chuyển {} file đã chọn ({}) sang:\n{}",
                             dialog.count,
                             format_bytes(dialog.total_bytes),
-                            dest.display()
+                            format_display_path(dest)
                         ));
                         ui.small("Không ghi đè file trùng tên (tự thêm hậu tố (2), (3)…).");
                     }
@@ -443,7 +443,7 @@ impl DupDitApp {
                             "Sao chép {} file đã chọn ({}) sang:\n{}",
                             dialog.count,
                             format_bytes(dialog.total_bytes),
-                            dest.display()
+                            format_display_path(dest)
                         ));
                         ui.small("Không ghi đè file trùng tên (tự thêm hậu tố (2), (3)…).");
                     }
@@ -499,7 +499,7 @@ impl DupDitApp {
                 } else {
                     errors.push(format!(
                         "{}: thiếu thông tin ngày sửa để kiểm tra an toàn",
-                        image.path.display()
+                        format_display_path(&image.path)
                     ));
                 }
             }
@@ -523,7 +523,7 @@ impl DupDitApp {
         };
         let ok_count = outcome.succeeded.len();
         for failure in &outcome.failed {
-            errors.push(format!("{}: {}", failure.source.display(), failure.error));
+            errors.push(format!("{}: {}", format_display_path(&failure.source), failure.error));
         }
         let fail_count = errors.len();
         self.apply_file_op_outcome(&outcome, removes_source);
@@ -671,6 +671,8 @@ impl DupDitApp {
             textures,
             confirm,
             unverified,
+            status,
+            action_report,
             ..
         } = self;
         let interaction_enabled = confirm.is_none();
@@ -688,7 +690,7 @@ impl DupDitApp {
                     .entry(image.path.clone())
                     .or_insert_with(|| {
                         ctx.load_texture(
-                            format!("preview:{}", image.path.display()),
+                            format!("preview:{}", format_display_path(&image.path)),
                             egui::ColorImage::from_gray([64, 64], pixels.as_ref()),
                             egui::TextureOptions::LINEAR,
                         )
@@ -759,14 +761,33 @@ impl DupDitApp {
                                                         .unwrap_or_default()
                                                         .to_string_lossy(),
                                                 );
-                                                ui.small(
-                                                    image
-                                                        .path
-                                                        .parent()
-                                                        .unwrap_or(&image.path)
-                                                        .display()
-                                                        .to_string(),
-                                                );
+                                                ui.small(format_display_path(image.path.parent().unwrap_or(&image.path)));
+                                                ui.horizontal(|ui| {
+                                                    if ui
+                                                        .add_enabled(interaction_enabled, egui::Button::new("Mở thư mục").small())
+                                                        .clicked()
+                                                        && let Err(error) = default_platform().reveal(&image.path)
+                                                    {
+                                                        let message = format!(
+                                                            "Không mở được thư mục cho {}: {error}",
+                                                            format_display_path(&image.path)
+                                                        );
+                                                        *status = message.clone();
+                                                        *action_report = message;
+                                                    }
+                                                    if ui
+                                                        .add_enabled(interaction_enabled, egui::Button::new("Mở ảnh").small())
+                                                        .clicked()
+                                                        && let Err(error) = default_platform().open(&image.path)
+                                                    {
+                                                        let message = format!(
+                                                            "Không mở được file {}: {error}",
+                                                            format_display_path(&image.path)
+                                                        );
+                                                        *status = message.clone();
+                                                        *action_report = message;
+                                                    }
+                                                });
                                             });
                                         },
                                     );
@@ -796,6 +817,18 @@ fn can_confirm(dialog: &ConfirmDialog, trash_supported: bool) -> bool {
     !matches!(dialog.action, PendingFileAction::Delete)
         || dialog.permanent_delete
         || trash_supported
+}
+
+/// Formats a path for UI display without Windows extended-length verbatim prefixes.
+fn format_display_path(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if let Some(unc) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else if let Some(stripped) = text.strip_prefix(r"\\?\") {
+        stripped.to_owned()
+    } else {
+        text.into_owned()
+    }
 }
 
 fn format_bytes(bytes: u64) -> String {
@@ -1057,5 +1090,21 @@ mod worker_disconnect_tests {
         assert!(app.summary.contains("1 nhóm"));
         assert!(app.summary.contains("2 ảnh"));
         assert!(app.summary.contains("100 B"));
+    }
+
+    #[test]
+    fn format_display_path_strips_windows_verbatim_prefixes() {
+        assert_eq!(
+            format_display_path(Path::new(r"\\?\C:\Ảnh\test.jpg")),
+            r"C:\Ảnh\test.jpg"
+        );
+        assert_eq!(
+            format_display_path(Path::new(r"\\?\UNC\server\share\a.png")),
+            r"\\server\share\a.png"
+        );
+        assert_eq!(
+            format_display_path(Path::new(r"C:\plain\image.png")),
+            r"C:\plain\image.png"
+        );
     }
 }
